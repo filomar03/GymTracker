@@ -45,3 +45,37 @@ export function all<T>(sql: string, params: Params = []): T[] {
 export function get<T>(sql: string, params: Params = []): T | null {
   return getDb().getFirstSync<T>(sql, params);
 }
+
+/** Number of `transaction` calls currently open (0 = autocommit). */
+let transactionDepth = 0;
+
+/**
+ * Run `fn` atomically: every statement it issues (through `run`/`all`/`get` or
+ * the `db` argument) commits together, or rolls back together if `fn` throws,
+ * in which case the error is rethrown. Returns whatever `fn` returns.
+ *
+ * `fn` MUST be synchronous: `withTransactionSync` commits as soon as it
+ * returns, so a Promise-returning callback is rejected (and rolled back).
+ *
+ * SQLite cannot nest `BEGIN`, so a call made while a transaction is already
+ * open (a service operation composed of other transactional operations) joins
+ * the enclosing transaction; the outermost call owns the commit/rollback.
+ */
+export function transaction<T>(fn: (db: SQLiteDatabase) => T): T {
+  const database = getDb();
+  if (transactionDepth > 0) return fn(database);
+
+  let result!: T;
+  transactionDepth++;
+  try {
+    database.withTransactionSync(() => {
+      result = fn(database);
+      if (typeof (result as { then?: unknown } | null)?.then === "function") {
+        throw new Error("transaction(): the callback must be synchronous");
+      }
+    });
+  } finally {
+    transactionDepth--;
+  }
+  return result;
+}

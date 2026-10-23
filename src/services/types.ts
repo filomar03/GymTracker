@@ -1,0 +1,168 @@
+/**
+ * View models returned by the service layer (design.md decision 6, SPEC §5).
+ *
+ * Screens render these directly: no raw table rows, no further mapping, no
+ * domain logic. Dates are ISO-8601 text, as stored.
+ *
+ * Fields marked "(additive)" are not in design.md's pinned lists but are
+ * required by the specified behavior (see each comment); nothing pinned was
+ * renamed or removed.
+ */
+
+// ---------------------------------------------------------------------------
+// WorkoutService
+// ---------------------------------------------------------------------------
+
+/**
+ * One exercise of a plan. Rendered by the view / edit / tracking screens and
+ * also the element type of `PlanInput.exercises`, so an edit screen can send
+ * back what it received.
+ */
+export interface ExerciseBlock {
+  name: string;
+  tips?: string | null;
+  sets: number;
+  reps: number;
+  restSecs: number;
+}
+
+/**
+ * Input of `createPlan` / `modifyPlan` (additive: the design pins no input
+ * shape). The order of `exercises` is the plan order.
+ */
+export interface PlanInput {
+  title: string;
+  exercises: ExerciseBlock[];
+}
+
+/** Home-screen card. */
+export interface PlanCard {
+  id: number;
+  title: string;
+  /** Average duration of the plan's completed sessions; absent when it has none. */
+  estimatedDurationSeconds?: number;
+}
+
+/** View / edit screen content. `exercises` are in position order. */
+export interface PlanDetail {
+  id: number;
+  title: string;
+  parent: { id: number; title: string } | null;
+  exercises: ExerciseBlock[];
+  /** True when the parent exists and is archived (hidden), i.e. it can be reactivated. */
+  canReactivateParent: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// TrackingService
+// ---------------------------------------------------------------------------
+
+/**
+ * One set of the tracking screen. The countdown state of the rest timer is
+ * screen-side; `restSecs` / `isLast` are the timer *data* (no timer after the
+ * last set of an exercise).
+ */
+export interface TrackingSet {
+  /** 1-based set index within the exercise. */
+  setIdx: number;
+  targetReps: number;
+  /** Current reps: the plan's target until the session records something else. */
+  reps: number;
+  /**
+   * (additive) Current weight: the value recorded in the session, else the
+   * history seed, else `null` (no history and nothing entered yet). The spec
+   * requires each set's weight to be seeded; the pinned list had no field for it.
+   */
+  weight: number | null;
+  /** False => the screen renders a text input instead of a slider. */
+  hasHistory: boolean;
+  /** Seed - 50 %. Present only when `hasHistory`. */
+  sliderMin?: number;
+  /** Seed + 50 %. Present only when `hasHistory`. */
+  sliderMax?: number;
+  restSecs: number;
+  isLast: boolean;
+}
+
+export interface TrackingExercise {
+  name: string;
+  tips?: string | null;
+  /** The session's feedback; prefilled from the chain's last session when the session starts. */
+  feedback: string | null;
+  /** In set order. */
+  sets: TrackingSet[];
+}
+
+/**
+ * Tracking screen state. `exercises` are in plan order: the i-th exercise
+ * (0-based) is exercise `i + 1` for `updateSet` / `setFeedback`.
+ */
+export interface TrackingState {
+  plan: { id: number; title: string };
+  exercises: TrackingExercise[];
+}
+
+/** Day-screen card. */
+export interface SessionSummary {
+  id: number;
+  workoutTitle: string;
+  startedAt: string;
+  /** Present only when the session is completed. */
+  durationSeconds?: number;
+}
+
+export interface SessionReplaySet {
+  setIdx: number;
+  reps: number;
+  weight: number;
+}
+
+export interface SessionReplayExercise {
+  /**
+   * (additive) Identity of the exercise across the plan chain: input of
+   * `getExerciseHistory` for the graph tab. Not in the pinned list.
+   */
+  exerciseId: number;
+  name: string;
+  feedback: string | null;
+  /** In set order, exactly as stored. */
+  sets: SessionReplaySet[];
+}
+
+/**
+ * Session-screen replay tab. Exercises are in plan order: the i-th exercise
+ * (0-based) is exercise `i + 1` for `updateSet` / `setFeedback`.
+ */
+export interface SessionReplay {
+  /**
+   * (additive) The plan version the session belongs to: chain anchor for
+   * `getExerciseHistory`, and the value graphs compare `planVersionId`
+   * against (solid line = own version). Not in the pinned list.
+   */
+  planId: number;
+  workoutTitle: string;
+  exercises: SessionReplayExercise[];
+}
+
+/**
+ * One recorded set of an exercise, for the graph tab. The screen draws a solid
+ * line for points whose `planVersionId` is the session's own plan version and
+ * a dotted line for the rest of the chain.
+ */
+export interface ExerciseProgressPoint {
+  /** The plan version (chain member) that owns the session. */
+  planVersionId: number;
+  /** `started_at` of the owning session (ISO-8601; its first 10 characters are the day). */
+  date: string;
+  setIdx: number;
+  reps: number;
+  weight: number;
+}
+
+/** The single in-progress session (startup / card-tap guard). */
+export interface InProgressSession {
+  id: number;
+  planId: number;
+  planTitle: string;
+  startedAt: string;
+}
