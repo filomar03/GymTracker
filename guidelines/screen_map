@@ -1,0 +1,25 @@
+app/
+├── (tabs)/
+│   ├── progress/
+│   │   ├── day/
+│   │   │   └── [date].tsx
+│   │   ├── _layout.tsx
+│   │   └── index.tsx
+│   ├── workouts/
+│   │   ├── _layout.tsx
+│   │   └── index.tsx
+│   └── _layout.tsx
+├── progress/
+│   └── session/
+│       └── [sessionid].tsx
+├── workouts/
+│   ├── edit/
+│   │   └── [planId].tsx
+│   ├── tracking/
+│   │   └── [planId].tsx
+│   ├── view/
+│   │   └── [planId].tsx
+│   └── create.tsx
+├── _layout.tsx
+└── index.tsx
+

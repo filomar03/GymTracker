@@ -1,0 +1,48 @@
+Table WorkoutPlan {
+  id integer [pk]
+  title text [not null]
+  parent_id integer [ref: -? WorkoutPlan.id, unique]
+  hidden bool [default: false]
+}
+
+Table Exercise {
+  id integer [pk]
+  name text [not null]
+  tips text
+}
+
+Table WorkoutExercise {
+  id integer [pk]
+  exercise_id integer [ref: > Exercise.id, not null]
+  workout_id integer [ref: > WorkoutPlan.id, not null]
+  position integer [not null]
+  sets integer [not null]
+  reps integer [not null]
+  rest_secs integer [not null]
+
+  indexes {
+    (workout_id, position) [unique]
+  }
+}
+
+Table Session {
+  id integer [primary key]
+  workout_id integer [ref: > WorkoutPlan.id, not null]
+  started_at text [not null]
+  ended_at text
+}
+
+Table SessionExercise {
+  id integer [pk]
+  session_id integer [ref: > Session.id, not null]
+  wk_ex_id integer [ref: > WorkoutExercise.id, not null]
+  feedback text
+}
+
+Table SessionSet {
+  id integer [pk]
+  sess_ex_id integer [ref: > SessionExercise.id, not null]
+  set_idx integer [not null]
+  reps integer [not null]
+  weight real [not null]
+}

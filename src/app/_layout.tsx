@@ -1,26 +1,28 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SQLite from 'expo-sqlite';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import * as SplashScreen from 'expo-splash-screen';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
-import { initializeWorkoutsDatabase } from '@/lib/workouts';
 
 SplashScreen.preventAutoHideAsync();
 
-async function initializeDatabase(db: SQLite.SQLiteDatabase) {
-  await initializeWorkoutsDatabase(db);
-}
-
-export default function TabLayout() {
+// Root stack layout. The (tabs) group provides the top-level navbar
+// (Workouts | Progress); detail routes are pushed here.
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <SQLite.SQLiteProvider databaseName="gymtracker.db" onInit={initializeDatabase}>
-        <AnimatedSplashOverlay />
-        <AppTabs />
-      </SQLite.SQLiteProvider>
+      <AnimatedSplashOverlay />
+      <Stack>
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="workouts/create" />
+        <Stack.Screen name="workouts/view/[programId]" />
+        <Stack.Screen name="workouts/edit/[programId]" />
+        <Stack.Screen name="workouts/tracking/[programId]" />
+        <Stack.Screen name="progress/session/[sessionId]" />
+      </Stack>
+      <StatusBar style="auto" />
     </ThemeProvider>
   );
 }

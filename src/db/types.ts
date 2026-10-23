@@ -1,0 +1,68 @@
+/**
+ * Typed row shapes mirroring the db_schema tables exactly.
+ * Nullable columns are typed as `T | null`.
+ */
+
+export interface WorkoutPlanRow {
+  id: number;
+  title: string;
+  parent_id: number | null;
+  hidden: number; // stored as 0/1; treat as boolean at the call site
+}
+
+export interface ExerciseRow {
+  id: number;
+  name: string;
+  tips: string | null;
+}
+
+export interface WorkoutExerciseRow {
+  id: number;
+  exercise_id: number;
+  workout_id: number;
+  position: number;
+  sets: number;
+  reps: number;
+  rest_secs: number;
+}
+
+export interface SessionRow {
+  id: number;
+  workout_id: number;
+  started_at: string; // ISO-8601 text
+  ended_at: string | null; // ISO-8601 text
+}
+
+export interface SessionExerciseRow {
+  id: number;
+  session_id: number;
+  wk_ex_id: number;
+  feedback: string | null;
+}
+
+export interface SessionSetRow {
+  id: number;
+  sess_ex_id: number;
+  set_idx: number;
+  reps: number;
+  weight: number;
+}
+
+/** A plan joined with its exercises, in position order. */
+export interface PlanWithExercises {
+  plan: WorkoutPlanRow;
+  exercises: (WorkoutExerciseRow & {
+    name: string;
+    tips: string | null;
+  })[];
+}
+
+/** A session joined with its exercises and their sets. */
+export interface SessionWithSets {
+  session: SessionRow;
+  exercises: (SessionExerciseRow & {
+    wk_ex_position: number;
+    name: string;
+    sets: SessionSetRow[];
+  })[];
+}
