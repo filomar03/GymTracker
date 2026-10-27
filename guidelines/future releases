@@ -1,1 +1,3 @@
 - db operations async
+- resume in active sessions plan card, + consistency check for current session when its program gets deleted or something like that
+- rir col aggiunta a PlanEx table
