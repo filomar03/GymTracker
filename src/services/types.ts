@@ -59,6 +59,8 @@ export interface PlanDetail {
   archived: boolean;
   /** True when the parent exists and is archived (hidden), i.e. it can be reactivated. */
   canReactivateParent: boolean;
+  /** True when a later version exists, i.e. reactivating clones instead of un-hiding. */
+  hasChild: boolean;
 }
 
 // ---------------------------------------------------------------------------

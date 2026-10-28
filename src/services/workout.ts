@@ -243,11 +243,17 @@ export function deletePlan(planId: number): void {
 // ---------------------------------------------------------------------------
 
 /**
- * Reactivate an archived plan: clone it (title, exercises with their original
- * `exercise_id`s) as a child of its chain's current tail. The clone becomes
- * the new active tail; the archived plan itself stays hidden and keeps its
- * sessions. An old tail that was still active gets a child, so it is hidden
- * too (one active plan per chain). Returns the clone's id.
+ * Reactivate an archived plan:
+ * - it has no child (it is the chain's tail, archived by a delete while it had
+ *   sessions) -> it is un-hidden in place; the chain has no other active plan,
+ *   so nothing else changes and it keeps its id and sessions;
+ * - it has a child -> clone it (title, exercises with their original
+ *   `exercise_id`s) as a child of its chain's current tail. The clone becomes
+ *   the new active tail; the archived plan itself stays hidden and keeps its
+ *   sessions. An old tail that was still active gets a child, so it is hidden
+ *   too (one active plan per chain).
+ *
+ * Returns the id of the plan that is now active (the plan itself or the clone).
  *
  * Throws unless `planId` exists and is archived (hidden).
  */
@@ -259,6 +265,11 @@ export function reactivatePlan(planId: number): number {
     if (archived.hidden === 0) {
       throw new Error(`Plan ${planId} cannot be reactivated: it is not archived`);
     }
+    if (getChild(planId) === null) {
+      updateRow("WorkoutPlan", planId, { hidden: 0 });
+      return planId;
+    }
+
     const chain = getChainIds(planId);
     const tail = getRow("WorkoutPlan", chain[chain.length - 1]);
     if (!tail) throw new Error(`Plan ${planId} cannot be reactivated: its chain is corrupt`);
@@ -337,5 +348,6 @@ export function getPlanDetail(planId: number): PlanDetail | null {
     exercises: exercises.map(toExerciseBlock),
     archived: plan.hidden !== 0,
     canReactivateParent: parent !== null && parent.hidden !== 0,
+    hasChild: getChild(plan.id) !== null,
   };
 }

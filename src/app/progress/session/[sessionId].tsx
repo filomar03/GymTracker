@@ -1,6 +1,6 @@
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { CenteredMessage } from "@/components/centered-message";
 import { attempt } from "@/components/dialog";
@@ -9,7 +9,7 @@ import { ReplayView, type ReplayChanges } from "@/components/replay-view";
 import { SwipePager } from "@/components/swipe-pager";
 import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
 import type { SessionReplay } from "@/services/types";
 import { formatFullDate } from "@/utils/date";
@@ -23,7 +23,8 @@ const TABS: { key: TabKey; label: string }[] = [
 
 /**
  * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
- * (per-exercise progress across the plan chain). Switch tabs from the tab
+ * (per-exercise progress across the plan chain). The title links to the view
+ * of the session's plan version, where an archived version can be reactivated. Switch tabs from the tab
  * bar or by swiping horizontally; both slide between the pages.
  */
 export default function SessionScreen() {
@@ -66,7 +67,11 @@ export default function SessionScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <ThemedText type="title">{replay.workoutTitle}</ThemedText>
+        <Pressable accessibilityRole="link" onPress={() => router.push(`/workouts/view/${replay.planId}`)}>
+          <ThemedText type="title" style={styles.titleLink}>
+            {replay.workoutTitle}
+          </ThemedText>
+        </Pressable>
         {date !== "" && <ThemedText themeColor="textSecondary">{date}</ThemedText>}
       </View>
       <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
@@ -87,5 +92,8 @@ const styles = StyleSheet.create({
   header: {
     padding: Spacing.three,
     gap: Spacing.one,
+  },
+  titleLink: {
+    color: Accent,
   },
 });

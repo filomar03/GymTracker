@@ -1,5 +1,8 @@
 - db operations async
-- resume in active sessions plan card, + consistency check for current session when its program gets deleted or something like that
+- smoother navbar transition
 - rir col aggiunta a PlanEx table
 - haptic working on locked screen or non focused app
-- fare un branch con codice piu pulito possibile una volta finita la prima versione
+- redesign ui
+- card showing currently tracked session at bottom of workout index, instead of dialog poping up when focusing the screen, maintain dialog when trying to start a new sessions
+- write tests (especially cohherency checks on current session)
+- simplify code

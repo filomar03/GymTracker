@@ -20,3 +20,17 @@ export function formatFullDate(date: Date): string {
 export function formatMinutes(seconds: number): string {
   return `≈ ${Math.max(1, Math.round(seconds / 60))} min`;
 }
+
+/**
+ * When a session started: "Started today at 14:32", otherwise
+ * "Started 21 Oct, 14:32" (with the year when it is not the current one).
+ */
+export function formatStartedAt(iso: string): string {
+  const date = new Date(iso);
+  const now = new Date();
+  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) return `Started today at ${time}`;
+  const options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
+  if (date.getFullYear() !== now.getFullYear()) options.year = "numeric";
+  return `Started ${date.toLocaleDateString(undefined, options)}, ${time}`;
+}

@@ -102,9 +102,12 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   its child, or after one of its sessions is deleted), hard-delete it and
   repeat on its parent; stop at the first plan that is active, has a session,
   or has a child.
-- R-PLAN-REACTIVATE: An archived plan P can be reactivated: clone P as the new
-  child of the current tail T of P's chain; the clone is active; T is hidden
-  (T then satisfies I1 through its child); P stays hidden.
+- R-PLAN-REACTIVATE: An archived plan P can be reactivated.
+  - P has no child (P is the tail; archived by R-PLAN-DELETE) → un-hide P in
+    place; no clone, nothing else changes (P keeps its id and sessions).
+  - P has a child → clone P as the new child of the current tail T of P's
+    chain; the clone is active; T is hidden (T then satisfies I1 through its
+    child); P stays hidden.
 - R-PLAN-MRU: Active plans are ordered by the `started_at` of their latest
   **completed** session, descending, ties by `id` ascending; plans with no
   completed session come last, by `id` ascending. Computed per plan version
@@ -167,7 +170,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 | `modifyPlan(planId, input) → id` | R-PLAN-MODIFY; returns the clone id or `planId` |
 | `deletePlan(planId)` | R-PLAN-DELETE |
 | `runDeferredHardDelete(planId)` | R-PLAN-DEFERRED |
-| `reactivatePlan(planId) → id` | R-PLAN-REACTIVATE; returns the clone id |
+| `reactivatePlan(planId) → id` | R-PLAN-REACTIVATE; returns the active plan's id (the clone, or `planId` when un-hidden) |
 | `getActivePlans() → PlanCard[]` | R-PLAN-MRU order |
 | `getEstimatedDuration(planId) → number \| null` | R-PLAN-ESTIMATE, seconds |
 | `getPlanDetail(planId) → PlanDetail \| null` | any version, active or archived |
@@ -199,7 +202,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 | `ExerciseBlock` | `name`, `tips?`, `sets`, `reps`, `restSecs` (also the element of `PlanInput.exercises`) |
 | `PlanInput` | `title`, `exercises: ExerciseBlock[]` |
 | `PlanCard` | `id`, `title`, `estimatedDurationSeconds?`, `lastTrackedAt?` (latest completed `started_at`) |
-| `PlanDetail` | `id`, `title`, `parent: {id,title} \| null`, `exercises`, `archived`, `canReactivateParent` |
+| `PlanDetail` | `id`, `title`, `parent: {id,title} \| null`, `exercises`, `archived`, `canReactivateParent`, `hasChild` |
 | `TrackingState` | `plan {id,title}`, `exercises[]`: `name`, `tips?`, `feedback`, `sets[]`: `setIdx`, `targetReps`, `reps`, `weight`, `hasHistory`, `seed?`, `sliderMin`, `sliderMax`, `restSecs`, `isLast` |
 | `SessionSummary` | `id`, `workoutTitle`, `startedAt`, `durationSeconds?` |
 | `SessionReplay` | `planId`, `workoutTitle`, `exercises[]`: `exerciseId`, `name`, `feedback`, `sets[]`: `setIdx`, `reps`, `weight` |
@@ -241,14 +244,26 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   or estimate.
 - R-HOME-4: No active plans → vertically centred empty state `"No plans yet."`
   with a create button.
-- R-HOME-5: Tap a card → start a session for that plan and open tracking. If a
-  session is in progress, show the in-progress choice (R-HOME-7) instead.
+- R-HOME-5: Tap a plan card → start a session for that plan and open
+  tracking. If a session is in progress, show the in-progress choice
+  (R-HOME-7) instead.
 - R-HOME-6: Long-press a card → menu View / Edit / Delete. Delete asks for
   confirmation, then R-PLAN-DELETE; the card disappears.
-- R-HOME-7: In-progress choice, shown on app start when a session is in
-  progress and on card tap: Resume (open its tracking screen), Complete
-  (R-SES-COMPLETE), Discard (asks `"Discard this session?"`, then
-  R-SES-DELETE).
+- R-HOME-7: In-progress choice, shown on plan-card tap while a session is in
+  progress and on Resume-card hold (R-HOME-8): Resume (open its tracking
+  screen), Complete (R-SES-COMPLETE), Discard (asks `"Discard this
+  session?"`, then R-SES-DELETE). It MUST NOT be shown automatically (on
+  launch or focus).
+- R-HOME-8: While a session is in progress, a compact `"Resume"` card is
+  pinned at the bottom of the screen, outside the scrolling plan list (also
+  with the empty state) and separated from it by a divider. The same card is
+  shown on the Progress calendar (R-PROG-3). It is a distinct card (accent
+  stripe and label, single detail line), not a plan card, and an addition:
+  it MUST NOT hide, replace, move or alter the tracked plan's card, which
+  stays listed per R-HOME-2/R-HOME-3. It shows the plan title and `"Started today at <HH:MM>"` or
+  `"Started <day> <short month>, <HH:MM>"` (year appended when not the
+  current year). Tap → open its tracking screen; hold → R-HOME-7. Absent when
+  no session is in progress; refreshed on focus and after Complete/Discard.
 
 ### 8.2 Create — `workouts/create` [built]
 
@@ -276,7 +291,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   `"Plan not found"`.
 - R-VIEW-3: Reactivate control is shown **only when the viewed plan itself is
   archived** (`PlanDetail.archived`) → R-PLAN-REACTIVATE. Active plans never
-  show it, whatever their parent's state.
+  show it, whatever their parent's state. Its confirmation states the
+  outcome: no child (`PlanDetail.hasChild` false) → `"This version becomes
+  the active version again."`; otherwise `"A copy of this version becomes the
+  active version of the plan."`
 - R-VIEW-4: Data refetches when the screen regains focus.
 
 ### 8.5 Tracking — `workouts/tracking/[programId]` [built]
@@ -343,6 +361,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   selected month as a grid of day circles.
 - R-PROG-2: Days with ≥ 1 session (R-SES-DAY) are highlighted and tappable →
   day screen. Other days are inert.
+- R-PROG-3: While a session is in progress, the Resume card (R-HOME-8) is
+  pinned at the bottom of the screen below the calendar, with the same tap
+  and hold behaviour. After Complete/Discard from its hold dialog, the card
+  goes away and the highlighted days are refreshed.
 
 ### 8.7 Day — `(tabs)/progress/day/[date]` [built]
 
@@ -398,6 +420,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
   value blocks saving with a message; Cancel discards the draft.
+- R-SESS-5: The workout title is a link (accent colour) → the view screen of
+  the session's own plan version (R-VIEW-*), active or archived; from there an
+  archived version can be reactivated (R-VIEW-3). Back returns to the session.
 
 ## 9. Known limitations and open items
 

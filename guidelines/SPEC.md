@@ -154,9 +154,13 @@ hard delete propagation (a CONSEQUENCE of I1, not a separate rule):
            has a session.
 
 reactivate ─> (from the archived plan's own view screen)
-           clone the archived plan as a child of the chain's CURRENT tail;
-           the clone becomes the new active tail (the old tail, if it was
-           still active, is hidden). The archived plan stays hidden.
+           if the archived plan has NO child (it is the tail, archived by a
+           delete): simply un-hide it; it is active again with its own
+           sessions and history, nothing else changes.
+           otherwise: clone the archived plan as a child of the chain's
+           CURRENT tail; the clone becomes the new active tail (the old
+           tail, if it was still active, is hidden). The archived plan stays
+           hidden.
 ```
 
 Delete flow in one picture:
@@ -191,7 +195,7 @@ in an alert.
 | `modifyPlan(plan, input)`     | Applies the modify rules of §3.4 to the active tail; returns the clone's id or the same id.                                        |
 | `deletePlan(plan)`            | **Decides soft vs hard, per workout.** Only the tail can be deleted. No sessions → hard-delete, then propagate; sessions → hide.   |
 | `runDeferredHardDelete(plan)` | Enforces I1 starting at a plan and walking up the chain (after a hard delete or a session delete).                                 |
-| `reactivatePlan(plan)`        | Clones an archived plan as a child of its chain's current tail; the clone becomes active.                                          |
+| `reactivatePlan(plan)`        | Un-hides an archived tail in place; otherwise clones the archived plan as a child of its chain's current tail (the clone becomes active). |
 | `getActivePlans()`            | All active plans (one per chain) as cards, MRU-ordered.                                                                            |
 | `getEstimatedDuration(plan)`  | Average of `ended_at − started_at` over the plan version's completed sessions; `null` if none.                                     |
 | `getPlanDetail(plan)`         | One plan version (active or archived) for the view and edit screens.                                                               |
@@ -224,13 +228,13 @@ directly. `src/services/types.ts` has the exact fields.
 | Struct                  | Used by                          | Contains                                                                                                   |
 | ----------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `PlanCard`              | home screen                      | `id`, `title`, `estimatedDurationSeconds?`, `lastTrackedAt?`                                               |
-| `PlanDetail`            | view / edit screens              | `id`, `title`, `parent` (id + title, or null), `exercises: ExerciseBlock[]`, `archived`, `canReactivateParent` |
+| `PlanDetail`            | view / edit screens              | `id`, `title`, `parent` (id + title, or null), `exercises: ExerciseBlock[]`, `archived`, `canReactivateParent`, `hasChild` |
 | `ExerciseBlock`         | view / edit / create input       | `name`, `tips?`, `sets`, `reps`, `restSecs`                                                                |
 | `TrackingState`         | tracking screen                  | plan + per exercise: name, tips, feedback; per set: `setIdx`, `targetReps`, `reps`, `weight`, `hasHistory`, `seed`, `sliderMin`, `sliderMax`, `restSecs`, `isLast` |
 | `SessionSummary`        | day screen                       | `id`, `workoutTitle`, `startedAt`, `durationSeconds?`                                                      |
 | `SessionReplay`         | session screen tab 1             | `planId`, plan title + per exercise: `exerciseId`, name, recorded sets (reps, weight), feedback            |
 | `ExerciseProgressPoint` | session screen tab 2             | one recorded set per point: plan version, date, set index, reps, weight                                    |
-| `InProgressSession`     | startup / card-tap guard         | `id`, `planId`, `planTitle`, `startedAt`                                                                   |
+| `InProgressSession`     | Resume card / card-tap guard     | `id`, `planId`, `planTitle`, `startedAt`                                                                   |
 
 Rest-timer state is **not** part of `TrackingState`: it belongs to the
 tracking screen.
@@ -281,6 +285,15 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 - Each card shows the plan **title**, **"Last tracked 21 Oct"** (or
   "Never tracked") and **"≈ 52 min"** (or "No duration estimate"). A
   session in progress doesn't change any of this.
+- While a session is in progress, a compact **"Resume"** card is pinned at
+  the bottom of the screen, separate from the plan list (divider line,
+  accent stripe — it is not a plan card). It is an **addition**: the plan
+  being tracked keeps its own card in the list, unchanged. The same card
+  also appears on the Progress tab (§6.6). It shows the plan title and when
+  the session started ("Started today at 14:32" / "Started 21 Oct, 14:32"). **Tap** →
+  back into tracking; **hold** → popup _resume / complete / discard_. It
+  disappears once the session is completed or discarded. No popup appears
+  on its own when the app opens.
 - No plans → a centred "No plans yet." with a create button.
 - **Tap card** → start tracking that plan (if a session is in progress:
   popup _resume / complete / discard_; discard asks for confirmation).
@@ -302,8 +315,11 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
   works even when the parent is archived).
 - One **exercise block** per exercise, in order: name, tips, sets, reps, rest.
 - When the **viewed plan itself is archived**, a **reactivate** control is
-  shown. Reactivating clones it as a child of the chain's current tail (the
-  clone becomes the new active tail). An active plan never shows it.
+  shown. Reactivating an archived **tail** (no later version) just makes it
+  active again; any other archived version is cloned as a child of the
+  chain's current tail (the clone becomes the new active tail). The
+  confirmation says which of the two will happen. An active plan never
+  shows it.
 - A missing plan shows "Plan not found".
 
 ### 6.4 Edit — `workouts/edit/[programId]`
@@ -365,6 +381,9 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 - **Datepicker**, defaulting to today.
 - **Month calendar** as a grid of day circles; days with ≥ 1 session are
   **highlighted and clickable** → `day/[date]`.
+- While a session is in progress, the same **"Resume"** card as on home
+  (§6.1) is pinned at the bottom, below the calendar, with the same tap and
+  hold behaviour.
 
 ### 6.7 Day — `(tabs)/progress/day/[date]` _(built)_
 
@@ -377,6 +396,10 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 
 Two tabs, switched by tapping the tab bar or swiping left/right on the
 content, with a sliding transition. Switching keeps an unsaved Replay edit.
+
+The **workout title is a link** (accent colour) to the view screen of the
+session's own plan version — the way to reactivate an archived plan from
+its history. Back returns to the session.
 
 - **Tab 1 — Replay:** the session's exercises in order, view-style, showing
   what was **actually recorded**: per-set reps and weights (in kg, up to 3
@@ -420,9 +443,10 @@ content, with a sliding transition. Switching keeps an unsaved Replay edit.
 ## 7. Global Rules & Edge Cases
 
 1. **Single in-progress session.** At most one session may have `ended_at`
-   NULL. A new session cannot start while one is in progress; the app
-   surfaces the _resume / complete / discard_ choice **on app startup** and
-   **on workout-card tap**.
+   NULL. A new session cannot start while one is in progress; the home
+   screen shows a **Resume card** for it, and the _resume / complete /
+   discard_ choice is surfaced **on Resume-card hold** and **on
+   workout-card tap**.
 2. **Day attribution.** A session belongs to the day of its `started_at`.
 3. **Rest timers:** one per set, the last included; strict order across the
    workout, one at a time, skippable, non-restartable; repeating vibration
@@ -438,8 +462,8 @@ content, with a sliding transition. Switching keeps an unsaved Replay edit.
    the duration estimate, all per plan version.
 8. **Archived (hidden) plans are read-only** — reachable only through their
    sessions (progress screens) and through the parent links of later
-   versions; their own view screen offers **reactivation** (clone appended to
-   the current tail). They can't be edited, and a non-tail plan is never
+   versions; their own view screen offers **reactivation** (an archived tail
+   is un-hidden; any other version is cloned onto the current tail). They can't be edited, and a non-tail plan is never
    directly deletable in the UI.
 9. **Deferred hard delete:** the service removes a hidden plan automatically
    once its last session is deleted (I1 then allows it); the UI never sees

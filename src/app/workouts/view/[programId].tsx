@@ -39,7 +39,9 @@ export default function ViewScreen() {
   const confirmReactivate = () =>
     showConfirm(
       `Reactivate ${plan.title}?`,
-      "A copy of this version becomes the active version of the plan.",
+      plan.hasChild
+        ? "A copy of this version becomes the active version of the plan."
+        : "This version becomes the active version again.",
       "Reactivate",
       () => {
         if (attempt("Could not reactivate plan", () => reactivatePlan(plan.id))) router.back();
