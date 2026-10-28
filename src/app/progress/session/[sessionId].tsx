@@ -1,15 +1,109 @@
-import { useLocalSearchParams } from "expo-router";
-import PlaceholderScreen from "@/PlaceholderScreen";
+import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useCallback, useState } from "react";
+import { Alert, StyleSheet, View } from "react-native";
 
-// Session detail screen (placeholder): replay + graphs tabs will be real later.
+import { GraphsView } from "@/components/graphs-view";
+import { ReplayView, type ReplayChanges } from "@/components/replay-view";
+import { ThemedText } from "@/components/themed-text";
+import { TopTabBar } from "@/components/top-tab-bar";
+import { Spacing } from "@/constants/theme";
+import { getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
+import type { SessionReplay } from "@/services/types";
+
+type TabKey = "replay" | "graphs";
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "replay", label: "Replay" },
+  { key: "graphs", label: "Graphs" },
+];
+
+function formatDate(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "";
+  return parsed.toLocaleDateString(undefined, {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+/**
+ * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
+ * (per-exercise progress across the plan chain).
+ */
 export default function SessionScreen() {
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { sessionId, startedAt } = useLocalSearchParams<{ sessionId: string; startedAt?: string }>();
+  const id = Number(sessionId);
+  // undefined until the first load; null when the session does not exist.
+  const [replay, setReplay] = useState<SessionReplay | null | undefined>(undefined);
+  const [tab, setTab] = useState<TabKey>("replay");
+
+  const load = useCallback(() => {
+    try {
+      setReplay(getSessionReplay(id));
+    } catch (err) {
+      Alert.alert("Could not load session", err instanceof Error ? err.message : String(err));
+    }
+  }, [id]);
+
+  useFocusEffect(load);
+
+  // Throws on the first service error; the view shows it and stays in edit mode.
+  const save = useCallback(
+    (changes: ReplayChanges) => {
+      try {
+        for (const c of changes.sets) {
+          updateSet(id, c.exercise + 1, c.setIdx, { reps: c.reps, weight: c.weight });
+        }
+        for (const f of changes.feedback) setFeedback(id, f.exercise + 1, f.text);
+      } finally {
+        load();
+      }
+    },
+    [id, load],
+  );
+
+  if (replay === undefined) return null;
+
+  if (replay === null) {
+    return (
+      <View style={styles.message}>
+        <ThemedText themeColor="textSecondary">Session not found</ThemedText>
+      </View>
+    );
+  }
+
+  const date = startedAt ? formatDate(startedAt) : "";
+
   return (
-    <PlaceholderScreen
-      title={`Session #${sessionId ?? "?"}`}
-      targets={[
-        { label: "Back to progress", href: "/(tabs)/progress" },
-      ]}
-    />
+    <View style={styles.screen}>
+      <View style={styles.header}>
+        <ThemedText type="title">{replay.workoutTitle}</ThemedText>
+        {date !== "" && <ThemedText themeColor="textSecondary">{date}</ThemedText>}
+      </View>
+      <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
+      {tab === "replay" ? (
+        <ReplayView replay={replay} onSave={save} />
+      ) : (
+        <GraphsView replay={replay} startedAt={startedAt} />
+      )}
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  header: {
+    padding: Spacing.three,
+    gap: Spacing.one,
+  },
+  message: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.three,
+  },
+});

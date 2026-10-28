@@ -1,13 +1,13 @@
-import { get, run, all } from "./client";
+import { all, get, run } from "./client";
 import {
-  WorkoutPlanRow,
   ExerciseRow,
-  WorkoutExerciseRow,
-  SessionRow,
-  SessionExerciseRow,
-  SessionSetRow,
   PlanWithExercises,
+  SessionExerciseRow,
+  SessionRow,
+  SessionSetRow,
   SessionWithSets,
+  WorkoutExerciseRow,
+  WorkoutPlanRow,
 } from "./types";
 
 // ---------------------------------------------------------------------------
@@ -123,6 +123,7 @@ export function getWorkoutExercise(id: number): WorkoutExerciseRow | null {
   return get<WorkoutExerciseRow>("SELECT * FROM WorkoutExercise WHERE id = ?", [id]);
 }
 
+// NOT NEEDED, SINCE WORKOUT EXERCISE EDITS ARE NEVER INLINE
 export function updateWorkoutExercise(
   id: number,
   patch: {

@@ -1,6 +1,13 @@
-import PlaceholderScreen from "@/PlaceholderScreen";
+import { Stack } from "expo-router";
 
-// Progress tab layout (placeholder, no extra chrome needed yet).
+// Progress tab stack: the calendar, with the day screen pushed inside the
+// tab (back arrow, tab bar still visible). The day screen sets its own
+// title from its date.
 export default function ProgressLayout() {
-  return <PlaceholderScreen title="Progress tab" />;
+  return (
+    <Stack>
+      <Stack.Screen name="index" options={{ title: "Progress" }} />
+      <Stack.Screen name="day/[date]" />
+    </Stack>
+  );
 }

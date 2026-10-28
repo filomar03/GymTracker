@@ -44,5 +44,5 @@ Table SessionSet {
   sess_ex_id integer [ref: > SessionExercise.id, not null]
   set_idx integer [not null]
   reps integer [not null]
-  weight real [not null]
+  weight real [not null, note: 'kg, 3 decimals; 0 is a recorded weight']
 }

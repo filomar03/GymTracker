@@ -9,9 +9,9 @@
  * Conventions (design.md decisions 4 and 7):
  * - Timestamps are ISO-8601 text from `new Date().toISOString()`; a session's
  *   day is the first 10 characters of `started_at`.
- * - `SessionSet.weight` is NOT NULL, so a freshly started session stores
- *   `weight = 0`, which means "not recorded yet". Unrecorded sets never count
- *   as history.
+ * - Every `SessionSet` holds a weight from the moment its session starts (the
+ *   history seed, else 0); 0 is a recorded weight like any other and counts
+ *   as history. Weights are stored rounded to 3 decimals.
  */
 import { all, get, run, transaction } from "@/db/client";
 import {
@@ -39,6 +39,26 @@ import type {
   TrackingState,
 } from "./types";
 import { runDeferredHardDelete } from "./workout";
+
+// ---------------------------------------------------------------------------
+// Weights
+// ---------------------------------------------------------------------------
+
+/** `weight` rounded to the 3 decimals that are stored. */
+export function roundWeight(weight: number): number {
+  return Math.round(weight * 1000) / 1000;
+}
+
+/** Slider range with an empty seed: 0 cannot be scaled by ± 50 %. */
+const ZERO_SEED_MAX = 100;
+
+/**
+ * The tracking slider's range around a seed: seed ± 50 %, or 0 … 100 for a
+ * zero seed. Pure; the tracking screen uses it for seeds typed on screen.
+ */
+export function sliderRange(seed: number): { min: number; max: number } {
+  return seed > 0 ? { min: seed * 0.5, max: seed * 1.5 } : { min: 0, max: ZERO_SEED_MAX };
+}
 
 // ---------------------------------------------------------------------------
 // Session in progress
@@ -73,8 +93,8 @@ export function sessionInProgress(): InProgressSession | null {
 /**
  * Most recent recorded weight per set index of `exerciseId` across `chainIds`.
  * Seeds come from completed sessions only (a session in progress never seeds
- * itself) and skip unrecorded sets (`weight = 0`): for each set index the
- * newest session that recorded it wins.
+ * itself), 0 weights included: for each set index the newest session that
+ * has it wins.
  */
 function lastWeightsBySet(chainIds: number[], exerciseId: number): Map<number, number> {
   const weights = new Map<number, number>();
@@ -88,7 +108,6 @@ function lastWeightsBySet(chainIds: number[], exerciseId: number): Map<number, n
      WHERE s.workout_id IN (${placeholders(chainIds.length)})
        AND we.exercise_id = ?
        AND s.ended_at IS NOT NULL
-       AND ss.weight > 0
      ORDER BY s.started_at DESC, s.id DESC, ss.id DESC`,
     [...chainIds, exerciseId],
   );
@@ -121,11 +140,11 @@ function lastFeedbackIn(chainIds: number[], exerciseId: number): string | null {
 }
 
 /**
- * Every recorded set of `exerciseId` across the whole chain of `planId`
- * (any version, matched by `exercise_id`), oldest session first. Each point
- * carries the plan version that owns it so the graph can draw the plan's own
- * version solid and the rest of the chain dotted. Unrecorded sets are
- * skipped; a session in progress contributes what it has recorded so far.
+ * Every set of `exerciseId` across the whole chain of `planId` (any
+ * version, matched by `exercise_id`), oldest session first, 0 weights
+ * included. Each point carries the plan version that owns it so the graph can
+ * draw the plan's own version solid and the rest of the chain dotted. A
+ * session in progress contributes the values it currently holds.
  */
 export function getExerciseHistory(planId: number, exerciseId: number): ExerciseProgressPoint[] {
   const chainIds = getChainPlanIds(planId);
@@ -145,7 +164,6 @@ export function getExerciseHistory(planId: number, exerciseId: number): Exercise
      JOIN Session s ON s.id = se.session_id
      WHERE s.workout_id IN (${placeholders(chainIds.length)})
        AND we.exercise_id = ?
-       AND ss.weight > 0
      ORDER BY s.started_at ASC, s.id ASC, ss.set_idx ASC, ss.id ASC`,
     [...chainIds, exerciseId],
   );
@@ -188,7 +206,8 @@ export function lastFeedbackForExercise(planId: number, exerciseId: number): str
  *
  * The session mirrors the plan: one SessionExercise per plan exercise in
  * position order, and one SessionSet per set (`set_idx` 1..n) carrying the
- * target reps and `weight = 0` (not recorded yet). Each SessionExercise starts
+ * target reps and that set's history seed as its weight (R-SES-SEED, 0
+ * included), or 0 when it has none. Each SessionExercise starts
  * with the chain's last feedback for that exercise, so a prefilled value the
  * user never touches is persisted as-is, and clearing it stays distinguishable
  * from never having edited it. Everything is written in one transaction.
@@ -217,6 +236,7 @@ export function startSession(planId: number): number {
       ended_at: null,
     });
     for (const exercise of found.exercises) {
+      const seeds = lastWeightsBySet(chainIds, exercise.exercise_id);
       const sessionExerciseId = insertSessionExercise({
         session_id: sessionId,
         wk_ex_id: exercise.id,
@@ -227,7 +247,7 @@ export function startSession(planId: number): number {
           sess_ex_id: sessionExerciseId,
           set_idx: setIdx,
           reps: exercise.reps,
-          weight: 0,
+          weight: seeds.get(setIdx) ?? 0,
         });
       }
     }
@@ -261,9 +281,9 @@ function findSessionExerciseId(sessionId: number, position: number): number {
 /**
  * Record reps and/or weight for one set of a session, addressed by exercise
  * `position` (1-based, plan order) and `setIdx` (1-based). Works on a session
- * in progress and on a completed one (editing a replay). A weight of 0 means
- * "not recorded". Throws on an unknown session / exercise / set or an invalid
- * value, writing nothing.
+ * in progress and on a completed one (editing a replay). 0 is a valid weight;
+ * weights are stored rounded to 3 decimals. Throws on an unknown session /
+ * exercise / set or an invalid value, writing nothing.
  */
 export function updateSet(
   sessionId: number,
@@ -285,7 +305,10 @@ export function updateSet(
   if (!set) {
     throw new Error(`Session ${sessionId} exercise ${position} has no set ${setIdx}`);
   }
-  updateSessionSet(set.id, { reps: patch.reps, weight: patch.weight });
+  updateSessionSet(set.id, {
+    reps: patch.reps,
+    weight: patch.weight === undefined ? undefined : roundWeight(patch.weight),
+  });
 }
 
 /**
@@ -313,8 +336,8 @@ export function setFeedback(
  * already completed keeps its original end time. Throws when the session does
  * not exist.
  *
- * Whether to ask the user for confirmation first (timers not consumed, sets
- * not recorded) is up to the caller; this only ends the session. Feedback is
+ * Whether to ask the user for confirmation first (timers not consumed) is up
+ * to the caller; this only ends the session. Feedback is
  * left exactly as recorded, so a prefilled value the user never touched is
  * kept.
  */
@@ -357,10 +380,10 @@ export function deleteSession(sessionId: number): void {
  * not exist.
  *
  * Per set: the target reps and the current reps (the target until recorded),
- * the weight (what the session recorded, else the history seed, else null),
- * `hasHistory` (false => the screen shows a text input instead of a slider),
- * slider bounds of the seed plus or minus 50 %, and the rest-timer data
- * (`restSecs`, `isLast`; no timer after the last set). The seed is the most
+ * the weight (what the session holds, else the history seed, else 0),
+ * `hasHistory`, the seed (when there is history) and the slider bounds
+ * (`sliderRange(seed ?? 0)`), and the rest-timer data
+ * (`restSecs`, `isLast`). The seed is the most
  * recent recorded weight of that exercise and set index anywhere in the
  * plan's chain, from completed sessions only, so the bounds stay put while the
  * current session is being edited.
@@ -389,19 +412,19 @@ export function getTrackingState(planId: number): TrackingState | null {
     for (let setIdx = 1; setIdx <= exercise.sets; setIdx++) {
       const recorded = recordedExercise?.sets.find((entry) => entry.set_idx === setIdx);
       const seed = seeds.get(setIdx);
+      const range = sliderRange(seed ?? 0);
       const set: TrackingSet = {
         setIdx,
         targetReps: exercise.reps,
         reps: recorded ? recorded.reps : exercise.reps,
-        weight: recorded && recorded.weight > 0 ? recorded.weight : (seed ?? null),
+        weight: recorded ? recorded.weight : (seed ?? 0),
         hasHistory: seed !== undefined,
+        sliderMin: range.min,
+        sliderMax: range.max,
         restSecs: exercise.rest_secs,
         isLast: setIdx === exercise.sets,
       };
-      if (seed !== undefined) {
-        set.sliderMin = seed * 0.5;
-        set.sliderMax = seed * 1.5;
-      }
+      if (seed !== undefined) set.seed = seed;
       sets.push(set);
     }
 
@@ -474,8 +497,7 @@ export function getSessionDays(year: number, month: number): string[] {
 /**
  * Replay of a session: the title of the plan version it was tracked on and,
  * per exercise in plan order, its feedback and its sets (in set order) exactly
- * as stored. A weight of 0 is a set that was never recorded. Null when the
- * session does not exist.
+ * as stored. Null when the session does not exist.
  */
 export function getSessionReplay(sessionId: number): SessionReplay | null {
   const found = getSessionWithSets(sessionId);

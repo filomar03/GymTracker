@@ -297,17 +297,19 @@ export function getEstimatedDuration(planId: number): number | null {
   return estimateDurationSeconds(getPlanSessions(planId));
 }
 
-function toPlanCard(plan: WorkoutPlanRow): PlanCard {
+function toPlanCard(plan: WorkoutPlanRow, lastTrackedAt: string | undefined): PlanCard {
+  const card: PlanCard = { id: plan.id, title: plan.title };
   const estimated = getEstimatedDuration(plan.id);
-  return estimated === null
-    ? { id: plan.id, title: plan.title }
-    : { id: plan.id, title: plan.title, estimatedDurationSeconds: estimated };
+  if (estimated !== null) card.estimatedDurationSeconds = estimated;
+  if (lastTrackedAt !== undefined) card.lastTrackedAt = lastTrackedAt;
+  return card;
 }
 
 /**
  * Every active plan (one per chain) as a ready-to-render card, most recently
- * trained first: latest session `started_at` descending, ties by `id`
- * ascending; plans with no session come last, by `id` ascending.
+ * trained first: latest completed session `started_at` descending, ties by
+ * `id` ascending; plans with no completed session come last, by `id`
+ * ascending. A session in progress does not move its plan.
  */
 export function getActivePlans(): PlanCard[] {
   const plans = all<WorkoutPlanRow>("SELECT * FROM WorkoutPlan WHERE hidden = 0 ORDER BY id ASC");
@@ -325,7 +327,7 @@ export function getActivePlans(): PlanCard[] {
     return a.id - b.id;
   });
 
-  return plans.map(toPlanCard);
+  return plans.map((plan) => toPlanCard(plan, latest.get(plan.id)));
 }
 
 function toExerciseBlock(row: PlanExerciseRow): ExerciseBlock {
@@ -340,9 +342,9 @@ function toExerciseBlock(row: PlanExerciseRow): ExerciseBlock {
 
 /**
  * Ready-to-render detail of any plan version, active or archived (archived
- * plans are read-only): title, parent link, exercises in position order, and
- * whether the archived parent can be reactivated. Null when the plan does not
- * exist.
+ * plans are read-only): title, parent link, exercises in position order,
+ * whether the plan itself is archived (so it can be reactivated), and whether
+ * its archived parent can be. Null when the plan does not exist.
  */
 export function getPlanDetail(planId: number): PlanDetail | null {
   const found = getPlanWithExercises(planId);
@@ -355,6 +357,7 @@ export function getPlanDetail(planId: number): PlanDetail | null {
     title: plan.title,
     parent: parent ? { id: parent.id, title: parent.title } : null,
     exercises: exercises.map(toExerciseBlock),
+    archived: plan.hidden !== 0,
     canReactivateParent: parent !== null && parent.hidden !== 0,
   };
 }

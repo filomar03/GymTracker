@@ -1,11 +1,17 @@
-import PlaceholderScreen from "@/PlaceholderScreen";
+import { router } from "expo-router";
 
-// Create a new workout plan (placeholder).
+import { PlanForm } from "@/components/plan-form";
+import { createPlan } from "@/services/workout";
+
+/** Plan creation screen: persists a new chain root via createPlan. */
 export default function CreateScreen() {
   return (
-    <PlaceholderScreen
-      title="Create workout"
-      targets={[{ label: "Back to home", href: "/(tabs)/workouts" }]}
+    <PlanForm
+      saveLabel="Save plan"
+      onSubmit={(input) => {
+        createPlan(input);
+        router.back();
+      }}
     />
   );
 }

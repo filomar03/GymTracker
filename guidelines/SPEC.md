@@ -1,10 +1,9 @@
 # GymTracker — Development Specification
 
-> A companion document to the OpenSpec change `specify-gymtracker`
-> (`openspec/changes/specify-gymtracker/`). The OpenSpec delta specs are the
-> normative source of truth — this document exists to be read and checked by
-> humans (and as context for agents). If they ever disagree, the OpenSpec
-> specs win and this document must be updated.
+> The human-readable companion of `guidelines/SPEC-LLM.md`, which is the
+> normative specification (rule ids such as `R-TRK-8` refer to it). This
+> document exists to be read and checked by humans. If the two ever
+> disagree, `SPEC-LLM.md` wins and this document must be updated.
 
 ---
 
@@ -22,12 +21,14 @@ Its focus is:
 - **Tracking workouts.** A session records what was actually done: reps,
   weights, rest, and free-text feedback per exercise.
 - **Quality-of-life features:**
-  - _Estimated workout duration_ on each plan card (average of its past
+  - _Estimated workout duration_ on each plan card (average of its completed
     sessions).
+  - _Last tracked date_ on each plan card.
   - _MRU ordering_ of plan cards (most recently trained first).
   - _Progression graphs_ per exercise across the plan's whole history.
-  - _Smart tracking UX:_ weight sliders pre-seeded from history, sequential
-    rest timers, feedback carried over from the last session.
+  - _Smart tracking UX:_ weight sliders pre-seeded from history, rest timers
+    that run in order and vibrate until stopped, feedback carried over from
+    the last session.
 
 What it is **not**:
 
@@ -39,20 +40,27 @@ What it is **not**:
 
 ## 2. Tech Stack & Constraints
 
-| Layer     | Choice        |
-| --------- | ------------- |
-| Language  | TypeScript    |
-| UI        | React Native  |
-| Framework | Expo (SDK 57) |
-| Routing   | expo-router   |
-| Storage   | expo-sqlite   |
+| Layer       | Choice                                             |
+| ----------- | -------------------------------------------------- |
+| Language    | TypeScript                                         |
+| UI          | React Native                                       |
+| Framework   | Expo (SDK 58)                                      |
+| Routing     | expo-router                                        |
+| Storage     | expo-sqlite                                        |
+| Animation   | react-native-reanimated, react-native-gesture-handler |
+| Slider      | @react-native-community/slider                     |
+| Icons       | expo-symbols                                       |
+| Volume key  | local module `modules/volume-key` (Android)        |
 
 Constraints that follow from the stack:
 
 - **Local only.** SQLite is the single source of truth; there is no remote
   API.
 - **Screens are React components** routed by expo-router; all data access
-  happens through a service layer (section 5), never directly from a screen.
+  happens through a service layer (section 4), never directly from a screen.
+- **Native projects are generated.** Native behaviour (e.g. the Android
+  vibrate permission) is configured in `app.json`, never in `ios/` or
+  `android/`.
 
 ---
 
@@ -77,6 +85,10 @@ SessionSet         id, sess_ex_id, set_idx, reps, weight
 - `SessionExercise.wk_ex_id` points at the exact `WorkoutExercise` row the
   set belongs to.
 - Dates are stored as text (`started_at`, `ended_at`).
+- Every set holds a weight from the moment its session starts (the history
+  seed, or `0` when there is none); `0` is a real, recorded weight and there
+  is no "not recorded" value. Weights are stored with up to 3 decimals. No
+  migration: `0`s saved by older builds simply read as 0 kg.
 
 ### 3.2 Version chain
 
@@ -108,13 +120,19 @@ Every hidden plan keeps at least one session, or has a child in the chain.
 A plan that is hidden, session-less, and child-less is inconsistent and must
 not exist in the database — it is hard-deleted instead.
 
+Also: at most one session is in progress at any time.
+
 ### 3.4 Lifecycle
 
 ```
 create ──> active tail (hidden = false, parent_id NULL)
 
-modify  ──> clone created as new tail (reuses exercise_id's),
-           old tail hidden.   [chain grows by one]
+modify  ──> only the active tail can be modified.
+           exercise list changed (members, order, sets, reps or rest):
+             clone created as new tail (reuses exercise_id's, matched by
+             name), old tail hidden.   [chain grows by one]
+           title only: updated in place, no clone.
+           tips only: the shared Exercise rows are updated, no clone.
 
 track  ──> a Session row is created for the active tail
            (started_at set, ended_at NULL until completed).
@@ -135,10 +153,10 @@ hard delete propagation (a CONSEQUENCE of I1, not a separate rule):
            in turn; this walks up the chain until the first ancestor that
            has a session.
 
-reactivate ─> (only from the view screen of a child)
+reactivate ─> (from the archived plan's own view screen)
            clone the archived plan as a child of the chain's CURRENT tail;
-           the clone becomes the new active tail. The archived plan stays
-           hidden.
+           the clone becomes the new active tail (the old tail, if it was
+           still active, is hidden). The archived plan stays hidden.
 ```
 
 Delete flow in one picture:
@@ -162,57 +180,66 @@ user taps delete (tail only)
 ## 4. Services
 
 The services are the only place that touches the database or enforces rules.
-Two services:
+They are synchronous; a rule violation throws an error that the screen shows
+in an alert.
 
-### 4.1 WorkoutService (plan domain)
+### 4.1 WorkoutService (`src/services/workout.ts`)
 
-| Operation                 | What it does                                                                                                                                                                                                     |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create`                  | New chain root: active, `parent_id` NULL.                                                                                                                                                                        |
-| `modify`                  | Exercise list changed → clone the active tail, hide the original. Title-only change → update in place, no clone.                                                                                                 |
-| `delete(plan)`            | **Decides soft vs hard, per workout.** Only the tail can be deleted. Tail has no sessions → hard-delete it; I1 then propagates hard-deletion upward through session-less ancestors. Tail has sessions → hide it. |
-| `deferred hard delete`    | Runs whenever an operation makes a hidden plan deletable under I1 (e.g. its last session is removed).                                                                                                            |
-| `reactivate(P)`           | Clone P as a child of P's chain's current tail; clone becomes active.                                                                                                                                            |
-| `activePlans()`           | All active plans (one per chain), MRU-ordered.                                                                                                                                                                   |
-| `estimatedDuration(plan)` | Average of `ended_at − started_at` over the plan's completed sessions; `null` if none.                                                                                                                           |
+| Operation                     | What it does                                                                                                                       |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `createPlan(input)`           | New chain root: active, `parent_id` NULL. Validates the input (section 7, rule 10).                                                |
+| `modifyPlan(plan, input)`     | Applies the modify rules of §3.4 to the active tail; returns the clone's id or the same id.                                        |
+| `deletePlan(plan)`            | **Decides soft vs hard, per workout.** Only the tail can be deleted. No sessions → hard-delete, then propagate; sessions → hide.   |
+| `runDeferredHardDelete(plan)` | Enforces I1 starting at a plan and walking up the chain (after a hard delete or a session delete).                                 |
+| `reactivatePlan(plan)`        | Clones an archived plan as a child of its chain's current tail; the clone becomes active.                                          |
+| `getActivePlans()`            | All active plans (one per chain) as cards, MRU-ordered.                                                                            |
+| `getEstimatedDuration(plan)`  | Average of `ended_at − started_at` over the plan version's completed sessions; `null` if none.                                     |
+| `getPlanDetail(plan)`         | One plan version (active or archived) for the view and edit screens.                                                               |
 
-### 4.2 TrackingService (sessions & history)
+### 4.2 TrackingService (`src/services/tracking.ts`)
 
-| Operation                                      | What it does                                                                                                       |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `startSession(plan)`                           | Create Session (`started_at` now, `ended_at` NULL). Refused if one is already in progress.                         |
-| `recordSet(...)` / `editSet(...)`              | Write reps/weight into the session's sets.                                                                         |
-| `deleteSession(...)`                           | Remove a session; if it was the last session that kept a hidden plan alive under I1, trigger deferred hard delete. |
-| `sessionInProgress()`                          | The single in-progress session, if any.                                                                            |
-| `exerciseHistory(plan, exercise_id)`           | All recorded sets of that exercise across the **whole plan chain** (matching by `exercise_id`).                    |
-| `lastWeightForSet(plan, exercise_id, set_idx)` | The most recent recorded weight for that exact set index in the chain (used to seed the slider).                   |
-| `lastFeedbackForExercise(plan, exercise_id)`   | Feedback from the most recent previous session of the chain (used to prefill).                                     |
-| `estimatedDuration(plan)`                      | Same as WorkoutService (shared helper).                                                                            |
+| Operation                                      | What it does                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `sessionInProgress()`                          | The single in-progress session, if any.                                                                      |
+| `startSession(plan)`                           | Creates the session with one row per exercise and per set (target reps, weight = seed or 0, feedback prefilled). Refused if one is in progress. |
+| `getTrackingState(plan)`                       | What the tracking screen shows: seeds, slider ranges, the in-progress session's recorded values.            |
+| `updateSet(session, exercise, set, values)`    | Writes reps and/or weight (rounded to 3 decimals) of one set; works on in-progress and completed sessions.   |
+| `setFeedback(session, exercise, text)`         | Writes an exercise's feedback; empty text is stored as no feedback.                                          |
+| `completeSession(session)`                     | Sets `ended_at`.                                                                                              |
+| `deleteSession(session)`                       | Removes a session (also how Discard works), then runs the deferred hard delete on its plan.                  |
+| `lastWeightForSet(plan, exercise, set)`        | The weight seed (section 7, rule 4).                                                                         |
+| `lastFeedbackForExercise(plan, exercise)`      | The feedback prefill (section 7, rule 5).                                                                    |
+| `getExerciseHistory(plan, exercise)`           | All recorded sets of that exercise across the **whole plan chain** (matching by `exercise_id`).              |
+| `getSessionDays(year, month)`                  | The days of a month with at least one session (progress calendar).                                          |
+| `getDaySessions(date)`                         | The sessions of one day (day screen).                                                                        |
+| `getSessionReplay(session)`                    | What a session recorded (session screen).                                                                    |
 
 ---
 
 ## 5. Data Structures (view models)
 
-Screen-ready TypeScript shapes the services return. Views render these
-directly; no further mapping. (Exact field lists are a design-time detail,
-listed here as the required inventory.)
+Screen-ready TypeScript shapes the services return; views render them
+directly. `src/services/types.ts` has the exact fields.
 
-| Struct                  | Used by                         | Contains                                                                                           |
-| ----------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `PlanCard`              | home screen                     | `id`, `title`, `estimatedDurationSeconds?`                                                         |
-| `PlanDetail`            | view / edit screens             | `id`, `title`, `parent?` (id + title), `exercises: ExerciseBlock[]`, `canReactivateParent?`        |
-| `ExerciseBlock`         | view / edit / tracking / replay | `name`, `tips?`, `sets`, `reps`, `restSecs`                                                        |
-| `TrackingState`         | tracking screen                 | plan + per-set: `reps`, `weight`, `hasHistory`, `sliderMin`, `sliderMax`, `timerState`, `feedback` |
-| `SessionSummary`        | day screen                      | `id`, `workoutTitle`, `startedAt`, `durationSeconds?`                                              |
-| `SessionReplay`         | session screen tab 1            | plan title + per exercise: recorded sets (reps, weight), feedback                                  |
-| `ExerciseProgressPoint` | session screen tab 2            | one recorded set/date per point, per exercise                                                      |
-| `InProgressSession?`    | startup / card-tap guard        | the single in-progress session id, if any                                                          |
+| Struct                  | Used by                          | Contains                                                                                                   |
+| ----------------------- | -------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `PlanCard`              | home screen                      | `id`, `title`, `estimatedDurationSeconds?`, `lastTrackedAt?`                                               |
+| `PlanDetail`            | view / edit screens              | `id`, `title`, `parent` (id + title, or null), `exercises: ExerciseBlock[]`, `archived`, `canReactivateParent` |
+| `ExerciseBlock`         | view / edit / create input       | `name`, `tips?`, `sets`, `reps`, `restSecs`                                                                |
+| `TrackingState`         | tracking screen                  | plan + per exercise: name, tips, feedback; per set: `setIdx`, `targetReps`, `reps`, `weight`, `hasHistory`, `seed`, `sliderMin`, `sliderMax`, `restSecs`, `isLast` |
+| `SessionSummary`        | day screen                       | `id`, `workoutTitle`, `startedAt`, `durationSeconds?`                                                      |
+| `SessionReplay`         | session screen tab 1             | `planId`, plan title + per exercise: `exerciseId`, name, recorded sets (reps, weight), feedback            |
+| `ExerciseProgressPoint` | session screen tab 2             | one recorded set per point: plan version, date, set index, reps, weight                                    |
+| `InProgressSession`     | startup / card-tap guard         | `id`, `planId`, `planTitle`, `startedAt`                                                                   |
+
+Rest-timer state is **not** part of `TrackingState`: it belongs to the
+tracking screen.
 
 ---
 
 ## 6. Screens & Navigation
 
-Route map (source of truth: `screen_map`):
+Route map (source of truth: `screen_map`), under `src/app/`:
 
 ```
 app/
@@ -225,7 +252,7 @@ app/
 │   │   ├── index.tsx          <- PROGRESS (calendar)
 │   │   └── day/
 │   │       └── [date].tsx
-│   └── _layout.tsx            <- navbar: Workouts | Progress
+│   └── _layout.tsx            <- bottom navigation bar: Workouts | Progress
 ├── workouts/
 │   ├── create.tsx
 │   ├── view/[programId].tsx
@@ -238,92 +265,144 @@ app/
 └── index.tsx                  <- root redirect into (tabs)
 ```
 
+The two top-level entries, Workouts and Progress, are a **bottom navigation
+bar** with icons (a dumbbell and a trend chart).
+
+Built so far: home, create, edit, view, tracking and session detail. Progress
+and day are still placeholders (sections 6.6–6.7 describe the target).
+
 ### 6.1 Home — `(tabs)/workouts/index`
 
-- Two entries (Workouts, Progress) are shown in a **navbar**, not a tab bar.
-- All **active** plans as **cards**, sorted MRU (`last started_at DESC, id ASC`;
-  never-tracked plans last, by `id ASC`). Typically ~4 active cards — that is
-  a description of typical use, **not** a limit.
-- Each card shows: plan **title** and **estimated duration**.
-- **Create** button → `workouts/create`.
-- **Tap card** → start tracking that plan
-  (if an in-progress session exists: popup _resume / complete / discard_).
-- **Hold card** → context menu: **View / Edit / Delete** → corresponding
-  screens or the delete action.
+- App bar titled **"Workout plans"** with a **"+"** button → create. Text
+  inside the screen doesn't repeat the word "workout".
+- All **active** plans as **cards**, sorted MRU (latest **completed**
+  session first; never-tracked plans last). Typically ~4 active cards — a
+  description of typical use, **not** a limit.
+- Each card shows the plan **title**, **"Last tracked 21 Oct"** (or
+  "Never tracked") and **"≈ 52 min"** (or "No duration estimate"). A
+  session in progress doesn't change any of this.
+- No plans → a centred "No plans yet." with a create button.
+- **Tap card** → start tracking that plan (if a session is in progress:
+  popup _resume / complete / discard_; discard asks for confirmation).
+- **Hold card** → menu **View / Edit / Delete**; Delete asks for
+  confirmation.
 
 ### 6.2 Create — `workouts/create`
 
 - New plan (new chain root): title + exercise list (name, tips, sets, reps,
   rest). **Exercises are reorderable by dragging.** Saved plan is active and
   appears on home.
+- Saving is refused, with a message, for: a blank title, a blank exercise
+  name, sets or reps that aren't positive whole numbers, a negative rest, or
+  no exercises.
 
 ### 6.3 View — `workouts/view/[programId]`
 
 - Title, **link under the title to the parent** (when the plan has one — this
   works even when the parent is archived).
 - One **exercise block** per exercise, in order: name, tips, sets, reps, rest.
-- When the parent is hidden (archived): a **reactivate** control is available.
-  Reactivating clones the parent as a child of the chain's current tail (the
-  clone becomes the new active tail).
+- When the **viewed plan itself is archived**, a **reactivate** control is
+  shown. Reactivating clones it as a child of the chain's current tail (the
+  clone becomes the new active tail). An active plan never shows it.
+- A missing plan shows "Plan not found".
 
 ### 6.4 Edit — `workouts/edit/[programId]`
 
-- Same layout as view, everything editable. **Exercises are reorderable by
-  dragging.**
-- Saving = **modify-as-clone** when the exercise list (members or order)
-  changes: a clone becomes the active tail, the original is hidden.
-- **Title-only changes are saved in place** — no clone.
+- The create form, prefilled. **Exercises are reorderable by dragging.**
+  Same validation as create.
+- Saving follows the modify rules of §3.4 (clone when the exercise list
+  changes, in place for title or tips only).
+- An archived or missing plan shows "This plan can't be edited" instead of
+  the form. The UI never links to editing an archived plan; this guards
+  direct links.
 
 ### 6.5 Tracking — `workouts/tracking/[programId]`
 
-- Non-editable exercise blocks; per **set**:
-  - exercise **tips** text;
+- Opens the session in progress for that plan; it never starts one itself
+  ("No session in progress for this plan" otherwise).
+- Per **exercise**: name and **tips** (shown once), its sets, and a feedback
+  field.
+- Per **set**:
   - **reps** label starting at the plan's target reps, with +/− buttons;
-  - **weight**: slider seeded to the last weight used for _that set index_ of
-    _that exercise_ in the chain, range = seeded value ± 50%. If no history
-    exists → **text input** instead; the entered value then behaves as if it
-    had been pulled from history.
-- Per **set**, a **rest timer** (no timer after the last set of an exercise):
-  - starts only when the previous set's timer is fully consumed
-    (sequential, or it won't start);
-  - visually fills/exhausts its bar; **buzz + sound** at the end;
-  - a consumed timer **cannot be restarted**.
+  - **weight**: slider seeded with the last weight used for _that set index_
+    of _that exercise_ in the chain's completed sessions (0 included), range
+    = seed ± 50% (0 … 100 when the seed is 0), step 0.5, saved when
+    released. With no history the slider runs 0 … 100 and starts at 0.
+    Tapping the weight label lets you type a value (0 is valid); one outside
+    the range re-centres the slider on it.
+  - **cascade:** setting the weight of a set without history (slider or
+    typed) also sets every set without history **below** it in the same
+    exercise to that value and range. Sets with history are never touched by
+    a cascade and never start one.
+  - a **rest timer** — every set has one, the last included.
+- **Rest timers:**
+  - run in strict screen order across the whole workout: a timer can be
+    started (**Rest**) or **Skipped** only when every timer above it is
+    done or skipped and no timer is running or ringing;
+  - the bar fills left to right; at zero the phone **vibrates repeatedly,
+    with no sound**, and the bar turns red until you press **Stop**, press
+    volume-down (Android), turn the screen off, background the app or leave
+    the screen. A timer that ran out while you were away just finishes;
+  - done and skipped timers turn green and **cannot be restarted**;
+  - timers are kept in memory only: they reset if the app restarts.
+- **Saving:** a set is saved with its displayed reps **and** weight when its
+  timer reaches zero or is skipped. Every change to reps or weight is also
+  saved immediately, so sets stay editable before and after their timer.
 - Per **exercise**, a **feedback** field:
-  - prefilled with the last session's feedback for that exercise in the chain
-    (nullable);
-  - clear button; unmodified value is persisted as-is.
+  - prefilled with the feedback of the chain's last completed session for
+    that exercise (a cleared feedback stays cleared);
+  - clear button; unmodified value is kept as-is;
+  - saved when you finish editing, and again on Complete (so text still
+    being typed is not lost).
 - **Complete** button at the bottom:
-  - checks that all rest timers are consumed and all sets have recorded
-    reps + weight;
-  - if not, asks for confirmation before finishing;
-  - on completion: `ended_at` set.
+  - if any timer isn't done or skipped, asks "Complete workout?" first,
+    saying how many; weights are not checked (every set has one, 0 included);
+  - on completion: `ended_at` is set and you return home. Complete saves no
+    set values itself.
 
-### 6.6 Progress — `(tabs)/progress/index`
+### 6.6 Progress — `(tabs)/progress/index` _(built)_
 
 - **Datepicker**, defaulting to today.
 - **Month calendar** as a grid of day circles; days with ≥ 1 session are
   **highlighted and clickable** → `day/[date]`.
 
-### 6.7 Day — `(tabs)/progress/day/[date]`
+### 6.7 Day — `(tabs)/progress/day/[date]` _(built)_
 
 - Exactly **one** session that day → **auto-open** its session screen.
 - **Two or more** → list of cards: workout title, start time, duration;
-  tap → the matching session screen.
+  tap → the matching session screen; **long-press** → confirm dialog, then
+  the session is deleted and the list reloads.
 
-### 6.8 Session detail — `progress/session/[sessionId]`
+### 6.8 Session detail — `progress/session/[sessionId]` _(built)_
 
 Two tabs:
 
 - **Tab 1 — Replay:** the session's exercises in order, view-style, showing
-  what was **actually recorded**: per-set reps and weights, feedback. An
-  **Edit button** makes the recorded fields (set reps, set weight, feedback)
-  editable; saving updates the session's recorded data.
+  what was **actually recorded**: per-set reps and weights (in kg, up to 3
+  decimals, "0 kg" for 0) and, at the bottom of each card, the feedback
+  (nothing when there is none). An **Edit button** makes the recorded fields
+  (set reps, set weight labelled kg, feedback) editable; a blank or invalid
+  value blocks Save with a message; saving updates the session's recorded
+  data.
 - **Tab 2 — Graphs:** one graph per exercise in the session, drawn from all
   recorded sessions of that exercise in the plan's chain, rendered with an
   SVG module in a list view whose **scroll events bubble up** so the list
   feels scrollable. **Solid line** for sessions of the session's own plan
   version; **dotted line** for sessions from the rest of the chain (the
-  "family").
+  "family"). Each graph has two lines, **blue** for the average weight and
+  **red** for the heaviest weight of every session, 0 weights included
+  (equally spaced, oldest first, y axis labelled in kg, with a legend:
+  "Average", "Heaviest"); on both lines a segment is solid only between two
+  points of the session's own plan version. Every session of the chain is
+  plotted, including ones newer than the opened session. The y axis always
+  **starts at 0 kg** (the baseline, nothing below it) and goes up to the
+  heaviest weight recorded for the exercise; an exercise with only 0 kg sets
+  still shows its graph, flat on the baseline. The red line is drawn a few
+  pixels above its true position, so where average and heaviest are equal
+  both lines stay visible. The opened session's points (normal size) are
+  **yellow** on both lines, and a **yellow vertical line** marks its
+  position, with a yellow "Current session" entry in the legend; if it
+  recorded no sets of that exercise, there is no line and no legend entry.
 
 ---
 
@@ -333,43 +412,47 @@ Two tabs:
    NULL. A new session cannot start while one is in progress; the app
    surfaces the _resume / complete / discard_ choice **on app startup** and
    **on workout-card tap**.
-2. **Day attribution.** A session belongs to the calendar day of its
-   `started_at`.
-3. **Rest timers:** sequential per exercise, none after the last set,
-   non-restartable once consumed, audible alert at the end.
-4. **Weight seeding:** by (exercise, set index) within the plan chain; no
-   history → text input, which then behaves like history.
-5. **Feedback prefill:** from the most recent previous session of the chain
-   for that exercise; nullable; kept as-is when unmodified.
-6. **Completion gate:** all timers consumed + all sets recorded, else
-   explicit confirmation.
-7. **Archived (hidden) plans are read-only** — reachable only through their
-   sessions (progress screens) and through the parent link on a child's view
-   screen, where they can be **reactivated** (clone appended to the current
-   tail). A non-tail plan is never directly deletable in the UI.
-8. **Deferred hard delete:** the service removes a hidden plan automatically
+2. **Day attribution.** A session belongs to the day of its `started_at`.
+3. **Rest timers:** one per set, the last included; strict order across the
+   workout, one at a time, skippable, non-restartable; repeating vibration
+   with no sound until stopped.
+4. **Weight seeding:** by (exercise, set index) within the plan chain, from
+   completed sessions only, 0 included; no history → a 0 … 100 slider at 0,
+   whose value cascades to the sets without history below it.
+5. **Feedback prefill:** from the chain's most recent completed session for
+   that exercise; may be empty; kept as-is when unmodified.
+6. **Completion gate:** every timer done or skipped, else explicit
+   confirmation.
+7. **Completed sessions only** count for MRU order, the last tracked date and
+   the duration estimate, all per plan version.
+8. **Archived (hidden) plans are read-only** — reachable only through their
+   sessions (progress screens) and through the parent links of later
+   versions; their own view screen offers **reactivation** (clone appended to
+   the current tail). They can't be edited, and a non-tail plan is never
+   directly deletable in the UI.
+9. **Deferred hard delete:** the service removes a hidden plan automatically
    once its last session is deleted (I1 then allows it); the UI never sees
    "hard vs soft". Hard deletion is per-workout and propagates only as a
    consequence of I1.
-9. **Service/view contract:** screens call service methods that are trivial to
-   invoke from a hook (simple call, ready-to-render result), and do no querying,
-   sorting, or rule enforcement themselves. The service implementation may be
-   non-trivial internally — it owns all data access, rule enforcement, and
-   aggregation.
+10. **Plan validation:** a title, a name for every exercise, whole positive
+    sets and reps, a rest of zero or more seconds, and at least one exercise.
+11. **Service/view contract:** screens call service methods that are trivial
+    to invoke from a hook (simple call, ready-to-render result), and do no
+    querying, sorting, or rule enforcement themselves. The service
+    implementation may be non-trivial internally — it owns all data access,
+    rule enforcement, and aggregation.
 
 ---
 
-## 8. Open / Deferred Decisions
+## 8. Known Limitations & Open Decisions
 
-Items consciously left out of the normative specs, to settle in `design.md`
-when the change is proposed:
-
-- Root `app/index.tsx`: assumed to be a redirect into the tab layout.
-- Session **edit/delete** exist at the TrackingService level (per the
-  baseline) but have **no UI screen** in the current map; the deferred hard
-  delete is the consumer.
-- Exact TypeScript field lists of the view-model structs (section 5) —
-  design-time detail.
-- Graph rendering specifics (axes, scaling, which metric: weight / reps /
-  estimated 1RM, ...) — design-time detail, except the line-style rule
-  (solid = own plan version, dotted = rest of the chain), which is normative.
+- Rest timers don't survive an app restart; a set whose timer was running
+  when the app was killed keeps only the values you edited.
+- Database operations are synchronous; making them async is a future item.
+- Session **delete** has UI only via Discard and the day-screen long-press;
+  the deferred hard delete is its consumer.
+- Graph rendering specifics (which metric: weight / reps / estimated 1RM,
+  ...) are a design decision, except the line-style rule (solid = own plan
+  version, dotted = rest of the chain), the zero-based weight axis and the
+  vertical marker for the opened session.
+- The backlog lives in `guidelines/fixme` and `guidelines/future releases`.
