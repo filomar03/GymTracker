@@ -1,0 +1,107 @@
+# service-layer Specification
+
+## Purpose
+
+Defines the service layer between the SQLite data layer and the screens:
+WorkoutService and TrackingService own all data access, domain rule
+enforcement, and aggregation, and return screen-ready view models so that
+views contain no domain logic.
+
+## Requirements
+
+### Requirement: Service layer is the only domain access path
+The service layer SHALL be the only code that reads from or writes to the database, and it SHALL perform all domain rule enforcement, aggregation, and mapping to view models. It SHALL expose methods that are trivial to invoke from a hook — a single call returning a ready-to-render result — and screens SHALL consume only those results, performing no queries, sorting, or invariant checks themselves.
+
+#### Scenario: Screen consumes a service result
+- **WHEN** a screen needs the active plan list
+- **THEN** it calls a single service method that returns ready-to-render plan cards and performs no database access, sorting, or invariant checks itself
+
+#### Scenario: No raw rows leak to views
+- **WHEN** a screen needs a plan's exercises
+- **THEN** it receives exercise blocks that are ready to render from the service, not raw table rows
+
+### Requirement: WorkoutService owns the plan lifecycle
+WorkoutService SHALL expose the plan operations create, modify, delete, reactivate, activePlans, and estimatedDuration, and SHALL enforce the version-chain, chain-invariant, modify-as-clone, shared-exercise-identity, and service-decided deletion rules of `guidelines/SPEC-LLM.md` (R-INV-*, R-PLAN-*). Only the active tail of a chain SHALL be deletable.
+
+#### Scenario: Exercise-list change saves as a clone
+- **WHEN** an active plan is saved with a changed exercise list (members or order)
+- **THEN** a clone becomes the active tail, the original is hidden, and both versions reference the same exercise rows
+
+#### Scenario: Title-only change edits in place
+- **WHEN** only the title of an active plan changes
+- **THEN** the title is updated and no clone is created
+
+#### Scenario: Deleting a session-less tail hard-deletes
+- **WHEN** an active tail with no tracked sessions is deleted
+- **THEN** the tail and its exercise rows are removed, and session-less hidden ancestors are hard-deleted in turn until an ancestor with a tracked session is reached
+
+#### Scenario: Deleting a tail with sessions hides it
+- **WHEN** an active tail with at least one tracked session is deleted
+- **THEN** the tail is hidden, its sessions remain, and nothing else in the chain is removed
+
+#### Scenario: Reactivation appends a clone to the chain
+- **WHEN** an archived plan is reactivated
+- **THEN** a clone of it is created as a child of the chain's current tail, the clone becomes the active tail, and the archived plan remains hidden
+
+### Requirement: Deferred hard deletion
+When a tracked session is removed and that removal leaves a hidden plan unable to satisfy the chain invariant (hidden, with no tracked sessions and no child), the service SHALL hard-delete that plan automatically, propagating upward as the invariant requires, with no further user action.
+
+#### Scenario: Removing the last session unblocks hard deletion
+- **WHEN** the last tracked session of a chain is deleted
+- **THEN** every hidden plan that now has no tracked sessions and no child is hard-deleted, walking up the chain until an ancestor that has a tracked session remains
+
+### Requirement: WorkoutService returns plan view models
+WorkoutService SHALL return screen-ready shapes: a plan card (id, title, estimated duration, last tracked date), a plan detail (id, title, parent information, exercise blocks in position order, whether the viewed plan itself is archived, and whether its parent is archived), and an exercise block (name, tips, sets, reps, rest seconds). The estimated duration SHALL be the average duration of the plan's completed sessions, and the last tracked date the `started_at` of its most recent completed session; each SHALL be absent when the plan has no completed session. A session in progress SHALL NOT count.
+
+#### Scenario: Cards carry the estimated duration
+- **WHEN** the active plan list is requested
+- **THEN** each card contains the plan's title, the average duration of its completed sessions, and the start of its latest completed session, each absent when it has none
+
+#### Scenario: Detail exposes the archived parent
+- **WHEN** the detail of a plan whose parent is archived is requested
+- **THEN** the detail includes the parent's id and title and indicates that the parent is archived
+
+#### Scenario: Detail marks an archived plan
+- **WHEN** the detail of an archived plan is requested
+- **THEN** the detail indicates that the plan itself is archived, so its view can offer reactivation
+
+### Requirement: TrackingService owns the session lifecycle
+TrackingService SHALL expose startSession, set and feedback recording, completeSession, deleteSession, sessionInProgress, and session reads, and SHALL enforce the session-creation, single-in-progress-session, and session-structure rules of `guidelines/SPEC-LLM.md` (R-INV-4, R-SES-*). Starting a new session SHALL be refused while any session has no `ended_at`.
+
+#### Scenario: Starting a session mirrors the plan
+- **WHEN** a session is started for a plan
+- **THEN** a session row is created with `started_at` set and `ended_at` null, one session exercise per plan exercise in position order, and one set row per set carrying the target reps and a weight of 0 (not recorded)
+
+#### Scenario: Start is refused while a session is in progress
+- **WHEN** a session is started while an in-progress session exists
+- **THEN** the start is refused and no new session is created
+
+#### Scenario: Completing a session ends it
+- **WHEN** a session is completed
+- **THEN** its `ended_at` is set
+
+#### Scenario: Deleting a session removes its recorded data
+- **WHEN** a tracked session is deleted
+- **THEN** the session and all of its recorded exercise and set data are removed
+
+### Requirement: TrackingService returns tracking view models
+TrackingService SHALL return screen-ready shapes: tracking state (per set, the target and current reps, the weight state seeded from history with slider bounds, the set's rest-timer data, and the per-exercise prefilled feedback), session summary (workout title, start time, duration), session replay (recorded sets and feedback per exercise), and the single in-progress session when one exists.
+
+#### Scenario: Tracking state is seeded from chain history
+- **WHEN** the tracking state of a plan is requested
+- **THEN** each set's weight is seeded from the most recent completed session of the chain that recorded a weight for that set index of that exercise, the slider bounds are the seed plus or minus 50 percent, sets with no history are marked for text input, and each exercise's feedback is prefilled from the chain's most recent completed session containing it
+
+#### Scenario: Day summaries include the duration
+- **WHEN** the sessions of a day are requested
+- **THEN** each summary contains the workout title, the start time, and the duration when the session is completed
+
+### Requirement: Exercise history is resolved across the chain
+For an exercise of a plan, the service layer SHALL resolve history across the plan's entire version chain by matching exercise id: every recorded set of that exercise in any version of the chain is returned, and each point is marked with the plan version it belongs to. Only versions of the same chain are included.
+
+#### Scenario: History includes parent versions
+- **WHEN** history is requested for an exercise that also exists in the plan's archived parent versions
+- **THEN** recorded sets from those versions are included, each marked with the plan version that owns it
+
+#### Scenario: Unrelated plans are excluded
+- **WHEN** a plan outside the chain contains an exercise with the same name
+- **THEN** its sessions are not included in the chain's history

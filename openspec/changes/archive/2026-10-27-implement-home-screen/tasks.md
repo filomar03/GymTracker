@@ -1,0 +1,25 @@
+# Tasks
+
+## 1. Plan card component
+
+- [x] 1.1 Add `src/components/plan-card.tsx`: a presentational card rendering the plan title and, when `estimatedDurationSeconds` is present, the duration formatted as whole minutes (e.g. "≈ 12 min"), accepting `onTap` and `onLongPress` callbacks; styled with `ThemedView`/`ThemedText` and `Colors` from `src/constants/theme.ts`. Verify: `npx tsc --noEmit` and `npx expo lint` pass with the component in place.
+
+## 2. Home screen
+
+- [x] 2.1 Replace the placeholder in `src/app/(tabs)/workouts/index.tsx` with the home screen: `PlanCard[]` state from `getActivePlans()`, refetched on focus via `useFocusEffect`, service errors surfaced with `Alert.alert`. Verify: on a dev build, launch shows the active plan cards in MRU order and returning from another screen shows a refreshed list (e.g. a completed session reorders the cards).
+- [x] 2.2 Revise the app bar and empty state: set the workouts tab options in `src/app/(tabs)/_layout.tsx` to `title: "Workout plans"` with a `headerRight` "+" button navigating to `/workouts/create`; remove the in-screen header row from `index.tsx` so no visible screen text repeats the word "workout"; show a vertically centered empty state ("No plans yet." + "Create your first plan" button) when the list is empty. Verify: the app bar shows "Workout plans" and its "+" opens the create screen; with no plans in the database the centered empty state is shown, tapping its create button opens the create screen, and a saved new plan appears as a card after returning.
+- [x] 2.3 Wire card tap: when `sessionInProgress()` is null, call `startSession(planId)` and `router.push` to `/workouts/tracking/${planId}`; when a session is in progress, show the resume/complete/discard popup and start no new session. Verify: tapping a card with no in-progress session starts a session and pushes the tracking route; tapping with an in-progress session shows the popup and no second session is created.
+- [x] 2.4 Wire the popup actions: Resume → `router.push` to `/workouts/tracking/${inProgress.planId}`; Complete → `completeSession(inProgress.id)`; Discard → confirmation, then `deleteSession(inProgress.id)`; refetch the list after Complete/Discard. Verify: Resume opens the in-progress plan's tracking screen, Complete sets `ended_at` on the session, and Discard removes the session and its recorded rows so no in-progress session remains.
+- [x] 2.5 Show the in-progress popup on mount (app startup): on first mount, check `sessionInProgress()` and present the popup when non-null. Verify: relaunching the app with a session still in progress presents the popup.
+- [x] 2.6 Wire long-press via `Pressable` (`onLongPress`) to a View/Edit/Delete `Alert.alert`: View → `/workouts/view/${plan.id}`, Edit → `/workouts/edit/${plan.id}`, Delete → confirmation `Alert.alert` then `deletePlan(plan.id)` and a list refetch. Verify: holding a card shows the menu, View/Edit push the corresponding screens, and confirming Delete removes the plan so its card no longer appears on the home screen.
+
+## 3. Integration verification
+
+- [x] 3.1 Run `npx tsc --noEmit` and `npx expo lint` and confirm both pass.
+- [ ] 3.2 Manual pass on a dev build covering the delta scenarios: startup popup with an in-progress session; card tap starts tracking; resume, complete, and discard each work; long-press View/Edit/Delete; creating a plan makes its card appear; deleting the last plan shows the vertically centered empty state; the app bar shows the title "Workout plans" and the "+" create action. Verify: every flow above behaves as specified in `specs/app-foundation/spec.md`.
+
+## 4. Last tracked date
+
+- [x] 4.1 Add `lastTrackedAt?: string` to `PlanCard` in `src/services/types.ts` and set it in `getActivePlans()` (`src/services/workout.ts`) from the `getLatestSessionPerPlan` map already used for sorting; absent for plans with no session. Verify: `npx tsc --noEmit` passes.
+- [x] 4.2 Render it in `src/components/plan-card.tsx` (a "Last tracked 21 Oct" row, year added when not the current year, above the separate "≈ 12 min" row; "Never tracked" / "No duration estimate" when the value is absent) and pass it from `src/app/(tabs)/workouts/index.tsx`. Verify: `npx tsc --noEmit` and `npx expo lint` pass; on a dev build, a tracked plan's card shows the date of its latest session, a never-tracked plan shows "Never tracked" and "No duration estimate", and tracking a plan updates its date on return home.
+- [x] 4.3 Make the home card ignore sessions in progress: the latest-session lookup used by `getActivePlans()` (`getLatestSessionPerPlan` in `src/services/chain.ts`, or a completed-only variant if other callers need all sessions) only considers sessions with `ended_at` set, so both the MRU sort and `lastTrackedAt` skip in-progress sessions; update the `PlanCard.lastTrackedAt` doc comment. Verify: `npx tsc --noEmit` and `npx expo lint` pass; on a dev build, starting a session and returning home leaves that plan's position, date, and duration unchanged, and completing it moves the plan to the top with the new date.

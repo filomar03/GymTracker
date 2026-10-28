@@ -176,6 +176,7 @@ export default function WorkoutsHome() {
               key={plan.id}
               title={plan.title}
               estimatedDurationSeconds={plan.estimatedDurationSeconds}
+              lastTrackedAt={plan.lastTrackedAt}
               onTap={() => handleCardTap(plan)}
               onLongPress={() => handleCardLongPress(plan)}
             />

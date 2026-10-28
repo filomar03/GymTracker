@@ -1,2 +1,6 @@
 - home screen dialog closable by tapping outside
 - coherent ui look- coherent ui look
+- remove inkwell from navbar
+- 0 should be a valid weight and create the slider, but not centered
+- do not allow non inserted weights
+- undo della chat, ma prima testare resettando db

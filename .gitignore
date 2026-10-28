@@ -44,3 +44,6 @@ example
 # @generated expo skills start
 .agents/skills/expo-sqlite
 # @generated expo skills end
+
+# local Expo module build output
+modules/*/android/build/

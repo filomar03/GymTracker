@@ -47,6 +47,13 @@ export interface ExerciseRowProps {
    */
   targetOffset: number;
   /**
+   * Bounds for the dragged card's translateY, in points, relative to its
+   * laid-out slot, so the card cannot leave the list (above the first row
+   * or below the last).
+   */
+  minTravel: number;
+  maxTravel: number;
+  /**
    * Increments every time the screen commits a reorder. When it changes,
    * the row snaps (without animating) to offset 0, because the layout
    * itself has moved to the final position in the same frame.
@@ -65,7 +72,7 @@ export interface ExerciseRowProps {
   dragSettleOffset: SharedValue<number>;
   /** Called when this row's drag gesture activates. */
   onDragStart?: (index: number) => void;
-  /** Called every frame with the card's raw vertical travel, in points. */
+  /** Called every frame with the card's clamped vertical travel, in points. */
   onDragMove?: (translationY: number) => void;
   /** Called when the drag is released. */
   onDragEnd?: () => void;
@@ -92,6 +99,8 @@ export function ExerciseRow({
   onDelete,
   index,
   targetOffset,
+  minTravel,
+  maxTravel,
   reorderToken,
   isDragged,
   dragInFlight,
@@ -150,11 +159,12 @@ export function ExerciseRow({
         },
         onUpdate: (event) => {
           "worklet";
-          // The card follows the finger directly; the screen clamps and
-          // derives the slot from this raw travel.
+          // The card follows the finger, clamped to the list's edges; the
+          // screen derives the slot from this same clamped travel.
+          const travel = Math.min(maxTravel, Math.max(minTravel, event.translationY));
           // eslint-disable-next-line react-hooks/immutability -- shared value, mutated by design
-          dragOffset.value = event.translationY;
-          if (onDragMove) runOnJS(onDragMove)(event.translationY);
+          dragOffset.value = travel;
+          if (onDragMove) runOnJS(onDragMove)(travel);
         },
         onDeactivate: () => {
           "worklet";
@@ -181,6 +191,8 @@ export function ExerciseRow({
         isDragged,
         dragInFlight,
         index,
+        minTravel,
+        maxTravel,
         onDragStart,
         onDragMove,
         onDragEnd,

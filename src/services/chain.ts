@@ -94,15 +94,16 @@ export function countPlanSessions(planId: number): number {
 }
 
 /**
- * Latest `started_at` per plan version, in one aggregate query. Plans without
- * any session are absent from the map.
+ * Latest `started_at` of a completed session per plan version, in one
+ * aggregate query. Sessions in progress are ignored; plans without a
+ * completed session are absent from the map.
  */
 export function getLatestSessionPerPlan(planIds: number[]): Map<number, string> {
   if (planIds.length === 0) return new Map();
   const rows = all<{ workout_id: number; last_started_at: string }>(
     `SELECT workout_id, MAX(started_at) AS last_started_at
      FROM Session
-     WHERE workout_id IN (${placeholders(planIds.length)})
+     WHERE workout_id IN (${placeholders(planIds.length)}) AND ended_at IS NOT NULL
      GROUP BY workout_id`,
     planIds,
   );

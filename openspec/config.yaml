@@ -4,10 +4,18 @@ schema: spec-driven
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
 # Keep general project documentation and discoverable codebase facts out.
-# Example:
-#   context: |
-#     Designs and tasks must cover Windows, macOS, and Linux
-#     Write all artifacts in Spanish
+context: |
+  Product specification lives outside openspec/, in guidelines/:
+  - guidelines/SPEC-LLM.md: the normative spec, written for agents. Always read it 
+    before proposing or designing a change, and cite its rule ids (R-...).
+  - guidelines/SPEC.md: the human-oriented version. DO NOT read this file. However, 
+    if a change alters product behaviour, you MUST update both SPEC-LLM.md and 
+    SPEC.md in the same change (add tasks for it).
+  Precedence: SPEC-LLM.md is the ultimate source of truth over openspec/specs/.
+  The guidelines/ directory also contains useful reference files like screen_map 
+  (route tree), db_schema (tables), fixme, and "future releases". Generally avoid 
+  reading these files to save context unless strictly necessary for your specific task.
+  Screens marked [not built] in SPEC-LLM.md are still placeholders.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.

@@ -41,6 +41,12 @@ export interface PlanCard {
   title: string;
   /** Average duration of the plan's completed sessions; absent when it has none. */
   estimatedDurationSeconds?: number;
+  /**
+   * (additive) ISO `started_at` of the plan's most recent completed session,
+   * the value that drives MRU order; absent when it has none. A session in
+   * progress does not count.
+   */
+  lastTrackedAt?: string;
 }
 
 /** View / edit screen content. `exercises` are in position order. */
@@ -49,6 +55,8 @@ export interface PlanDetail {
   title: string;
   parent: { id: number; title: string } | null;
   exercises: ExerciseBlock[];
+  /** True when this plan is archived (hidden), i.e. it can be reactivated. */
+  archived: boolean;
   /** True when the parent exists and is archived (hidden), i.e. it can be reactivated. */
   canReactivateParent: boolean;
 }
@@ -59,8 +67,8 @@ export interface PlanDetail {
 
 /**
  * One set of the tracking screen. The countdown state of the rest timer is
- * screen-side; `restSecs` / `isLast` are the timer *data* (no timer after the
- * last set of an exercise).
+ * screen-side; `restSecs` is the timer *data* (the screen shows a timer after
+ * every set, the last included). `isLast` marks the exercise's last set.
  */
 export interface TrackingSet {
   /** 1-based set index within the exercise. */
@@ -69,17 +77,19 @@ export interface TrackingSet {
   /** Current reps: the plan's target until the session records something else. */
   reps: number;
   /**
-   * (additive) Current weight: the value recorded in the session, else the
-   * history seed, else `null` (no history and nothing entered yet). The spec
-   * requires each set's weight to be seeded; the pinned list had no field for it.
+   * (additive) Current weight: the value stored in the session, else the
+   * history seed, else 0. The spec requires each set's weight to be seeded;
+   * the pinned list had no field for it.
    */
-  weight: number | null;
-  /** False => the screen renders a text input instead of a slider. */
+  weight: number;
+  /** False => the set's weight cascades to the sets without history below it. */
   hasHistory: boolean;
-  /** Seed - 50 %. Present only when `hasHistory`. */
-  sliderMin?: number;
-  /** Seed + 50 %. Present only when `hasHistory`. */
-  sliderMax?: number;
+  /** The history seed (0 included). Present only when `hasHistory`. */
+  seed?: number;
+  /** Lower slider bound (`sliderRange(seed ?? 0)`). */
+  sliderMin: number;
+  /** Upper slider bound (`sliderRange(seed ?? 0)`). */
+  sliderMax: number;
   restSecs: number;
   isLast: boolean;
 }
@@ -114,6 +124,7 @@ export interface SessionSummary {
 export interface SessionReplaySet {
   setIdx: number;
   reps: number;
+  /** 0 is a recorded weight. */
   weight: number;
 }
 
