@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { Spacing } from "@/constants/theme";
+import { showDialog } from "@/components/dialog";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useTheme } from "@/hooks/use-theme";
@@ -96,14 +97,14 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
     if (!draft) return;
     const result = diff(replay, draft);
     if (typeof result === "string") {
-      Alert.alert("Invalid value", result);
+      showDialog("Invalid value", result);
       return;
     }
     try {
       onSave(result);
       setDraft(null);
     } catch (err) {
-      Alert.alert("Could not save session", err instanceof Error ? err.message : String(err));
+      showDialog("Could not save session", err instanceof Error ? err.message : String(err));
     }
   };
 

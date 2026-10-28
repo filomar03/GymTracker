@@ -1,9 +1,11 @@
 import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { GraphsView } from "@/components/graphs-view";
 import { ReplayView, type ReplayChanges } from "@/components/replay-view";
+import { SwipePager } from "@/components/swipe-pager";
 import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
 import { Spacing } from "@/constants/theme";
@@ -30,7 +32,8 @@ function formatDate(iso: string): string {
 
 /**
  * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
- * (per-exercise progress across the plan chain).
+ * (per-exercise progress across the plan chain). Switch tabs from the tab
+ * bar or by swiping horizontally; both slide between the pages.
  */
 export default function SessionScreen() {
   const { sessionId, startedAt } = useLocalSearchParams<{ sessionId: string; startedAt?: string }>();
@@ -43,11 +46,14 @@ export default function SessionScreen() {
     try {
       setReplay(getSessionReplay(id));
     } catch (err) {
-      Alert.alert("Could not load session", err instanceof Error ? err.message : String(err));
+      showDialog("Could not load session", err instanceof Error ? err.message : String(err));
     }
   }, [id]);
 
   useFocusEffect(load);
+
+  // Stable so the pager's swipe gesture is not rebuilt on every render.
+  const selectPage = useCallback((i: number) => setTab(TABS[i].key), []);
 
   // Throws on the first service error; the view shows it and stays in edit mode.
   const save = useCallback(
@@ -83,11 +89,12 @@ export default function SessionScreen() {
         {date !== "" && <ThemedText themeColor="textSecondary">{date}</ThemedText>}
       </View>
       <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
-      {tab === "replay" ? (
+      <SwipePager
+        index={TABS.findIndex((t) => t.key === tab)}
+        onIndexChange={selectPage}>
         <ReplayView replay={replay} onSave={save} />
-      ) : (
         <GraphsView replay={replay} startedAt={startedAt} />
-      )}
+      </SwipePager>
     </View>
   );
 }

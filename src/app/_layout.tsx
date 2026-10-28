@@ -5,6 +5,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
+import { DialogHost } from '@/components/dialog';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -26,6 +27,7 @@ export default function RootLayout() {
           <Stack.Screen name="workouts/tracking/[programId]" options={{ title: "Workout" }} />
           <Stack.Screen name="progress/session/[sessionId]" options={{ title: "Session" }} />
         </Stack>
+        <DialogHost />
         <StatusBar style="auto" />
       </ThemeProvider>
     </GestureHandlerRootView>

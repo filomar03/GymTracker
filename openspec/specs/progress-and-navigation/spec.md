@@ -220,7 +220,7 @@ The Replay view SHALL offer an Edit action that makes each set's reps, each set'
 - **THEN** that exercise shows no feedback afterwards
 
 ### Requirement: Graphs view
-The Graphs view SHALL show, in plan order inside a vertically scrollable list, one graph per exercise of the session. Each graph SHALL plot, per session of the exercise across every version of the plan chain (including sessions newer than the opened one), oldest first, two lines: a blue line for the average weight of the session's sets and a red line for the heaviest, with a legend and a weight axis labelled in kg. The weight axis SHALL start at 0 kg, which is the graph's baseline, and nothing SHALL be drawn below it. A vertical line SHALL mark the opened session's position on every graph that has a point for it, in addition to (not replacing) that session's points, which keep the normal dot size. The red line SHALL be drawn slightly above the blue one so both stay visible where they coincide. The opened session's vertical line and its points SHALL be yellow, and the legend SHALL name yellow as the current session. Parts of either line between points of the session's own plan version SHALL be solid and all other parts dotted. An exercise with no recorded sets SHALL show "No recorded weights yet" instead of a graph. Scrolling over a graph SHALL scroll the list.
+The Graphs view SHALL show, in plan order inside a vertically scrollable list, one graph per exercise of the session. Each graph SHALL plot, per session of the exercise across every version of the plan chain (including sessions newer than the opened one), oldest first, two lines: a blue line for the average weight of the session's sets and a red line for the heaviest, with a legend and a weight axis labelled in kg. The weight axis SHALL start at 0 kg, which is the graph's baseline, and nothing SHALL be drawn below it. The opened session SHALL be marked only by its points, which keep the normal dot size; no vertical line SHALL be drawn for it. The red line SHALL be drawn slightly above the blue one so both stay visible where they coincide. The opened session's points SHALL be yellow, and the legend SHALL name yellow as the current session. Parts of either line between points of the session's own plan version SHALL be solid and all other parts dotted. An exercise with no recorded sets SHALL show "No recorded weights yet" instead of a graph. Scrolling over a graph SHALL scroll the list.
 
 #### Scenario: One graph per exercise
 - **WHEN** the Graphs tab of a session with three exercises is shown
@@ -240,9 +240,9 @@ The Graphs view SHALL show, in plan order inside a vertically scrollable list, o
 
 #### Scenario: Current session in the legend
 - **WHEN** a graph has a point for the opened session
-- **THEN** its vertical line and that session's points are yellow and the legend shows a yellow "Current session" entry
+- **THEN** that session's points are yellow, no vertical line is drawn, and the legend shows a yellow "Current session" entry
 - **WHEN** a graph has no point for the opened session
-- **THEN** it shows no yellow line and no "Current session" legend entry
+- **THEN** it shows no yellow points and no "Current session" legend entry
 
 #### Scenario: Axis starts at zero
 - **WHEN** every recorded weight of an exercise is between 60 and 80 kg
@@ -254,11 +254,11 @@ The Graphs view SHALL show, in plan order inside a vertically scrollable list, o
 
 #### Scenario: Older session opened
 - **WHEN** the user opens a session that is not the newest one of the exercise
-- **THEN** the graph plots a point for every session of the chain, including the newer ones, and a vertical line marks the opened session's position while its points remain drawn at normal size
+- **THEN** the graph plots a point for every session of the chain, including the newer ones, and the opened session's points are yellow at normal size, with no vertical line
 
 #### Scenario: Opened session has no sets of the exercise
 - **WHEN** the opened session recorded no sets of an exercise that other sessions did
-- **THEN** that exercise's graph shows all its points and no vertical line
+- **THEN** that exercise's graph shows all its points, none of them yellow
 
 #### Scenario: Solid and dotted lines
 - **WHEN** an exercise was also tracked on earlier versions of the plan

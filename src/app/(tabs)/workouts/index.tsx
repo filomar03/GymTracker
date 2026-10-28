@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { PlanCard } from "@/components/plan-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
@@ -30,7 +31,7 @@ function runAction(action: () => void, onSuccess: () => void): void {
     action();
     onSuccess();
   } catch (err) {
-    Alert.alert("Something went wrong", errorMessage(err));
+    showDialog("Something went wrong", errorMessage(err));
   }
 }
 
@@ -44,7 +45,7 @@ export default function WorkoutsHome() {
     try {
       setPlans(getActivePlans());
     } catch (err) {
-      Alert.alert("Could not load workouts", errorMessage(err));
+      showDialog("Could not load workouts", errorMessage(err));
     }
   }, []);
 
@@ -62,7 +63,7 @@ export default function WorkoutsHome() {
   // session is in progress; no new session is started in that case.
   const showInProgressPopup = useCallback(
     (session: InProgressSession) => {
-      Alert.alert(
+      showDialog(
         `In progress: ${session.planTitle}`,
         "A workout session is still in progress. Resume it, complete it, or discard it.",
         [
@@ -78,7 +79,7 @@ export default function WorkoutsHome() {
             text: "Discard",
             style: "destructive",
             onPress: () =>
-              Alert.alert(
+              showDialog(
                 "Discard this session?",
                 "Its recorded data will be removed.",
                 [
@@ -120,7 +121,7 @@ export default function WorkoutsHome() {
       try {
         startSession(plan.id);
       } catch (err) {
-        Alert.alert("Cannot start tracking", errorMessage(err));
+        showDialog("Cannot start tracking", errorMessage(err));
         return;
       }
       router.push(`/workouts/tracking/${plan.id}`);
@@ -131,14 +132,14 @@ export default function WorkoutsHome() {
   // Card long-press: View / Edit / Delete context menu.
   const handleCardLongPress = useCallback(
     (plan: HomePlanCard) => {
-      Alert.alert(plan.title, "Choose an action", [
+      showDialog(plan.title, "Choose an action", [
         { text: "View", onPress: () => router.push(`/workouts/view/${plan.id}`) },
         { text: "Edit", onPress: () => router.push(`/workouts/edit/${plan.id}`) },
         {
           text: "Delete",
           style: "destructive",
           onPress: () =>
-            Alert.alert(
+            showDialog(
               "Delete this plan?",
               `"${plan.title}" will be removed from the home screen.`,
               [

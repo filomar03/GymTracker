@@ -1,7 +1,8 @@
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { SessionCard } from "@/components/session-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
@@ -41,7 +42,7 @@ export default function DayScreen() {
       try {
         loaded = getDaySessions(date);
       } catch (err) {
-        Alert.alert("Could not load sessions", errorMessage(err));
+        showDialog("Could not load sessions", errorMessage(err));
         setSessions([]);
         return;
       }
@@ -61,7 +62,7 @@ export default function DayScreen() {
   // Long-press: confirm, delete, then reload the list in place.
   const confirmDelete = useCallback(
     (session: SessionSummary) => {
-      Alert.alert(
+      showDialog(
         "Delete this session?",
         `"${session.workoutTitle}" and its recorded data will be removed.`,
         [
@@ -73,7 +74,7 @@ export default function DayScreen() {
                 deleteSession(session.id);
                 setSessions(getDaySessions(date));
               } catch (err) {
-                Alert.alert("Could not delete session", errorMessage(err));
+                showDialog("Could not delete session", errorMessage(err));
               }
             },
           },

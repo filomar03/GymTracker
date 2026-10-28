@@ -1,7 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
+import { AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { ThemedText } from "@/components/themed-text";
 import { TrackingExercise, type TrackingExerciseSet } from "@/components/tracking-exercise";
 import { Spacing } from "@/constants/theme";
@@ -206,7 +207,7 @@ export default function TrackingScreen() {
       try {
         for (const [e, i] of expired) recordSet(data, e, i);
       } catch (err) {
-        Alert.alert("Could not save set", errorMessage(err));
+        showDialog("Could not save set", errorMessage(err));
         return true;
       }
       return false;
@@ -248,7 +249,7 @@ export default function TrackingScreen() {
       // A write failure inside reloads would loop; the alert is enough here.
       finishExpired(true);
     } catch (err) {
-      Alert.alert("Could not load workout", errorMessage(err));
+      showDialog("Could not load workout", errorMessage(err));
     }
   }, [planId, setLoaded, setTimers, finishExpired]);
 
@@ -272,7 +273,7 @@ export default function TrackingScreen() {
   /** Alert on a failed write and refetch, so local state matches the DB. */
   const handleWriteError = useCallback(
     (title: string, err: unknown) => {
-      Alert.alert(title, errorMessage(err));
+      showDialog(title, errorMessage(err));
       load();
     },
     [load],
@@ -476,7 +477,7 @@ export default function TrackingScreen() {
       finish();
       return;
     }
-    Alert.alert(
+    showDialog(
       "Complete workout?",
       `${pendingTimers} rest ${pendingTimers === 1 ? "timer hasn't" : "timers haven't"} finished.`,
       [

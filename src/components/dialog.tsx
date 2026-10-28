@@ -1,0 +1,226 @@
+import { useSyncExternalStore } from "react";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
+
+import { ThemedText } from "@/components/themed-text";
+import { Spacing } from "@/constants/theme";
+import { useColorScheme } from "@/hooks/use-color-scheme";
+import { useTheme } from "@/hooks/use-theme";
+
+/**
+ * Themed, tap-outside-dismissable replacement for `Alert.alert`.
+ *
+ * `showDialog` can be called from anywhere (callbacks, `catch` blocks, before
+ * the UI mounts). Dialogs go into a module-level FIFO queue that the single
+ * `<DialogHost />` (mounted in the root layout) renders one at a time. This is
+ * deliberately global state: there is exactly one host.
+ */
+
+export interface DialogButton {
+  text?: string;
+  style?: "default" | "cancel" | "destructive";
+  onPress?: () => void;
+}
+
+interface Dialog {
+  id: number;
+  title: string;
+  message?: string;
+  buttons: DialogButton[];
+}
+
+interface DialogState {
+  /** Pending dialogs; the head is the one on screen. */
+  queue: Dialog[];
+  /** Last dialog shown, kept so content stays rendered while the Modal fades out. */
+  last: Dialog | null;
+}
+
+let state: DialogState = { queue: [], last: null };
+let nextId = 1;
+/** True while a button's `onPress` runs, so dialogs it opens jump the queue. */
+let chaining = false;
+const listeners = new Set<() => void>();
+
+function setState(next: DialogState) {
+  state = next;
+  listeners.forEach((listener) => listener());
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot() {
+  return state;
+}
+
+/** Same signature and button shape as `Alert.alert`; buttons default to a single OK. */
+export function showDialog(title: string, message?: string, buttons?: DialogButton[]) {
+  const dialog: Dialog = {
+    id: nextId++,
+    title,
+    message,
+    buttons: buttons && buttons.length > 0 ? buttons : [{ text: "OK" }],
+  };
+  const queue = chaining ? [dialog, ...state.queue] : [...state.queue, dialog];
+  setState({ queue, last: state.last ?? dialog });
+}
+
+/**
+ * Closes the current dialog, then runs `action`. The store is only published
+ * once, after `action`, so a dialog chained from `action` replaces the current
+ * one without the Modal toggling off in between.
+ */
+function closeCurrent(action?: () => void) {
+  const [current, ...rest] = state.queue;
+  if (!current) return;
+  state = { queue: rest, last: current };
+  chaining = true;
+  try {
+    action?.();
+  } finally {
+    chaining = false;
+    const head = state.queue[0];
+    setState({ queue: state.queue, last: head ?? state.last });
+  }
+}
+
+/** Backdrop / Android back: same outcome as the cancel button, if any. */
+function dismissCurrent() {
+  const cancel = state.queue[0]?.buttons.find((button) => button.style === "cancel");
+  closeCurrent(cancel?.onPress);
+}
+
+const ACCENT = "#3c87f7";
+const DESTRUCTIVE = { light: "#FF3B30", dark: "#FF453A" } as const;
+/** Two buttons sit side by side when both labels are at most this long. */
+const SHORT_LABEL = 12;
+
+export function DialogHost() {
+  const { queue, last } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  const theme = useTheme();
+  const scheme = useColorScheme() === "dark" ? "dark" : "light";
+  const dialog = queue[0] ?? last;
+
+  const horizontal =
+    dialog !== null &&
+    dialog.buttons.length === 2 &&
+    dialog.buttons.every((button) => (button.text ?? "OK").length <= SHORT_LABEL);
+
+  return (
+    <Modal
+      transparent
+      animationType="fade"
+      statusBarTranslucent
+      visible={queue.length > 0}
+      onRequestClose={dismissCurrent}>
+      <View style={styles.overlay}>
+        <Pressable
+          style={styles.backdrop}
+          onPress={dismissCurrent}
+          accessibilityRole="button"
+          accessibilityLabel="Dismiss"
+        />
+        {dialog && (
+          <View
+            key={dialog.id}
+            style={[styles.surface, { backgroundColor: theme.backgroundElement }]}
+            accessibilityRole="alert"
+            accessibilityViewIsModal>
+            <View style={styles.body}>
+              <ThemedText style={styles.title}>{dialog.title}</ThemedText>
+              {dialog.message ? (
+                <ThemedText themeColor="textSecondary" style={styles.message}>
+                  {dialog.message}
+                </ThemedText>
+              ) : null}
+            </View>
+            <View style={horizontal ? styles.buttonsRow : undefined}>
+              {dialog.buttons.map((button, index) => {
+                const text = button.text ?? "OK";
+                return (
+                  <Pressable
+                    key={`${index}-${text}`}
+                    onPress={() => closeCurrent(button.onPress)}
+                    accessibilityRole="button"
+                    accessibilityLabel={text}
+                    style={({ pressed }) => [
+                      styles.button,
+                      horizontal && styles.buttonHalf,
+                      horizontal && index > 0 && {
+                        borderLeftWidth: StyleSheet.hairlineWidth,
+                        borderLeftColor: theme.backgroundSelected,
+                      },
+                      { borderTopColor: theme.backgroundSelected },
+                      pressed && { backgroundColor: theme.backgroundSelected },
+                    ]}>
+                    <ThemedText
+                      style={[
+                        styles.buttonText,
+                        { color: button.style === "destructive" ? DESTRUCTIVE[scheme] : ACCENT },
+                        button.style === "cancel" && styles.buttonTextCancel,
+                      ]}>
+                      {text}
+                    </ThemedText>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: Spacing.four,
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  surface: {
+    width: "100%",
+    maxWidth: 320,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  body: {
+    padding: Spacing.three,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: "600",
+  },
+  message: {
+    marginTop: Spacing.one,
+    fontSize: 14,
+  },
+  buttonsRow: {
+    flexDirection: "row",
+  },
+  button: {
+    alignItems: "center",
+    paddingVertical: Spacing.three - Spacing.one,
+    paddingHorizontal: Spacing.three,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  buttonHalf: {
+    flex: 1,
+  },
+  buttonText: {
+    fontSize: 16,
+    fontWeight: "600",
+  },
+  buttonTextCancel: {
+    fontWeight: "400",
+  },
+});

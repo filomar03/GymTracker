@@ -1,21 +1,25 @@
 import { Tabs } from "expo-router";
 import { SymbolView } from "expo-symbols";
 
-import { CreateButton } from "@/components/create-button";
 import { TabBarButton } from "@/components/tab-bar-button";
 
 // Top-level tab group: Workouts (home) and Progress.
-// Rendered as a tab navbar per the navigation structure spec. The Workouts
-// tab carries its title and the "+" create action in the app bar; the
-// Progress tab is a nested stack (calendar → day) with its own app bar.
+// Rendered as a tab navbar per the navigation structure spec. Both tabs are
+// nested stacks that render their own app bar, so the headers match.
 export default function TabsLayout() {
   return (
-    <Tabs screenOptions={{ tabBarButton: (props) => <TabBarButton {...props} /> }}>
+    <Tabs
+      screenOptions={{
+        tabBarButton: (props) => <TabBarButton {...props} />,
+        // Slide the screens slightly toward the selected tab when switching.
+        animation: "shift",
+      }}>
       <Tabs.Screen
         name="workouts"
         options={{
           title: "Workout plans",
-          headerRight: () => <CreateButton />,
+          // The workouts stack renders its own app bar.
+          headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <SymbolView
               name={{ ios: "dumbbell.fill", android: "fitness_center" }}
@@ -29,7 +33,6 @@ export default function TabsLayout() {
         name="progress"
         options={{
           title: "Progress",
-          // The progress stack renders its own app bar.
           headerShown: false,
           tabBarIcon: ({ color, size }) => (
             <SymbolView

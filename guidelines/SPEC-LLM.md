@@ -152,7 +152,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   that returns a ready-to-render view model. Screens MUST NOT query the
   database, sort, or enforce domain rules.
 - R-LAYER-2: Services own all data access, rule enforcement and aggregation.
-  They throw `Error` on rule violations; screens show the message in an alert.
+  They throw `Error` on rule violations; screens show the message in an alert
+  (R-NAV-4).
 - R-LAYER-3: Screen-only state (timer status, slider seeds after typing,
   drafts) MAY live in the screen.
 
@@ -218,6 +219,13 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   (trend chart / `monitoring`). No other top-level entries.
 - R-NAV-3: Stack screen titles: create `"New plan"`, edit `"Edit plan"`,
   view `"Plan"`, tracking `"Workout"`.
+- R-NAV-4: Every alert, confirmation and context menu is an in-app themed
+  dialog (`showDialog` in `src/components/dialog.tsx`, never `Alert.alert`):
+  a rounded surface over a dimmed backdrop using the theme colors (light and
+  dark), destructive buttons in red. Tapping outside the surface (or Android
+  back) closes it with the same outcome as its cancel button, or no action
+  when it has none; taps on the surface don't close it. A button that opens
+  another dialog replaces the current one.
 
 ## 8. Screens
 
@@ -346,7 +354,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 ### 8.8 Session detail — `progress/session/[sessionId]` [built]
 
-- R-SESS-1: Two tabs.
+- R-SESS-1: Two tabs. Switch by tapping the tab bar or swiping
+  horizontally on the content; either way the pages slide. Both tabs stay
+  mounted, so an unsaved Replay edit survives switching.
 - R-SESS-2 (Replay): exercises in plan order, view-style, with the recorded
   reps and weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and,
   at the bottom of the card, the feedback (nothing when empty). An Edit
@@ -358,11 +368,20 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   line** for the rest of the chain. Every session of the exercise across the
   whole chain is plotted, including sessions newer than the opened one. The
   weight axis **starts at 0 kg**, which is the baseline; nothing is drawn
-  below it. The opened session is marked by a **yellow vertical line** at
-  its x position on every graph that has a point for it (none when it
-  recorded no sets of that exercise), in addition to its points,
-  which are also yellow on both lines; such graphs add a yellow "Current
-  session" legend entry. The red line is drawn slightly (3 px) above its
+  below it. The opened session is marked only by its points, which are
+  **bigger dots in their line's colour** on both lines (**no vertical
+  line**), on every graph that has a point for it (none when it recorded no
+  sets of that exercise); the legend has no entry for it. **Tapping a dot**
+  opens one tooltip with its series ("Heaviest" / "Average") and exact
+  weight in kg, right next to it (heaviest above its dot, average below);
+  when the session's two dots are less than 24 px apart (too close to tap
+  separately) either one opens both, "Heaviest" stacked above "Average".
+  Tooltips are drawn entirely inside the plot area (the rectangle in which
+  points can be plotted), switching side or pinning inside it when needed.
+  They close on tapping the same dot again (either dot of an open pair) or
+  anywhere else, and tapping another dot (in any graph of the list) moves
+  them there, so at most one dot's tooltip or one pair is open. Dots react only
+  to taps, so vertical drags still scroll the list. The red line is drawn slightly (3 px) above its
   true position so it stays visible where it equals blue. The metric is
   a design decision. Built: x = sessions, equally spaced, oldest first,
   first and last date labelled; y = weight from 0 to the heaviest recorded
@@ -370,9 +389,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   all-zero exercise still draws, with its lines on the baseline; two lines
   per graph, **blue** the average and **red** the heaviest weight of each
   session's sets (0 weights count), with a legend (blue "Average", red
-  "Heaviest", plus yellow "Current session" when applicable); on both lines
+  "Heaviest" only); on both lines
   a segment is solid only when both of its points belong to the session's
-  own plan version; the viewed session's points are yellow (normal size). An
+  own plan version; the viewed session's points are bigger (radius 6 vs
+  3.5) in their line's colour. An
   exercise with no sets in the chain shows "No recorded weights
   yet".
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and

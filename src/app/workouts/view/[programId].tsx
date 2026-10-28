@@ -1,7 +1,8 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { ExerciseBlock } from "@/components/exercise-block";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
@@ -31,13 +32,13 @@ export default function ViewScreen() {
       try {
         setPlan(getPlanDetail(planId));
       } catch (err) {
-        Alert.alert("Could not load plan", errorMessage(err));
+        showDialog("Could not load plan", errorMessage(err));
       }
     }, [planId]),
   );
 
   const confirmReactivate = useCallback((archived: { id: number; title: string }) => {
-    Alert.alert(
+    showDialog(
       `Reactivate ${archived.title}?`,
       "A copy of this version becomes the active version of the plan.",
       [
@@ -49,7 +50,7 @@ export default function ViewScreen() {
               reactivatePlan(archived.id);
               router.back();
             } catch (err) {
-              Alert.alert("Could not reactivate plan", errorMessage(err));
+              showDialog("Could not reactivate plan", errorMessage(err));
             }
           },
         },

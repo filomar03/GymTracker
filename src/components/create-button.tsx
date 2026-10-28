@@ -5,7 +5,7 @@ import { ThemedText } from "@/components/themed-text";
 
 /**
  * The "+" create action for the Workouts tab app bar (rendered through the
- * tab screen's `headerRight` option). Navigates to plan creation; holds no
+ * workouts stack's `headerRight` option). Navigates to plan creation; holds no
  * state.
  */
 export function CreateButton() {
@@ -15,7 +15,6 @@ export function CreateButton() {
       onPress={() => router.push("/workouts/create")}
       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
       style={({ pressed }) => ({
-        paddingRight: 12,
         opacity: pressed ? 0.6 : undefined,
       })}
     >

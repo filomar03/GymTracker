@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
 
 import { useSharedValue } from "react-native-reanimated";
 
+import { showDialog } from "@/components/dialog";
 import { ExerciseRow, type DraftExercise } from "@/components/exercise-row";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
@@ -211,7 +211,7 @@ export function PlanForm({
 
   const handleSave = useCallback(() => {
     if (exercises.length === 0) {
-      Alert.alert("Add at least one exercise");
+      showDialog("Add at least one exercise");
       return;
     }
     const input: PlanInput = {
@@ -227,7 +227,7 @@ export function PlanForm({
     try {
       onSubmit(input);
     } catch (err) {
-      Alert.alert("Could not save plan", errorMessage(err));
+      showDialog("Could not save plan", errorMessage(err));
     }
   }, [title, exercises, onSubmit]);
 

@@ -1,7 +1,7 @@
-import { useMemo } from "react";
-import { ScrollView, StyleSheet } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet } from "react-native";
 
-import { ProgressGraph, type GraphPoint } from "@/components/progress-graph";
+import { ProgressGraph, type GraphPoint, type GraphSelection } from "@/components/progress-graph";
 import { Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -41,8 +41,13 @@ export interface GraphsViewProps {
   startedAt?: string;
 }
 
-/** Graphs tab: one progress graph per exercise, in a vertical list. */
+/**
+ * Graphs tab: one progress graph per exercise, in a vertical list. At most one
+ * dot's tooltip (or one session's pair) is open across all graphs; tapping
+ * outside any dot closes it.
+ */
 export function GraphsView({ replay, startedAt }: GraphsViewProps) {
+  const [selected, setSelected] = useState<(GraphSelection & { graph: number }) | null>(null);
   const graphs = useMemo(
     () =>
       replay.exercises.map((ex) => ({
@@ -53,28 +58,41 @@ export function GraphsView({ replay, startedAt }: GraphsViewProps) {
   );
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      {graphs.map((graph, i) => (
-        <ThemedView key={i} type="backgroundElement" style={styles.card}>
-          <ThemedText style={styles.name}>{graph.name}</ThemedText>
-          {graph.points.length === 0 ? (
-            <ThemedText themeColor="textSecondary" style={styles.empty}>
-              No recorded weights yet
-            </ThemedText>
-          ) : (
-            <ProgressGraph
-              points={graph.points}
-              currentIndex={startedAt ? graph.points.findIndex((p) => p.own && p.date === startedAt) : -1}
-            />
-          )}
-        </ThemedView>
-      ))}
+    <ScrollView contentContainerStyle={styles.scroll}>
+      {/* Not accessible itself, so screen readers still reach the cards. */}
+      <Pressable accessible={false} onPress={() => setSelected(null)} style={styles.content}>
+        {graphs.map((graph, i) => (
+          <ThemedView key={i} type="backgroundElement" style={styles.card}>
+            <ThemedText style={styles.name}>{graph.name}</ThemedText>
+            {graph.points.length === 0 ? (
+              <ThemedText themeColor="textSecondary" style={styles.empty}>
+                No recorded weights yet
+              </ThemedText>
+            ) : (
+              <ProgressGraph
+                points={graph.points}
+                currentIndex={startedAt ? graph.points.findIndex((p) => p.own && p.date === startedAt) : -1}
+                selected={selected?.graph === i ? selected : null}
+                onSelect={({ point, series }) =>
+                  setSelected((cur) =>
+                    cur?.graph === i && cur.point === point && cur.series === series ? null : { graph: i, point, series },
+                  )
+                }
+              />
+            )}
+          </ThemedView>
+        ))}
+      </Pressable>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flexGrow: 1,
+  },
   content: {
+    flexGrow: 1,
     padding: Spacing.three,
     paddingBottom: Spacing.four,
     gap: Spacing.two,

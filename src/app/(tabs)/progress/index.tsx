@@ -1,7 +1,8 @@
 import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
-import { Alert, ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet } from "react-native";
 
+import { showDialog } from "@/components/dialog";
 import { MonthCalendar } from "@/components/month-calendar";
 import { MonthYearPicker } from "@/components/month-year-picker";
 import { Spacing } from "@/constants/theme";
@@ -41,7 +42,7 @@ export default function ProgressIndex() {
       try {
         setSessionDays(new Set(getSessionDays(shown.year, shown.month)));
       } catch (err) {
-        Alert.alert("Could not load sessions", errorMessage(err));
+        showDialog("Could not load sessions", errorMessage(err));
       }
     }, [shown.year, shown.month]),
   );
@@ -60,7 +61,7 @@ export default function ProgressIndex() {
         router.push(`/progress/day/${date}`);
       }
     } catch (err) {
-      Alert.alert("Could not open day", errorMessage(err));
+      showDialog("Could not open day", errorMessage(err));
     }
   }, []);
 

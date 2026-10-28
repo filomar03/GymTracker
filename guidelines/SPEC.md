@@ -375,7 +375,8 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 
 ### 6.8 Session detail — `progress/session/[sessionId]` _(built)_
 
-Two tabs:
+Two tabs, switched by tapping the tab bar or swiping left/right on the
+content, with a sliding transition. Switching keeps an unsaved Replay edit.
 
 - **Tab 1 — Replay:** the session's exercises in order, view-style, showing
   what was **actually recorded**: per-set reps and weights (in kg, up to 3
@@ -399,10 +400,20 @@ Two tabs:
   heaviest weight recorded for the exercise; an exercise with only 0 kg sets
   still shows its graph, flat on the baseline. The red line is drawn a few
   pixels above its true position, so where average and heaviest are equal
-  both lines stay visible. The opened session's points (normal size) are
-  **yellow** on both lines, and a **yellow vertical line** marks its
-  position, with a yellow "Current session" entry in the legend; if it
-  recorded no sets of that exercise, there is no line and no legend entry.
+  both lines stay visible. The opened session's points are **bigger dots**
+  in their line's own colour (blue / red, no vertical line); the legend
+  only names the two lines. If it recorded no sets of that exercise, no dot
+  is bigger. **Tapping a dot** shows a small tooltip right next to it with
+  its line ("Heaviest" above the red dot, "Average" below the blue one) and
+  its exact weight, e.g. "62.5 kg". When a session's two dots are almost on
+  top of each other, so a finger can't pick one, tapping either shows both,
+  "Heaviest" (e.g. "65 kg") above "Average" (e.g. "62.5 kg"). Tooltips
+  always stay fully inside the area where points are drawn, moving to the
+  other side or squeezing inside when there is no room. Tapping the same dot
+  again or anywhere else closes them; tapping another dot, even in another
+  graph, opens that one instead, so only one tooltip (or one pair) is ever
+  open. Dragging
+  over a graph still scrolls the list.
 
 ---
 
@@ -441,6 +452,13 @@ Two tabs:
     querying, sorting, or rule enforcement themselves. The service
     implementation may be non-trivial internally — it owns all data access,
     rule enforcement, and aggregation.
+12. **Dialogs:** every alert, confirmation and context menu is an in-app
+    dialog styled like the rest of the app (theme colors, light and dark,
+    destructive actions in red) rather than the native OS alert. Tapping
+    outside it (or Android back) closes it as if Cancel were pressed — or
+    simply closes it when there is no Cancel; tapping inside does not.
+    Choosing an action that needs confirmation (e.g. Delete in a card's
+    context menu) replaces the menu with the confirmation.
 
 ---
 
@@ -453,6 +471,7 @@ Two tabs:
   the deferred hard delete is its consumer.
 - Graph rendering specifics (which metric: weight / reps / estimated 1RM,
   ...) are a design decision, except the line-style rule (solid = own plan
-  version, dotted = rest of the chain), the zero-based weight axis and the
-  vertical marker for the opened session.
+  version, dotted = rest of the chain), the zero-based weight axis, the
+  bigger dots marking the opened session and the tap-to-show weight
+  tooltips.
 - The backlog lives in `guidelines/fixme` and `guidelines/future releases`.
