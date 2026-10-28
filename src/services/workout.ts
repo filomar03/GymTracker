@@ -10,30 +10,23 @@
  * Chain invariant (I1): a plan may not be hidden while it has neither a
  * tracked session nor a child.
  */
-import { all, run, transaction } from "@/db/client";
+import { all, get, run, transaction } from "@/db/client";
 import {
-  deletePlan as deletePlanRow,
-  getExercise,
-  getPlan,
+  deleteRow,
   getPlanWithExercises,
-  insertExercise,
-  insertPlan,
-  insertWorkoutExercise,
-  updateExercise,
-  updatePlan,
+  getRow,
+  insertRow,
+  updateRow,
 } from "@/db/repositories";
-import type { WorkoutExerciseRow, WorkoutPlanRow } from "@/db/types";
+import type { PlanExerciseRow, WorkoutPlanRow } from "@/db/types";
 import {
   countPlanSessions,
   estimateDurationSeconds,
+  getChainIds,
   getChild,
-  getLatestSessionPerPlan,
   getPlanSessions,
-  getTail,
 } from "./chain";
 import type { ExerciseBlock, PlanCard, PlanDetail, PlanInput } from "./types";
-
-type PlanExerciseRow = WorkoutExerciseRow & { name: string; tips: string | null };
 
 // ---------------------------------------------------------------------------
 // Input handling (shared by create and modify)
@@ -73,15 +66,14 @@ function resolveExerciseId(block: ExerciseBlock, preferred: Map<string, number>)
   const name = block.name.trim();
   const reusable =
     preferred.get(name) ??
-    all<{ id: number }>("SELECT id FROM Exercise WHERE name = ? ORDER BY id ASC LIMIT 1", [name])[0]
-      ?.id;
+    get<{ id: number }>("SELECT id FROM Exercise WHERE name = ? ORDER BY id ASC LIMIT 1", [name])?.id;
 
   if (reusable === undefined) {
-    return insertExercise({ name, tips: normalizeTips(block.tips ?? null) });
+    return insertRow("Exercise", { name, tips: normalizeTips(block.tips ?? null) });
   }
   if (block.tips !== undefined) {
     const tips = normalizeTips(block.tips);
-    if (getExercise(reusable)?.tips !== tips) updateExercise(reusable, { tips });
+    if (getRow("Exercise", reusable)?.tips !== tips) updateRow("Exercise", reusable, { tips });
   }
   return reusable;
 }
@@ -93,7 +85,7 @@ function insertPlanExercises(
   preferred: Map<string, number>,
 ): void {
   blocks.forEach((block, index) => {
-    insertWorkoutExercise({
+    insertRow("WorkoutExercise", {
       exercise_id: resolveExerciseId(block, preferred),
       workout_id: planId,
       position: index + 1,
@@ -115,7 +107,7 @@ function insertPlanExercises(
 export function createPlan(input: PlanInput): number {
   validatePlanInput(input);
   return transaction(() => {
-    const planId = insertPlan({ title: input.title.trim(), parent_id: null, hidden: 0 });
+    const planId = insertRow("WorkoutPlan", { title: input.title.trim(), parent_id: null, hidden: 0 });
     insertPlanExercises(planId, input.exercises, new Map());
     return planId;
   });
@@ -127,7 +119,7 @@ export function createPlan(input: PlanInput): number {
 
 /** The plan, provided it is the active tail of its chain; throws otherwise. */
 function requireActiveTail(planId: number, action: "modified" | "deleted"): WorkoutPlanRow {
-  const plan = getPlan(planId);
+  const plan = getRow("WorkoutPlan", planId);
   if (!plan) throw new Error(`Plan ${planId} cannot be ${action}: it does not exist`);
   if (plan.hidden !== 0 || getChild(planId) !== null) {
     throw new Error(
@@ -170,20 +162,20 @@ export function modifyPlan(planId: number, input: PlanInput): number {
   validatePlanInput(input);
   return transaction(() => {
     const plan = requireActiveTail(planId, "modified");
-    const current = (getPlanWithExercises(planId)?.exercises ?? []) as PlanExerciseRow[];
+    const current = getPlanWithExercises(planId)?.exercises ?? [];
     const title = input.title.trim();
     const preferred = new Map(current.map((row) => [row.name, row.exercise_id]));
 
     if (sameExerciseList(current, input.exercises)) {
-      if (title !== plan.title) updatePlan(planId, { title });
+      if (title !== plan.title) updateRow("WorkoutPlan", planId, { title });
       // Same members: resolving them only syncs any edited tips on the shared rows.
       input.exercises.forEach((block) => resolveExerciseId(block, preferred));
       return planId;
     }
 
-    const cloneId = insertPlan({ title, parent_id: planId, hidden: 0 });
+    const cloneId = insertRow("WorkoutPlan", { title, parent_id: planId, hidden: 0 });
     insertPlanExercises(cloneId, input.exercises, preferred);
-    updatePlan(planId, { hidden: 1 });
+    updateRow("WorkoutPlan", planId, { hidden: 1 });
     return cloneId;
   });
 }
@@ -198,7 +190,7 @@ export function modifyPlan(planId: number, input: PlanInput): number {
  */
 function removePlanRows(plan: WorkoutPlanRow): number | null {
   run("DELETE FROM WorkoutExercise WHERE workout_id = ?", [plan.id]);
-  deletePlanRow(plan.id);
+  deleteRow("WorkoutPlan", plan.id);
   return plan.parent_id;
 }
 
@@ -216,7 +208,7 @@ export function runDeferredHardDelete(planId: number): void {
   transaction(() => {
     let id: number | null = planId;
     while (id !== null) {
-      const plan: WorkoutPlanRow | null = getPlan(id);
+      const plan: WorkoutPlanRow | null = getRow("WorkoutPlan", id);
       if (!plan || plan.hidden === 0) return;
       if (getChild(plan.id) !== null || countPlanSessions(plan.id) > 0) return;
       id = removePlanRows(plan);
@@ -238,7 +230,7 @@ export function deletePlan(planId: number): void {
   transaction(() => {
     const plan = requireActiveTail(planId, "deleted");
     if (countPlanSessions(planId) > 0) {
-      updatePlan(planId, { hidden: 1 });
+      updateRow("WorkoutPlan", planId, { hidden: 1 });
       return;
     }
     const parentId = removePlanRows(plan);
@@ -261,26 +253,21 @@ export function deletePlan(planId: number): void {
  */
 export function reactivatePlan(planId: number): number {
   return transaction(() => {
-    const archived = getPlan(planId);
-    if (!archived) throw new Error(`Plan ${planId} cannot be reactivated: it does not exist`);
+    const found = getPlanWithExercises(planId);
+    if (!found) throw new Error(`Plan ${planId} cannot be reactivated: it does not exist`);
+    const { plan: archived, exercises } = found;
     if (archived.hidden === 0) {
       throw new Error(`Plan ${planId} cannot be reactivated: it is not archived`);
     }
-    const tail = getTail(planId) as WorkoutPlanRow; // exists: the plan itself is in the chain
-    const source = getPlanWithExercises(planId)?.exercises ?? [];
+    const chain = getChainIds(planId);
+    const tail = getRow("WorkoutPlan", chain[chain.length - 1]);
+    if (!tail) throw new Error(`Plan ${planId} cannot be reactivated: its chain is corrupt`);
 
-    const cloneId = insertPlan({ title: archived.title, parent_id: tail.id, hidden: 0 });
-    for (const row of source) {
-      insertWorkoutExercise({
-        exercise_id: row.exercise_id,
-        workout_id: cloneId,
-        position: row.position,
-        sets: row.sets,
-        reps: row.reps,
-        rest_secs: row.rest_secs,
-      });
+    const cloneId = insertRow("WorkoutPlan", { title: archived.title, parent_id: tail.id, hidden: 0 });
+    for (const { exercise_id, position, sets, reps, rest_secs } of exercises) {
+      insertRow("WorkoutExercise", { exercise_id, workout_id: cloneId, position, sets, reps, rest_secs });
     }
-    if (tail.hidden === 0) updatePlan(tail.id, { hidden: 1 });
+    if (tail.hidden === 0) updateRow("WorkoutPlan", tail.id, { hidden: 1 });
     return cloneId;
   });
 }
@@ -297,37 +284,28 @@ export function getEstimatedDuration(planId: number): number | null {
   return estimateDurationSeconds(getPlanSessions(planId));
 }
 
-function toPlanCard(plan: WorkoutPlanRow, lastTrackedAt: string | undefined): PlanCard {
-  const card: PlanCard = { id: plan.id, title: plan.title };
-  const estimated = getEstimatedDuration(plan.id);
-  if (estimated !== null) card.estimatedDurationSeconds = estimated;
-  if (lastTrackedAt !== undefined) card.lastTrackedAt = lastTrackedAt;
-  return card;
-}
-
 /**
  * Every active plan (one per chain) as a ready-to-render card, most recently
- * trained first: latest completed session `started_at` descending, ties by
- * `id` ascending; plans with no completed session come last, by `id`
- * ascending. A session in progress does not move its plan.
+ * trained first: latest completed session `started_at` descending (ISO-8601
+ * text sorts chronologically), ties by `id` ascending; plans with no
+ * completed session come last, by `id` ascending. A session in progress does
+ * not move its plan.
  */
 export function getActivePlans(): PlanCard[] {
-  const plans = all<WorkoutPlanRow>("SELECT * FROM WorkoutPlan WHERE hidden = 0 ORDER BY id ASC");
-  const latest = getLatestSessionPerPlan(plans.map((plan) => plan.id));
-
-  // ISO-8601 timestamps compare correctly as text.
-  plans.sort((a, b) => {
-    const lastA = latest.get(a.id);
-    const lastB = latest.get(b.id);
-    if (lastA !== undefined && lastB !== undefined) {
-      return lastA === lastB ? a.id - b.id : lastA < lastB ? 1 : -1;
-    }
-    if (lastA !== undefined) return -1;
-    if (lastB !== undefined) return 1;
-    return a.id - b.id;
-  });
-
-  return plans.map((plan) => toPlanCard(plan, latest.get(plan.id)));
+  const plans = all<{ id: number; title: string; lastTrackedAt: string | null }>(
+    `SELECT p.id, p.title, MAX(s.started_at) AS lastTrackedAt
+     FROM WorkoutPlan p
+     LEFT JOIN Session s ON s.workout_id = p.id AND s.ended_at IS NOT NULL
+     WHERE p.hidden = 0
+     GROUP BY p.id
+     ORDER BY lastTrackedAt IS NULL, lastTrackedAt DESC, p.id ASC`,
+  );
+  return plans.map((plan) => ({
+    id: plan.id,
+    title: plan.title,
+    estimatedDurationSeconds: getEstimatedDuration(plan.id) ?? undefined,
+    lastTrackedAt: plan.lastTrackedAt ?? undefined,
+  }));
 }
 
 function toExerciseBlock(row: PlanExerciseRow): ExerciseBlock {
@@ -351,7 +329,7 @@ export function getPlanDetail(planId: number): PlanDetail | null {
   if (!found) return null;
 
   const { plan, exercises } = found;
-  const parent = plan.parent_id === null ? null : getPlan(plan.parent_id);
+  const parent = plan.parent_id === null ? null : getRow("WorkoutPlan", plan.parent_id);
   return {
     id: plan.id,
     title: plan.title,

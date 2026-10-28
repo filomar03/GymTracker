@@ -1,11 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
 
+import { CenteredMessage } from "@/components/centered-message";
 import type { DraftExercise } from "@/components/exercise-row";
 import { PlanForm } from "@/components/plan-form";
-import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
 import { getPlanDetail, modifyPlan } from "@/services/workout";
 import type { ExerciseBlock } from "@/services/types";
 
@@ -31,15 +29,7 @@ export default function EditScreen() {
   const [plan] = useState(() => getPlanDetail(planId));
 
   // Only the active tail of a chain is editable; archived versions are not.
-  if (plan === null || plan.archived) {
-    return (
-      <View style={styles.message}>
-        <ThemedText themeColor="textSecondary">
-          This plan can&apos;t be edited
-        </ThemedText>
-      </View>
-    );
-  }
+  if (plan === null || plan.archived) return <CenteredMessage text="This plan can't be edited" />;
 
   return (
     <PlanForm
@@ -53,12 +43,3 @@ export default function EditScreen() {
     />
   );
 }
-
-const styles = StyleSheet.create({
-  message: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.three,
-  },
-});

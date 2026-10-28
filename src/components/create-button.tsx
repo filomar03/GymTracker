@@ -13,7 +13,7 @@ export function CreateButton() {
     <Pressable
       accessibilityLabel="Create plan"
       onPress={() => router.push("/workouts/create")}
-      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      hitSlop={8}
       style={({ pressed }) => ({
         opacity: pressed ? 0.6 : undefined,
       })}

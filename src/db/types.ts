@@ -48,21 +48,29 @@ export interface SessionSetRow {
   weight: number;
 }
 
+/** Row type of every table, by table name. */
+export interface Tables {
+  WorkoutPlan: WorkoutPlanRow;
+  Exercise: ExerciseRow;
+  WorkoutExercise: WorkoutExerciseRow;
+  Session: SessionRow;
+  SessionExercise: SessionExerciseRow;
+  SessionSet: SessionSetRow;
+}
+
+/** A plan exercise joined with its Exercise row. */
+export type PlanExerciseRow = WorkoutExerciseRow & Pick<ExerciseRow, "name" | "tips">;
+
 /** A plan joined with its exercises, in position order. */
 export interface PlanWithExercises {
   plan: WorkoutPlanRow;
-  exercises: (WorkoutExerciseRow & {
-    name: string;
-    tips: string | null;
-  })[];
+  exercises: PlanExerciseRow[];
 }
 
-/** A session joined with its exercises and their sets. */
+/** A session joined with its exercises (in plan order) and their sets. */
 export interface SessionWithSets {
   session: SessionRow;
-  exercises: (SessionExerciseRow & {
-    wk_ex_position: number;
-    name: string;
-    sets: SessionSetRow[];
-  })[];
+  exercises: (SessionExerciseRow &
+    Pick<WorkoutExerciseRow, "exercise_id"> &
+    Pick<ExerciseRow, "name"> & { sets: SessionSetRow[] })[];
 }

@@ -2,28 +2,23 @@ import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
-import { showDialog } from "@/components/dialog";
-import { SessionCard } from "@/components/session-card";
+import { attempt, showConfirm } from "@/components/dialog";
+import { SummaryCard } from "@/components/summary-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { deleteSession, getDaySessions } from "@/services/tracking";
 import type { SessionSummary } from "@/services/types";
+import { formatFullDate, formatMinutes } from "@/utils/date";
+import { sessionRoute } from "@/utils/routes";
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** Localized long date for a `YYYY-MM-DD` string (e.g. "Tue 27 Oct 2026"). */
+/** Localized long date for a `YYYY-MM-DD` string, or the string itself when invalid. */
 function formatTitle(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
-  const parsed = new Date(year, month - 1, day);
-  if (Number.isNaN(parsed.getTime())) return date;
-  return parsed.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatFullDate(new Date(year, month - 1, day)) || date;
+}
+
+function formatStartTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 // Day screen: the sessions that started on `date`, oldest first. Opened
@@ -38,52 +33,33 @@ export default function DayScreen() {
     useCallback(() => {
       const isFirstLoad = firstLoadRef.current;
       firstLoadRef.current = false;
-      let loaded: SessionSummary[];
-      try {
+      let loaded: SessionSummary[] = [];
+      attempt("Could not load sessions", () => {
         loaded = getDaySessions(date);
-      } catch (err) {
-        showDialog("Could not load sessions", errorMessage(err));
-        setSessions([]);
-        return;
-      }
+      });
       // Forward only on the first load (replace keeps this screen out of
       // the back stack); later refetches that shrink to one stay here.
       if (isFirstLoad && loaded.length === 1) {
-        router.replace({
-          pathname: "/progress/session/[sessionId]",
-          params: { sessionId: String(loaded[0].id), startedAt: loaded[0].startedAt },
-        });
-        return;
+        router.replace(sessionRoute(loaded[0]));
+      } else {
+        setSessions(loaded);
       }
-      setSessions(loaded);
     }, [date]),
   );
 
   // Long-press: confirm, delete, then reload the list in place.
-  const confirmDelete = useCallback(
-    (session: SessionSummary) => {
-      showDialog(
-        "Delete this session?",
-        `"${session.workoutTitle}" and its recorded data will be removed.`,
-        [
-          {
-            text: "Delete",
-            style: "destructive",
-            onPress: () => {
-              try {
-                deleteSession(session.id);
-                setSessions(getDaySessions(date));
-              } catch (err) {
-                showDialog("Could not delete session", errorMessage(err));
-              }
-            },
-          },
-          { text: "Cancel", style: "cancel" },
-        ],
-      );
-    },
-    [date],
-  );
+  const confirmDelete = (session: SessionSummary) =>
+    showConfirm(
+      "Delete this session?",
+      `"${session.workoutTitle}" and its recorded data will be removed.`,
+      "Delete",
+      () =>
+        attempt("Could not delete session", () => {
+          deleteSession(session.id);
+          setSessions(getDaySessions(date));
+        }),
+      true,
+    );
 
   return (
     <>
@@ -96,17 +72,16 @@ export default function DayScreen() {
         ) : (
           <View style={styles.list}>
             {sessions?.map((session) => (
-              <SessionCard
+              <SummaryCard
                 key={session.id}
-                workoutTitle={session.workoutTitle}
-                startedAt={session.startedAt}
-                durationSeconds={session.durationSeconds}
-                onPress={() =>
-                  router.push({
-                    pathname: "/progress/session/[sessionId]",
-                    params: { sessionId: String(session.id), startedAt: session.startedAt },
-                  })
-                }
+                title={session.workoutTitle}
+                details={[
+                  formatStartTime(session.startedAt),
+                  session.durationSeconds !== undefined
+                    ? formatMinutes(session.durationSeconds)
+                    : "In progress",
+                ]}
+                onPress={() => router.push(sessionRoute(session))}
                 onLongPress={() => confirmDelete(session)}
               />
             ))}

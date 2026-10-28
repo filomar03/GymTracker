@@ -2,10 +2,10 @@ import Slider from "@react-native-community/slider";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
-import { formatWeight } from "@/utils/weight";
+import { formatWeight, parseWeight } from "@/utils/weight";
 
 /** Slider granularity, in weight units. */
 const WEIGHT_STEP = 0.5;
@@ -49,14 +49,6 @@ export function TrackingSetRow({
   // Whether the slider's weight label is swapped for a numeric field.
   const [typing, setTyping] = useState(false);
 
-  /** The parsed weight in `text`, or null when it is not a number ≥ 0 (0 is a valid weight). */
-  const parsedText = (): number | null => {
-    const value = Number(text.replace(",", "."));
-    return text.trim() !== "" && Number.isFinite(value) && value >= 0
-      ? value
-      : null;
-  };
-
   const startTyping = () => {
     setText(formatWeight(weight));
     setTyping(true);
@@ -65,7 +57,7 @@ export function TrackingSetRow({
   // Submit and blur both fire on "done"; the `typing` guard reports once.
   const submitTyped = () => {
     if (!typing) return;
-    const value = parsedText();
+    const value = parseWeight(text);
     if (value !== null) onWeightChange(value);
     setText("");
     setTyping(false);
@@ -193,9 +185,9 @@ const WeightSlider = memo(function WeightSlider({
       value={position}
       onValueChange={onSliding}
       onSlidingComplete={onRelease}
-      minimumTrackTintColor="#3c87f7"
+      minimumTrackTintColor={Accent}
       maximumTrackTintColor={trackColor}
-      thumbTintColor="#3c87f7"
+      thumbTintColor={Accent}
     />
   );
 });

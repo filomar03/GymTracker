@@ -2,7 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import Svg, { Circle, G, Line, Rect, Text as SvgText } from "react-native-svg";
 
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 import { formatWeight } from "@/utils/weight";
@@ -41,9 +41,7 @@ export interface GraphSelection {
 
 const HEIGHT = 180;
 const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
-/** Average line (the app accent). */
-const BLUE = "#3c87f7";
-/** Heaviest-weight line. */
+/** Heaviest-weight line; the average line is the app accent. */
 const RED = "#e5484d";
 /** Dot radius, and the bigger one for the viewed session. */
 const DOT_R = 3.5;
@@ -60,11 +58,11 @@ const RED_OFFSET = 3;
 /** The two series, drawn in this order: red first so blue stays on top. */
 const SERIES = [
   { key: "max", color: RED, label: "Heaviest", offset: RED_OFFSET },
-  { key: "average", color: BLUE, label: "Average", offset: 0 },
+  { key: "average", color: Accent, label: "Average", offset: 0 },
 ] as const;
 
 /** The rectangle in which points can be plotted. */
-export interface PlotArea {
+interface PlotArea {
   left: number;
   right: number;
   top: number;
@@ -79,7 +77,7 @@ export interface PlotArea {
  * fits it is pinned to the edge of the side with more room (covering the
  * dots). It never leaves `area`, horizontally or vertically.
  */
-export function placeTooltips(
+function placeTooltips(
   cx: number,
   topY: number,
   bottomY: number,

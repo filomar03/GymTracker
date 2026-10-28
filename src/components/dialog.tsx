@@ -2,8 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { Accent, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
 /**
@@ -70,6 +69,37 @@ export function showDialog(title: string, message?: string, buttons?: DialogButt
 }
 
 /**
+ * A confirmation: Cancel does nothing, `confirmText` runs `onConfirm` (styled
+ * red when `destructive`).
+ */
+export function showConfirm(
+  title: string,
+  message: string,
+  confirmText: string,
+  onConfirm: () => void,
+  destructive = false,
+) {
+  showDialog(title, message, [
+    { text: "Cancel", style: "cancel" },
+    { text: confirmText, style: destructive ? "destructive" : "default", onPress: onConfirm },
+  ]);
+}
+
+/**
+ * Run `action`; if it throws, show the error's message in a dialog titled
+ * `title`. Returns whether `action` succeeded.
+ */
+export function attempt(title: string, action: () => void): boolean {
+  try {
+    action();
+    return true;
+  } catch (err) {
+    showDialog(title, err instanceof Error ? err.message : String(err));
+    return false;
+  }
+}
+
+/**
  * Closes the current dialog, then runs `action`. The store is only published
  * once, after `action`, so a dialog chained from `action` replaces the current
  * one without the Modal toggling off in between.
@@ -94,15 +124,12 @@ function dismissCurrent() {
   closeCurrent(cancel?.onPress);
 }
 
-const ACCENT = "#3c87f7";
-const DESTRUCTIVE = { light: "#FF3B30", dark: "#FF453A" } as const;
 /** Two buttons sit side by side when both labels are at most this long. */
 const SHORT_LABEL = 12;
 
 export function DialogHost() {
   const { queue, last } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const theme = useTheme();
-  const scheme = useColorScheme() === "dark" ? "dark" : "light";
   const dialog = queue[0] ?? last;
 
   const horizontal =
@@ -160,7 +187,7 @@ export function DialogHost() {
                     <ThemedText
                       style={[
                         styles.buttonText,
-                        { color: button.style === "destructive" ? DESTRUCTIVE[scheme] : ACCENT },
+                        { color: button.style === "destructive" ? theme.destructive : Accent },
                         button.style === "cancel" && styles.buttonTextCancel,
                       ]}>
                       {text}

@@ -1,8 +1,9 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
+import { dateKey } from "@/utils/date";
 
 export interface MonthCalendarProps {
   year: number;
@@ -15,12 +16,7 @@ export interface MonthCalendarProps {
   onDayPress: (date: string) => void;
 }
 
-const ACCENT = "#3c87f7";
 const CIRCLE_SIZE = 36;
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
 
 // Short localized weekday names, Monday first (1 Jan 2024 was a Monday).
 function weekdayNames(): string[] {
@@ -68,7 +64,7 @@ export function MonthCalendar({ year, month, highlighted, today, onDayPress }: M
         <View key={w} style={styles.week}>
           {week.map((day, d) => {
             if (day === null) return <View key={d} style={styles.cell} />;
-            const date = `${year}-${pad2(month)}-${pad2(day)}`;
+            const date = dateKey(year, month, day);
             const isHighlighted = highlighted.has(date);
             const isToday = date === today;
             const circle = (
@@ -77,7 +73,7 @@ export function MonthCalendar({ year, month, highlighted, today, onDayPress }: M
                   styles.circle,
                   isHighlighted && styles.highlighted,
                   // The ring contrasts with the fill when today is highlighted.
-                  isToday && { borderColor: isHighlighted ? theme.text : ACCENT },
+                  isToday && { borderColor: isHighlighted ? theme.text : Accent },
                 ]}
               >
                 <ThemedText style={[styles.dayLabel, isHighlighted && styles.highlightedLabel]}>
@@ -134,7 +130,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   highlighted: {
-    backgroundColor: ACCENT,
+    backgroundColor: Accent,
   },
   dayLabel: {
     fontSize: 15,

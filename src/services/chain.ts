@@ -7,7 +7,6 @@
  * first, tail (no child) last.
  */
 import { all, get } from "@/db/client";
-import { getPlan } from "@/db/repositories";
 import type { SessionRow, WorkoutPlanRow } from "@/db/types";
 
 /** `?, ?, ?` — placeholder list for an `IN (...)` clause. */
@@ -21,60 +20,27 @@ export function getChild(planId: number): WorkoutPlanRow | null {
 }
 
 /**
- * The full chain containing `planId`, ordered root -> tail. Empty when the
- * plan does not exist. Walks `parent_id` up to the root, then children down.
+ * Ids of every plan version in `planId`'s chain, root -> tail. Empty when the
+ * plan does not exist. Climbs `parent_id` to the root, then walks children
+ * down from it; `UNION` stops the climb on a (corrupt) cycle, whose plans
+ * have no root and so yield an empty chain.
  */
-export function getChain(planId: number): WorkoutPlanRow[] {
-  const start = getPlan(planId);
-  if (!start) return [];
-
-  const seen = new Set<number>([start.id]);
-  const chain: WorkoutPlanRow[] = [start];
-  const visit = (plan: WorkoutPlanRow): void => {
-    // The schema does not rule out cycles (two plans can point at each other
-    // without breaking the unique parent index), so a corrupted database must
-    // fail loudly instead of looping forever.
-    if (seen.has(plan.id)) {
-      throw new Error(`Corrupt plan chain: plan ${plan.id} appears twice`);
-    }
-    seen.add(plan.id);
-  };
-
-  // Up to the root.
-  let current = start;
-  while (current.parent_id !== null) {
-    const parent = getPlan(current.parent_id);
-    if (!parent) break;
-    visit(parent);
-    chain.unshift(parent);
-    current = parent;
-  }
-
-  // Down to the tail.
-  current = start;
-  for (let child = getChild(current.id); child; child = getChild(current.id)) {
-    visit(child);
-    chain.push(child);
-    current = child;
-  }
-
-  return chain;
-}
-
-/**
- * The chain's tail: the member with no child. When the chain has an active
- * plan (`hidden = 0`) that plan is always the tail; a chain whose tail was
- * soft-deleted is entirely archived and its tail is still its last member
- * (reactivation appends after it). Null when the plan does not exist.
- */
-export function getTail(planId: number): WorkoutPlanRow | null {
-  const chain = getChain(planId);
-  return chain.length > 0 ? chain[chain.length - 1] : null;
-}
-
-/** Ids of every plan version in `planId`'s chain (root -> tail). */
-export function getChainPlanIds(planId: number): number[] {
-  return getChain(planId).map((plan) => plan.id);
+export function getChainIds(planId: number): number[] {
+  return all<{ id: number }>(
+    `WITH RECURSIVE
+       up(id, parent_id) AS (
+         SELECT id, parent_id FROM WorkoutPlan WHERE id = ?
+         UNION
+         SELECT p.id, p.parent_id FROM WorkoutPlan p JOIN up ON p.id = up.parent_id
+       ),
+       down(id, depth) AS (
+         SELECT id, 0 FROM up WHERE parent_id IS NULL
+         UNION ALL
+         SELECT p.id, down.depth + 1 FROM WorkoutPlan p JOIN down ON p.parent_id = down.id
+       )
+     SELECT id FROM down ORDER BY depth`,
+    [planId],
+  ).map((row) => row.id);
 }
 
 /** Sessions recorded on exactly this plan version, oldest first. */
@@ -87,27 +53,7 @@ export function getPlanSessions(planId: number): SessionRow[] {
 
 /** Number of sessions recorded on exactly this plan version. */
 export function countPlanSessions(planId: number): number {
-  const row = get<{ n: number }>("SELECT COUNT(*) AS n FROM Session WHERE workout_id = ?", [
-    planId,
-  ]);
-  return row?.n ?? 0;
-}
-
-/**
- * Latest `started_at` of a completed session per plan version, in one
- * aggregate query. Sessions in progress are ignored; plans without a
- * completed session are absent from the map.
- */
-export function getLatestSessionPerPlan(planIds: number[]): Map<number, string> {
-  if (planIds.length === 0) return new Map();
-  const rows = all<{ workout_id: number; last_started_at: string }>(
-    `SELECT workout_id, MAX(started_at) AS last_started_at
-     FROM Session
-     WHERE workout_id IN (${placeholders(planIds.length)}) AND ended_at IS NOT NULL
-     GROUP BY workout_id`,
-    planIds,
-  );
-  return new Map(rows.map((row) => [row.workout_id, row.last_started_at]));
+  return get<{ n: number }>("SELECT COUNT(*) AS n FROM Session WHERE workout_id = ?", [planId])?.n ?? 0;
 }
 
 type Timed = Pick<SessionRow, "started_at" | "ended_at">;
@@ -129,11 +75,7 @@ export function sessionDurationSeconds(session: Timed): number | null {
  * both services (SPEC §4.1 / §4.2).
  */
 export function estimateDurationSeconds(sessions: Timed[]): number | null {
-  const durations: number[] = [];
-  for (const session of sessions) {
-    const seconds = sessionDurationSeconds(session);
-    if (seconds !== null) durations.push(seconds);
-  }
+  const durations = sessions.map(sessionDurationSeconds).filter((seconds) => seconds !== null);
   if (durations.length === 0) return null;
   return durations.reduce((sum, seconds) => sum + seconds, 0) / durations.length;
 }

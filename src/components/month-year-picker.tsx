@@ -2,7 +2,7 @@ import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
 export interface MonthYearPickerProps {
@@ -133,6 +133,6 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   todayEnabled: {
-    color: "#3c87f7",
+    color: Accent,
   },
 });

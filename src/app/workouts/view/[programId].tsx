@@ -2,16 +2,14 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
-import { showDialog } from "@/components/dialog";
+import { CenteredMessage } from "@/components/centered-message";
+import { attempt, showConfirm } from "@/components/dialog";
 import { ExerciseBlock } from "@/components/exercise-block";
+import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { getPlanDetail, reactivatePlan } from "@/services/workout";
 import type { PlanDetail } from "@/services/types";
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 /**
  * Read-only plan view: title, a link to the parent version (when there is
@@ -29,46 +27,24 @@ export default function ViewScreen() {
   // parent link) changes the chain, so this view must not show stale state.
   useFocusEffect(
     useCallback(() => {
-      try {
-        setPlan(getPlanDetail(planId));
-      } catch (err) {
-        showDialog("Could not load plan", errorMessage(err));
-      }
+      attempt("Could not load plan", () => setPlan(getPlanDetail(planId)));
     }, [planId]),
   );
 
-  const confirmReactivate = useCallback((archived: { id: number; title: string }) => {
-    showDialog(
-      `Reactivate ${archived.title}?`,
-      "A copy of this version becomes the active version of the plan.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Reactivate",
-          onPress: () => {
-            try {
-              reactivatePlan(archived.id);
-              router.back();
-            } catch (err) {
-              showDialog("Could not reactivate plan", errorMessage(err));
-            }
-          },
-        },
-      ],
-    );
-  }, []);
-
   if (plan === undefined) return null;
-
-  if (plan === null) {
-    return (
-      <View style={styles.message}>
-        <ThemedText themeColor="textSecondary">Plan not found</ThemedText>
-      </View>
-    );
-  }
+  if (plan === null) return <CenteredMessage text="Plan not found" />;
 
   const { parent } = plan;
+
+  const confirmReactivate = () =>
+    showConfirm(
+      `Reactivate ${plan.title}?`,
+      "A copy of this version becomes the active version of the plan.",
+      "Reactivate",
+      () => {
+        if (attempt("Could not reactivate plan", () => reactivatePlan(plan.id))) router.back();
+      },
+    );
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -82,15 +58,7 @@ export default function ViewScreen() {
             <ThemedText type="link">From: {parent.title}</ThemedText>
           </Pressable>
         )}
-        {plan.archived && (
-          <Pressable
-            accessibilityLabel="Reactivate"
-            onPress={() => confirmReactivate(plan)}
-            style={({ pressed }) => [styles.button, pressed && { opacity: 0.8 }]}
-          >
-            <ThemedText style={styles.buttonLabel}>Reactivate</ThemedText>
-          </Pressable>
-        )}
+        {plan.archived && <PrimaryButton label="Reactivate" onPress={confirmReactivate} />}
       </View>
 
       <View style={styles.list}>
@@ -114,24 +82,7 @@ const styles = StyleSheet.create({
   header: {
     gap: Spacing.two,
   },
-  button: {
-    borderRadius: 12,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    backgroundColor: "#3c87f7",
-    alignItems: "center",
-  },
-  buttonLabel: {
-    color: "#fff",
-    fontWeight: "600",
-  },
   list: {
     gap: Spacing.two,
-  },
-  message: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.three,
   },
 });

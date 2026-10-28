@@ -12,7 +12,7 @@ import type { ExerciseProgressPoint, SessionReplay } from "@/services/types";
  * One point per session (average and heaviest recorded weight), oldest
  * first. Points of the same plan version and start time are one session.
  */
-export function aggregateHistory(
+function aggregateHistory(
   history: ExerciseProgressPoint[],
   ownPlanId: number,
 ): GraphPoint[] {

@@ -9,13 +9,14 @@ import {
 
 import { useSharedValue } from "react-native-reanimated";
 
-import { showDialog } from "@/components/dialog";
+import { attempt, showDialog } from "@/components/dialog";
 import { ExerciseRow, type DraftExercise } from "@/components/exercise-row";
+import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
-
 import { useTheme } from "@/hooks/use-theme";
 import type { PlanInput } from "@/services/types";
+import { moveItem, updateAt } from "@/utils/array";
 
 /** The vertical gap between adjacent rows in the list. */
 const LIST_GAP = Spacing.two;
@@ -31,18 +32,6 @@ function blankExercise(): DraftExercise {
   return { name: "", tips: "", sets: "", reps: "", rest: "" };
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-/** A copy of `items` with the item at `from` moved to index `to`. */
-function moveItem<T>(items: T[], from: number, to: number): T[] {
-  const next = items.slice();
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
-  return next;
-}
-
 /** The top of every row slot (relative to the list) for the given heights. */
 function slotTops(heights: number[]): number[] {
   const tops: number[] = [];
@@ -54,11 +43,9 @@ function slotTops(heights: number[]): number[] {
   return tops;
 }
 
-/** Total list height (last slot top + last row height). */
+/** Total list height (every row plus the gaps between them). */
 function listHeight(heights: number[]): number {
-  if (heights.length === 0) return 0;
-  const tops = slotTops(heights);
-  return tops[heights.length - 1] + heights[heights.length - 1];
+  return heights.reduce((sum, h) => sum + h, 0) + Math.max(0, heights.length - 1) * LIST_GAP;
 }
 
 /**
@@ -187,14 +174,9 @@ export function PlanForm({
     });
   }, []);
 
-  const patchExercise = useCallback(
-    (index: number, patch: Partial<DraftExercise>) => {
-      setExercises((prev) =>
-        prev.map((ex, i) => (i === index ? { ...ex, ...patch } : ex)),
-      );
-    },
-    [],
-  );
+  const patchExercise = useCallback((index: number, patch: Partial<DraftExercise>) => {
+    setExercises((prev) => updateAt(prev, index, (ex) => ({ ...ex, ...patch })));
+  }, []);
 
   // Adding/removing is frozen while a drag is in flight: the drag's slot
   // math assumes a stable list.
@@ -224,11 +206,7 @@ export function PlanForm({
         restSecs: Number(ex.rest),
       })),
     };
-    try {
-      onSubmit(input);
-    } catch (err) {
-      showDialog("Could not save plan", errorMessage(err));
-    }
+    attempt("Could not save plan", () => onSubmit(input));
   }, [title, exercises, onSubmit]);
 
   const handleDragStart = useCallback((index: number) => {
@@ -286,27 +264,24 @@ export function PlanForm({
   );
 
   /**
-   * Called on release. The screen reads its own `dragSlotRef` for the slot
-   * the card is resting in. The card settles (animated) into that slot via
-   * `dragSettleOffset`; the array is reordered in the same frame every offset
-   * snaps to 0.
+   * Called once the released card has settled (animated, via
+   * `dragSettleOffset`) into the slot in `pendingSlotRef`; the array is
+   * reordered in the same frame every offset snaps to 0.
    */
   const handleDragEnd = useCallback(() => {
     clearDwellTimer();
     const from = dragIndexRef.current;
-    const slot = pendingSlotRef.current ?? from;
+    const to = pendingSlotRef.current ?? from;
     dragIndexRef.current = null;
     pendingSlotRef.current = null;
     setDragIndex(null);
     setCommittedSlot(null);
-    if (from === null || slot === null) return;
-    const fromIndex = from;
-    const toIndex = slot;
+    if (from === null || to === null) return;
     setReorderToken((t) => t + 1);
-    if (toIndex !== fromIndex) {
-      setExercises((prev) => moveItem(prev, fromIndex, toIndex));
+    if (to !== from) {
+      setExercises((prev) => moveItem(prev, from, to));
       // Heights are keyed by index: move them with their rows.
-      setHeights((hs) => moveItem(hs, fromIndex, toIndex));
+      setHeights((hs) => moveItem(hs, from, to));
     }
   }, [clearDwellTimer]);
 
@@ -386,13 +361,7 @@ export function PlanForm({
         </ThemedText>
       </Pressable>
 
-      <Pressable
-        accessibilityLabel={saveLabel}
-        onPress={handleSave}
-        style={({ pressed }) => [styles.saveButton, pressed && { opacity: 0.8 }]}
-      >
-        <ThemedText style={styles.saveLabel}>{saveLabel}</ThemedText>
-      </Pressable>
+      <PrimaryButton label={saveLabel} onPress={handleSave} />
     </ScrollView>
   );
 }
@@ -420,17 +389,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   buttonLabel: {
-    fontWeight: "600",
-  },
-  saveButton: {
-    borderRadius: 12,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    backgroundColor: "#3c87f7",
-    alignItems: "center",
-  },
-  saveLabel: {
-    color: "#fff",
     fontWeight: "600",
   },
 });

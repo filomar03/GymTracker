@@ -2,12 +2,14 @@ import { useState } from "react";
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 
 import { Spacing } from "@/constants/theme";
-import { showDialog } from "@/components/dialog";
+import { attempt, showDialog } from "@/components/dialog";
+import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useTheme } from "@/hooks/use-theme";
 import type { SessionReplay } from "@/services/types";
-import { formatWeight } from "@/utils/weight";
+import { updateAt } from "@/utils/array";
+import { formatWeight, parseWeight } from "@/utils/weight";
 
 /** What changed in edit mode; `exercise` is the 0-based index in plan order. */
 export interface ReplayChanges {
@@ -26,21 +28,23 @@ interface DraftSet {
   weight: string;
 }
 
-interface Draft {
-  exercises: { feedback: string; sets: DraftSet[] }[];
+interface DraftExercise {
+  feedback: string;
+  sets: DraftSet[];
 }
 
+/** One entry per exercise, in plan order. */
+type Draft = DraftExercise[];
+
 function toDraft(replay: SessionReplay): Draft {
-  return {
-    exercises: replay.exercises.map((ex) => ({
-      feedback: ex.feedback ?? "",
-      sets: ex.sets.map((set) => ({
-        reps: String(set.reps),
-        // Unrounded, so an untouched field never reads as a change.
-        weight: String(set.weight),
-      })),
+  return replay.exercises.map((ex) => ({
+    feedback: ex.feedback ?? "",
+    sets: ex.sets.map((set) => ({
+      reps: String(set.reps),
+      // Unrounded, so an untouched field never reads as a change.
+      weight: String(set.weight),
     })),
-  };
+  }));
 }
 
 /** Parses and diffs the draft; returns an error message or the changes. */
@@ -50,21 +54,21 @@ function diff(replay: SessionReplay, draft: Draft): ReplayChanges | string {
     const ex = replay.exercises[e];
     for (let s = 0; s < ex.sets.length; s++) {
       const set = ex.sets[s];
-      const d = draft.exercises[e].sets[s];
+      const d = draft[e].sets[s];
       const entry: ReplayChanges["sets"][number] = { exercise: e, setIdx: set.setIdx };
       const reps = Number(d.reps.trim());
       if (d.reps.trim() === "" || !Number.isInteger(reps) || reps < 0) {
         return `${ex.name}, set ${set.setIdx}: reps must be a whole number of at least 0.`;
       }
       if (reps !== set.reps) entry.reps = reps;
-      const weight = Number(d.weight.trim().replace(",", "."));
-      if (d.weight.trim() === "" || !Number.isFinite(weight) || weight < 0) {
+      const weight = parseWeight(d.weight);
+      if (weight === null) {
         return `${ex.name}, set ${set.setIdx}: weight must be a number of at least 0.`;
       }
       if (weight !== set.weight) entry.weight = weight;
       if (entry.reps !== undefined || entry.weight !== undefined) changes.sets.push(entry);
     }
-    const text = draft.exercises[e].feedback;
+    const text = draft[e].feedback;
     const feedback = text.trim() === "" ? null : text;
     if (feedback !== ex.feedback) changes.feedback.push({ exercise: e, text: feedback });
   }
@@ -81,14 +85,11 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const editing = draft !== null;
 
+  const patchExercise = (e: number, patch: (ex: DraftExercise) => Partial<DraftExercise>) =>
+    setDraft((d) => d && updateAt(d, e, (ex) => ({ ...ex, ...patch(ex) })));
+
   const patchSet = (e: number, s: number, patch: (set: DraftSet) => Partial<DraftSet>) =>
-    setDraft((d) =>
-      d && {
-        exercises: d.exercises.map((ex, i) =>
-          i !== e ? ex : { ...ex, sets: ex.sets.map((set, j) => (j !== s ? set : { ...set, ...patch(set) })) },
-        ),
-      },
-    );
+    patchExercise(e, (ex) => ({ sets: updateAt(ex.sets, s, (set) => ({ ...set, ...patch(set) })) }));
 
   const stepReps = (e: number, s: number, delta: number) =>
     patchSet(e, s, (set) => ({ reps: String(Math.max(0, (Number(set.reps) || 0) + delta)) }));
@@ -100,12 +101,7 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
       showDialog("Invalid value", result);
       return;
     }
-    try {
-      onSave(result);
-      setDraft(null);
-    } catch (err) {
-      showDialog("Could not save session", err instanceof Error ? err.message : String(err));
-    }
+    if (attempt("Could not save session", () => onSave(result))) setDraft(null);
   };
 
   const inputStyle = [styles.input, { color: theme.text, borderColor: theme.textSecondary }];
@@ -118,18 +114,10 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
             <Pressable accessibilityLabel="Cancel" onPress={() => setDraft(null)} style={styles.action}>
               <ThemedText type="link">Cancel</ThemedText>
             </Pressable>
-            <Pressable accessibilityLabel="Save" onPress={save} style={[styles.action, styles.primary]}>
-              <ThemedText style={styles.primaryLabel}>Save</ThemedText>
-            </Pressable>
+            <PrimaryButton label="Save" onPress={save} style={styles.compact} />
           </>
         ) : (
-          <Pressable
-            accessibilityLabel="Edit"
-            onPress={() => setDraft(toDraft(replay))}
-            style={[styles.action, styles.primary]}
-          >
-            <ThemedText style={styles.primaryLabel}>Edit</ThemedText>
-          </Pressable>
+          <PrimaryButton label="Edit" onPress={() => setDraft(toDraft(replay))} style={styles.compact} />
         )}
       </View>
 
@@ -149,7 +137,7 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
                     <ThemedText>−</ThemedText>
                   </Pressable>
                   <TextInput
-                    value={draft.exercises[e].sets[s].reps}
+                    value={draft[e].sets[s].reps}
                     onChangeText={(reps) => patchSet(e, s, () => ({ reps }))}
                     keyboardType="number-pad"
                     accessibilityLabel={`Reps for set ${set.setIdx} of ${ex.name}`}
@@ -164,7 +152,7 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
                   </Pressable>
                 </View>
                 <TextInput
-                  value={draft.exercises[e].sets[s].weight}
+                  value={draft[e].sets[s].weight}
                   onChangeText={(weight) => patchSet(e, s, () => ({ weight }))}
                   keyboardType="decimal-pad"
                   accessibilityLabel={`Weight for set ${set.setIdx} of ${ex.name}`}
@@ -180,12 +168,8 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
           )}
           {editing ? (
             <TextInput
-              value={draft.exercises[e].feedback}
-              onChangeText={(feedback) =>
-                setDraft((d) =>
-                  d && { exercises: d.exercises.map((x, i) => (i === e ? { ...x, feedback } : x)) },
-                )
-              }
+              value={draft[e].feedback}
+              onChangeText={(feedback) => patchExercise(e, () => ({ feedback }))}
               multiline
               placeholder="Feedback"
               placeholderTextColor={theme.textSecondary}
@@ -219,14 +203,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
     paddingHorizontal: Spacing.two,
   },
-  primary: {
-    borderRadius: 12,
-    paddingHorizontal: Spacing.three,
-    backgroundColor: "#3c87f7",
-  },
-  primaryLabel: {
-    color: "#fff",
-    fontWeight: "600",
+  compact: {
+    paddingVertical: Spacing.one,
   },
   card: {
     borderRadius: 12,

@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { Spacing } from "@/constants/theme";
-import { RestTimer, type RestTimerStatus } from "@/components/rest-timer";
+import { RestTimer, type RestTimerProps } from "@/components/rest-timer";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { TrackingSetRow } from "@/components/tracking-set-row";
@@ -15,13 +15,7 @@ export interface TrackingExerciseSet {
   /** Slider range. */
   range: { min: number; max: number };
   /** The rest timer after this set (every set has one, the last included). */
-  timer?: {
-    totalSecs: number;
-    status: RestTimerStatus;
-    remainingMs: number;
-    canStart: boolean;
-    canSkip: boolean;
-  };
+  timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "canAct">;
 }
 
 export interface TrackingExerciseProps {
@@ -34,7 +28,8 @@ export interface TrackingExerciseProps {
   onWeightChange: (index: number, weight: number) => void;
   onTimerStart: (index: number) => void;
   onTimerSkip: (index: number) => void;
-  onTimerStop: (index: number) => void;
+  /** Stop the ringing alarm. */
+  onTimerStop: () => void;
   onFeedbackChange: (text: string) => void;
   /** Editing ended: persist the current feedback. */
   onFeedbackCommit: () => void;
@@ -84,14 +79,10 @@ export function TrackingExercise({
           />
           {set.timer && (
             <RestTimer
-              totalSecs={set.timer.totalSecs}
-              status={set.timer.status}
-              remainingMs={set.timer.remainingMs}
-              canStart={set.timer.canStart}
-              canSkip={set.timer.canSkip}
+              {...set.timer}
               onStart={() => onTimerStart(index)}
               onSkip={() => onTimerSkip(index)}
-              onStop={() => onTimerStop(index)}
+              onStop={onTimerStop}
             />
           )}
         </Fragment>

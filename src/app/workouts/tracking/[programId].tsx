@@ -1,8 +1,10 @@
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, ScrollView, StyleSheet, Vibration, View } from "react-native";
+import { AppState, ScrollView, StyleSheet, Vibration } from "react-native";
 
-import { showDialog } from "@/components/dialog";
+import { CenteredMessage } from "@/components/centered-message";
+import { attempt, showConfirm } from "@/components/dialog";
+import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { TrackingExercise, type TrackingExerciseSet } from "@/components/tracking-exercise";
 import { Spacing } from "@/constants/theme";
@@ -16,6 +18,7 @@ import {
 } from "@/services/tracking";
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
+import { updateAt } from "@/utils/array";
 
 /** How often the running timers are re-evaluated. */
 const TICK_MS = 250;
@@ -71,18 +74,19 @@ function timerKeyFor(session: { id: number; startedAt: string }): string {
   return `${session.id}@${session.startedAt}`;
 }
 
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 function idleTimers(state: TrackingState): Timers {
   return state.exercises.map((ex) =>
     ex.sets.map((): TimerState => ({ status: "idle" })),
   );
 }
 
+/** Done or skipped: the set is recorded and nothing is left to ring. */
+function isOver(t: TimerState): boolean {
+  return t.status === "done" || t.status === "skipped";
+}
+
 function isFinished(t: TimerState): boolean {
-  return t.status === "ringing" || t.status === "done" || t.status === "skipped";
+  return t.status === "ringing" || isOver(t);
 }
 
 /** Whether `timers` has the given status anywhere. */
@@ -100,13 +104,27 @@ function anyTimer(timers: Timers, status: TimerState["status"]): boolean {
 function canActOn(timers: Timers, e: number, i: number): boolean {
   if (timers[e]?.[i]?.status !== "idle") return false;
   if (anyTimer(timers, "running") || anyTimer(timers, "ringing")) return false;
-  const over = (t: TimerState) => t.status === "done" || t.status === "skipped";
-  return timers.slice(0, e).every((row) => row.every(over)) && timers[e].slice(0, i).every(over);
+  return timers.slice(0, e).every((row) => row.every(isOver)) && timers[e].slice(0, i).every(isOver);
 }
 
 /** `timers` with timer `i` of exercise `e` replaced by `next`. */
 function withTimer(timers: Timers, e: number, i: number, next: TimerState): Timers {
-  return timers.map((r, ei) => (ei !== e ? r : r.map((t, ti) => (ti === i ? next : t))));
+  return updateAt(timers, e, (row) => updateAt(row, i, () => next));
+}
+
+/** `data` with exercise `e`'s sets replaced by `update(sets)`. */
+function withSets(
+  data: Loaded,
+  e: number,
+  update: (sets: TrackingSet[]) => TrackingSet[],
+): Loaded {
+  return {
+    ...data,
+    state: {
+      ...data.state,
+      exercises: updateAt(data.state.exercises, e, (ex) => ({ ...ex, sets: update(ex.sets) })),
+    },
+  };
 }
 
 /** `timers` with every ringing timer set to done (the alarm has ended). */
@@ -204,13 +222,9 @@ export default function TrackingScreen() {
       );
       if (expired.length === 0) return false;
       setTimers(next);
-      try {
+      return !attempt("Could not save set", () => {
         for (const [e, i] of expired) recordSet(data, e, i);
-      } catch (err) {
-        showDialog("Could not save set", errorMessage(err));
-        return true;
-      }
-      return false;
+      });
     },
     [recordSet, setTimers],
   );
@@ -221,7 +235,7 @@ export default function TrackingScreen() {
   }, [setTimers]);
 
   const load = useCallback(() => {
-    try {
+    attempt("Could not load workout", () => {
       const session = sessionInProgress();
       const state = session && session.planId === planId ? getTrackingState(planId) : null;
       if (!session || !state) {
@@ -248,9 +262,7 @@ export default function TrackingScreen() {
       setNow(Date.now());
       // A write failure inside reloads would loop; the alert is enough here.
       finishExpired(true);
-    } catch (err) {
-      showDialog("Could not load workout", errorMessage(err));
-    }
+    });
   }, [planId, setLoaded, setTimers, finishExpired]);
 
   // Load on focus; leaving the screen (blur or unmount) ends the alarm.
@@ -270,11 +282,10 @@ export default function TrackingScreen() {
     return () => sub.remove();
   }, [stopRinging]);
 
-  /** Alert on a failed write and refetch, so local state matches the DB. */
-  const handleWriteError = useCallback(
-    (title: string, err: unknown) => {
-      showDialog(title, errorMessage(err));
-      load();
+  /** Run a write; if it fails, alert and refetch, so local state matches the DB. */
+  const write = useCallback(
+    (title: string, action: () => void) => {
+      if (!attempt(title, action)) load();
     },
     [load],
   );
@@ -311,17 +322,7 @@ export default function TrackingScreen() {
     (e: number, i: number, patch: Partial<TrackingSet>): Loaded | null => {
       const data = loadedRef.current;
       if (!data) return null;
-      const next: Loaded = {
-        ...data,
-        state: {
-          ...data.state,
-          exercises: data.state.exercises.map((ex, ei) =>
-            ei !== e
-              ? ex
-              : { ...ex, sets: ex.sets.map((s, si) => (si === i ? { ...s, ...patch } : s)) },
-          ),
-        },
-      };
+      const next = withSets(data, e, (sets) => updateAt(sets, i, (s) => ({ ...s, ...patch })));
       setLoaded(next);
       return next;
     },
@@ -332,13 +333,11 @@ export default function TrackingScreen() {
     (e: number, i: number, reps: number) => {
       const data = patchSet(e, i, { reps });
       if (!data) return;
-      try {
-        updateSet(data.sessionId, e + 1, data.state.exercises[e].sets[i].setIdx, { reps });
-      } catch (err) {
-        handleWriteError("Could not save reps", err);
-      }
+      write("Could not save reps", () =>
+        updateSet(data.sessionId, e + 1, data.state.exercises[e].sets[i].setIdx, { reps }),
+      );
     },
-    [patchSet, handleWriteError],
+    [patchSet, write],
   );
 
   const handleWeightChange = useCallback(
@@ -353,34 +352,19 @@ export default function TrackingScreen() {
       const cascades = !sets[i].hasHistory;
       const touched = (j: number) => j === i || (cascades && j > i && !sets[j].hasHistory);
       const next: Loaded = {
-        ...data,
-        state: {
-          ...data.state,
-          exercises: data.state.exercises.map((ex, ei) =>
-            ei !== e
-              ? ex
-              : {
-                  ...ex,
-                  sets: sets.map((s, j) => (touched(j) ? { ...s, weight } : s)),
-                },
-          ),
-        },
-        seeds: data.seeds.map((row, ei) =>
-          ei !== e ? row : row.map((sd, j) => (touched(j) ? centre : sd)),
-        ),
+        ...withSets(data, e, () => sets.map((s, j) => (touched(j) ? { ...s, weight } : s))),
+        seeds: updateAt(data.seeds, e, (row) => row.map((sd, j) => (touched(j) ? centre : sd))),
       };
       setLoaded(next);
-      try {
-        next.state.exercises[e].sets.forEach((s, j) => {
-          if (j === i || (touched(j) && s.weight !== sets[j].weight)) {
+      write("Could not save weight", () =>
+        sets.forEach((s, j) => {
+          if (j === i || (touched(j) && s.weight !== weight)) {
             updateSet(data.sessionId, e + 1, s.setIdx, { weight });
           }
-        });
-      } catch (err) {
-        handleWriteError("Could not save weight", err);
-      }
+        }),
+      );
     },
-    [setLoaded, handleWriteError],
+    [setLoaded, write],
   );
 
   const handleTimerStart = useCallback(
@@ -403,20 +387,16 @@ export default function TrackingScreen() {
       const data = loadedRef.current;
       if (!data) return;
       setTimers(withTimer(timersRef.current, e, i, { status: "skipped" }));
-      try {
-        recordSet(data, e, i);
-      } catch (err) {
-        handleWriteError("Could not save set", err);
-      }
+      write("Could not save set", () => recordSet(data, e, i));
     },
-    [setTimers, recordSet, handleWriteError],
+    [setTimers, recordSet, write],
   );
 
   const setFeedbackText = useCallback(
     (e: number, text: string) => {
       const data = loadedRef.current;
       if (!data) return;
-      setLoaded({ ...data, feedback: data.feedback.map((f, ei) => (ei === e ? text : f)) });
+      setLoaded({ ...data, feedback: updateAt(data.feedback, e, () => text) });
     },
     [setLoaded],
   );
@@ -425,13 +405,9 @@ export default function TrackingScreen() {
     (e: number) => {
       const data = loadedRef.current;
       if (!data) return;
-      try {
-        setFeedback(data.sessionId, e + 1, data.feedback[e]);
-      } catch (err) {
-        handleWriteError("Could not save feedback", err);
-      }
+      write("Could not save feedback", () => setFeedback(data.sessionId, e + 1, data.feedback[e]));
     },
-    [handleWriteError],
+    [write],
   );
 
   const clearFeedback = useCallback(
@@ -439,19 +415,15 @@ export default function TrackingScreen() {
       setFeedbackText(e, "");
       const data = loadedRef.current;
       if (!data) return;
-      try {
-        setFeedback(data.sessionId, e + 1, null);
-      } catch (err) {
-        handleWriteError("Could not save feedback", err);
-      }
+      write("Could not save feedback", () => setFeedback(data.sessionId, e + 1, null));
     },
-    [setFeedbackText, handleWriteError],
+    [setFeedbackText, write],
   );
 
   const finish = useCallback(() => {
     const data = loadedRef.current;
     if (!data) return;
-    try {
+    write("Could not complete workout", () => {
       // Feedback is otherwise written when editing ends, which may not happen
       // when Complete is tapped with the keyboard still open.
       data.feedback.forEach((text, e) => setFeedback(data.sessionId, e + 1, text));
@@ -464,10 +436,8 @@ export default function TrackingScreen() {
       stopRinging();
       timerCache.delete(data.timerKey);
       router.back();
-    } catch (err) {
-      handleWriteError("Could not complete workout", err);
-    }
-  }, [handleWriteError, stopRinging]);
+    });
+  }, [write, stopRinging]);
 
   const handleComplete = useCallback(() => {
     const data = loadedRef.current;
@@ -477,25 +447,17 @@ export default function TrackingScreen() {
       finish();
       return;
     }
-    showDialog(
+    showConfirm(
       "Complete workout?",
       `${pendingTimers} rest ${pendingTimers === 1 ? "timer hasn't" : "timers haven't"} finished.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        { text: "Complete", onPress: finish },
-      ],
+      "Complete",
+      finish,
     );
   }, [finish]);
 
   if (loaded === undefined) return null;
 
-  if (loaded === null) {
-    return (
-      <View style={styles.message}>
-        <ThemedText themeColor="textSecondary">No session in progress for this plan</ThemedText>
-      </View>
-    );
-  }
+  if (loaded === null) return <CenteredMessage text="No session in progress for this plan" />;
 
   return (
     <ScrollView
@@ -509,6 +471,7 @@ export default function TrackingScreen() {
         const row = timers[e] ?? [];
         const sets: TrackingExerciseSet[] = ex.sets.map((set, i) => {
           const timer = row[i];
+          const canAct = canActOn(timers, e, i);
           return {
             setIdx: set.setIdx,
             reps: set.reps,
@@ -518,8 +481,7 @@ export default function TrackingScreen() {
               totalSecs: set.restSecs,
               status: timer.status,
               remainingMs: timer.status === "running" ? Math.max(0, timer.endsAt - now) : 0,
-              canStart: canActOn(timers, e, i),
-              canSkip: canActOn(timers, e, i),
+              canAct,
             },
           };
         });
@@ -542,13 +504,7 @@ export default function TrackingScreen() {
         );
       })}
 
-      <Pressable
-        accessibilityLabel="Complete workout"
-        onPress={handleComplete}
-        style={({ pressed }) => [styles.completeButton, pressed && { opacity: 0.8 }]}
-      >
-        <ThemedText style={styles.completeLabel}>Complete workout</ThemedText>
-      </Pressable>
+      <PrimaryButton label="Complete workout" onPress={handleComplete} />
     </ScrollView>
   );
 }
@@ -561,22 +517,5 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     paddingBottom: Spacing.four,
     gap: Spacing.three,
-  },
-  completeButton: {
-    borderRadius: 12,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    backgroundColor: "#3c87f7",
-    alignItems: "center",
-  },
-  completeLabel: {
-    color: "#fff",
-    fontWeight: "600",
-  },
-  message: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.three,
   },
 });

@@ -1,5 +1,5 @@
 import { openDatabaseSync, SQLiteDatabase } from "expo-sqlite";
-import { schemaStatements } from "./schema";
+import { SCHEMA } from "./schema";
 
 const DB_NAME = "gymtracker.db";
 
@@ -12,16 +12,13 @@ let db: SQLiteDatabase | null = null;
 export function getDb(): SQLiteDatabase {
   if (db) return db;
   db = openDatabaseSync(DB_NAME);
-  // Enforce referential integrity for this connection.
-  db.runSync("PRAGMA foreign_keys = ON");
-  // Migrate the schema (idempotent).
-  for (const stmt of schemaStatements()) {
-    db.runSync(stmt);
-  }
+  // Enforce referential integrity for this connection, then migrate.
+  db.execSync(`PRAGMA foreign_keys = ON; ${SCHEMA}`);
   return db;
 }
 
-type Params = (string | number | null)[];
+export type Value = string | number | null;
+type Params = Value[];
 
 /**
  * Execute a write statement (INSERT/UPDATE/DELETE/PRAGMA) with optional

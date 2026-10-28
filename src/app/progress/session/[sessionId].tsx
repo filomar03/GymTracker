@@ -2,7 +2,8 @@ import { useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
-import { showDialog } from "@/components/dialog";
+import { CenteredMessage } from "@/components/centered-message";
+import { attempt } from "@/components/dialog";
 import { GraphsView } from "@/components/graphs-view";
 import { ReplayView, type ReplayChanges } from "@/components/replay-view";
 import { SwipePager } from "@/components/swipe-pager";
@@ -11,6 +12,7 @@ import { TopTabBar } from "@/components/top-tab-bar";
 import { Spacing } from "@/constants/theme";
 import { getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
 import type { SessionReplay } from "@/services/types";
+import { formatFullDate } from "@/utils/date";
 
 type TabKey = "replay" | "graphs";
 
@@ -18,17 +20,6 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "replay", label: "Replay" },
   { key: "graphs", label: "Graphs" },
 ];
-
-function formatDate(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return "";
-  return parsed.toLocaleDateString(undefined, {
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
-}
 
 /**
  * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
@@ -43,11 +34,7 @@ export default function SessionScreen() {
   const [tab, setTab] = useState<TabKey>("replay");
 
   const load = useCallback(() => {
-    try {
-      setReplay(getSessionReplay(id));
-    } catch (err) {
-      showDialog("Could not load session", err instanceof Error ? err.message : String(err));
-    }
+    attempt("Could not load session", () => setReplay(getSessionReplay(id)));
   }, [id]);
 
   useFocusEffect(load);
@@ -72,15 +59,9 @@ export default function SessionScreen() {
 
   if (replay === undefined) return null;
 
-  if (replay === null) {
-    return (
-      <View style={styles.message}>
-        <ThemedText themeColor="textSecondary">Session not found</ThemedText>
-      </View>
-    );
-  }
+  if (replay === null) return <CenteredMessage text="Session not found" />;
 
-  const date = startedAt ? formatDate(startedAt) : "";
+  const date = startedAt ? formatFullDate(new Date(startedAt)) : "";
 
   return (
     <View style={styles.screen}>
@@ -106,11 +87,5 @@ const styles = StyleSheet.create({
   header: {
     padding: Spacing.three,
     gap: Spacing.one,
-  },
-  message: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: Spacing.three,
   },
 });

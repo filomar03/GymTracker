@@ -1,26 +1,25 @@
 /**
  * DDL for the full domain schema, matching db_schema exactly.
- * Uses CREATE TABLE IF NOT EXISTS so the migration is idempotent.
+ * Uses CREATE ... IF NOT EXISTS so the migration is idempotent.
  */
-
-export const SCHEMA_STATEMENTS: string[] = [
-  `CREATE TABLE IF NOT EXISTS WorkoutPlan (
+export const SCHEMA = `
+  CREATE TABLE IF NOT EXISTS WorkoutPlan (
     id INTEGER PRIMARY KEY,
     title TEXT NOT NULL,
     parent_id INTEGER REFERENCES WorkoutPlan(id),
     hidden INTEGER NOT NULL DEFAULT 0
-  )`,
-  // Enforce the "two plans SHALL NOT share the same parent_id" invariant.
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_workoutplan_parent_id
-    ON WorkoutPlan(parent_id)`,
+  );
+  -- Enforce the "two plans SHALL NOT share the same parent_id" invariant.
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_workoutplan_parent_id
+    ON WorkoutPlan(parent_id);
 
-  `CREATE TABLE IF NOT EXISTS Exercise (
+  CREATE TABLE IF NOT EXISTS Exercise (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     tips TEXT
-  )`,
+  );
 
-  `CREATE TABLE IF NOT EXISTS WorkoutExercise (
+  CREATE TABLE IF NOT EXISTS WorkoutExercise (
     id INTEGER PRIMARY KEY,
     exercise_id INTEGER NOT NULL REFERENCES Exercise(id),
     workout_id INTEGER NOT NULL REFERENCES WorkoutPlan(id),
@@ -29,34 +28,27 @@ export const SCHEMA_STATEMENTS: string[] = [
     reps INTEGER NOT NULL,
     rest_secs INTEGER NOT NULL,
     UNIQUE (workout_id, position)
-  )`,
+  );
 
-  `CREATE TABLE IF NOT EXISTS Session (
+  CREATE TABLE IF NOT EXISTS Session (
     id INTEGER PRIMARY KEY,
     workout_id INTEGER NOT NULL REFERENCES WorkoutPlan(id),
     started_at TEXT NOT NULL,
     ended_at TEXT
-  )`,
+  );
 
-  `CREATE TABLE IF NOT EXISTS SessionExercise (
+  CREATE TABLE IF NOT EXISTS SessionExercise (
     id INTEGER PRIMARY KEY,
     session_id INTEGER NOT NULL REFERENCES Session(id),
     wk_ex_id INTEGER NOT NULL REFERENCES WorkoutExercise(id),
     feedback TEXT
-  )`,
+  );
 
-  `CREATE TABLE IF NOT EXISTS SessionSet (
+  CREATE TABLE IF NOT EXISTS SessionSet (
     id INTEGER PRIMARY KEY,
     sess_ex_id INTEGER NOT NULL REFERENCES SessionExercise(id),
     set_idx INTEGER NOT NULL,
     reps INTEGER NOT NULL,
     weight REAL NOT NULL
-  )`,
-];
-
-/**
- * Run the full schema migration. Safe to call on every app start.
- */
-export function schemaStatements(): string[] {
-  return SCHEMA_STATEMENTS;
-}
+  );
+`;

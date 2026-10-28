@@ -2,26 +2,20 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet } from "react-native";
 
-import { showDialog } from "@/components/dialog";
+import { attempt } from "@/components/dialog";
 import { MonthCalendar } from "@/components/month-calendar";
 import { MonthYearPicker } from "@/components/month-year-picker";
 import { Spacing } from "@/constants/theme";
 import { getDaySessions, getSessionDays } from "@/services/tracking";
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
+import { dateKey } from "@/utils/date";
+import { sessionRoute } from "@/utils/routes";
 
 /** The local current year, month (1-12), and date as `YYYY-MM-DD`. */
 function currentDay() {
   const now = new Date();
   const year = now.getFullYear();
   const month = now.getMonth() + 1;
-  return { year, month, date: `${year}-${pad2(month)}-${pad2(now.getDate())}` };
+  return { year, month, date: dateKey(year, month, now.getDate()) };
 }
 
 // Progress tab — calendar screen. A month/year picker over a month grid;
@@ -39,31 +33,19 @@ export default function ProgressIndex() {
   // completed or discarded elsewhere must show on return.
   useFocusEffect(
     useCallback(() => {
-      try {
-        setSessionDays(new Set(getSessionDays(shown.year, shown.month)));
-      } catch (err) {
-        showDialog("Could not load sessions", errorMessage(err));
-      }
+      attempt("Could not load sessions", () =>
+        setSessionDays(new Set(getSessionDays(shown.year, shown.month))),
+      );
     }, [shown.year, shown.month]),
   );
 
   // Decide at tap time so going back from a single session returns here,
   // not to an auto-forwarding day screen.
-  const openDay = useCallback((date: string) => {
-    try {
+  const openDay = (date: string) =>
+    attempt("Could not open day", () => {
       const sessions = getDaySessions(date);
-      if (sessions.length === 1) {
-        router.push({
-          pathname: "/progress/session/[sessionId]",
-          params: { sessionId: String(sessions[0].id), startedAt: sessions[0].startedAt },
-        });
-      } else {
-        router.push(`/progress/day/${date}`);
-      }
-    } catch (err) {
-      showDialog("Could not open day", errorMessage(err));
-    }
-  }, []);
+      router.push(sessions.length === 1 ? sessionRoute(sessions[0]) : `/progress/day/${date}`);
+    });
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>

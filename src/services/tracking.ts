@@ -15,20 +15,14 @@
  */
 import { all, get, run, transaction } from "@/db/client";
 import {
-  deleteSession as deleteSessionRow,
-  getPlan,
+  deleteRow,
   getPlanWithExercises,
-  getSession,
+  getRow,
   getSessionWithSets,
-  getWorkoutExercise,
-  insertSession,
-  insertSessionExercise,
-  insertSessionSet,
-  updateSession,
-  updateSessionExercise,
-  updateSessionSet,
+  insertRow,
+  updateRow,
 } from "@/db/repositories";
-import { getChainPlanIds, placeholders, sessionDurationSeconds } from "./chain";
+import { getChainIds, placeholders, sessionDurationSeconds } from "./chain";
 import type {
   ExerciseProgressPoint,
   InProgressSession,
@@ -45,7 +39,7 @@ import { runDeferredHardDelete } from "./workout";
 // ---------------------------------------------------------------------------
 
 /** `weight` rounded to the 3 decimals that are stored. */
-export function roundWeight(weight: number): number {
+function roundWeight(weight: number): number {
   return Math.round(weight * 1000) / 1000;
 }
 
@@ -69,17 +63,14 @@ export function sliderRange(seed: number): { min: number; max: number } {
  * most one can exist; `startSession` refuses to create another.
  */
 export function sessionInProgress(): InProgressSession | null {
-  const row = get<{ id: number; workout_id: number; started_at: string; title: string }>(
-    `SELECT s.id, s.workout_id, s.started_at, p.title
+  return get<InProgressSession>(
+    `SELECT s.id, s.workout_id AS planId, p.title AS planTitle, s.started_at AS startedAt
      FROM Session s
      JOIN WorkoutPlan p ON p.id = s.workout_id
      WHERE s.ended_at IS NULL
      ORDER BY s.started_at DESC, s.id DESC
      LIMIT 1`,
   );
-  return row
-    ? { id: row.id, planId: row.workout_id, planTitle: row.title, startedAt: row.started_at }
-    : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -147,17 +138,11 @@ function lastFeedbackIn(chainIds: number[], exerciseId: number): string | null {
  * session in progress contributes the values it currently holds.
  */
 export function getExerciseHistory(planId: number, exerciseId: number): ExerciseProgressPoint[] {
-  const chainIds = getChainPlanIds(planId);
+  const chainIds = getChainIds(planId);
   if (chainIds.length === 0) return [];
-  const rows = all<{
-    plan_version_id: number;
-    date: string;
-    set_idx: number;
-    reps: number;
-    weight: number;
-  }>(
-    `SELECT s.workout_id AS plan_version_id, s.started_at AS date,
-            ss.set_idx, ss.reps, ss.weight
+  return all<ExerciseProgressPoint>(
+    `SELECT s.workout_id AS planVersionId, s.started_at AS date,
+            ss.set_idx AS setIdx, ss.reps, ss.weight
      FROM SessionSet ss
      JOIN SessionExercise se ON se.id = ss.sess_ex_id
      JOIN WorkoutExercise we ON we.id = se.wk_ex_id
@@ -167,13 +152,6 @@ export function getExerciseHistory(planId: number, exerciseId: number): Exercise
      ORDER BY s.started_at ASC, s.id ASC, ss.set_idx ASC, ss.id ASC`,
     [...chainIds, exerciseId],
   );
-  return rows.map((row) => ({
-    planVersionId: row.plan_version_id,
-    date: row.date,
-    setIdx: row.set_idx,
-    reps: row.reps,
-    weight: row.weight,
-  }));
 }
 
 /**
@@ -186,7 +164,7 @@ export function lastWeightForSet(
   exerciseId: number,
   setIdx: number,
 ): number | null {
-  return lastWeightsBySet(getChainPlanIds(planId), exerciseId).get(setIdx) ?? null;
+  return lastWeightsBySet(getChainIds(planId), exerciseId).get(setIdx) ?? null;
 }
 
 /**
@@ -194,7 +172,7 @@ export function lastWeightForSet(
  * exercise (used to prefill the next session), or null.
  */
 export function lastFeedbackForExercise(planId: number, exerciseId: number): string | null {
-  return lastFeedbackIn(getChainPlanIds(planId), exerciseId);
+  return lastFeedbackIn(getChainIds(planId), exerciseId);
 }
 
 // ---------------------------------------------------------------------------
@@ -229,21 +207,21 @@ export function startSession(planId: number): number {
       throw new Error(`Cannot start a session: plan ${planId} is archived, only active plans can be tracked`);
     }
 
-    const chainIds = getChainPlanIds(planId);
-    const sessionId = insertSession({
+    const chainIds = getChainIds(planId);
+    const sessionId = insertRow("Session", {
       workout_id: planId,
       started_at: new Date().toISOString(),
       ended_at: null,
     });
     for (const exercise of found.exercises) {
       const seeds = lastWeightsBySet(chainIds, exercise.exercise_id);
-      const sessionExerciseId = insertSessionExercise({
+      const sessionExerciseId = insertRow("SessionExercise", {
         session_id: sessionId,
         wk_ex_id: exercise.id,
         feedback: lastFeedbackIn(chainIds, exercise.exercise_id),
       });
       for (let setIdx = 1; setIdx <= exercise.sets; setIdx++) {
-        insertSessionSet({
+        insertRow("SessionSet", {
           sess_ex_id: sessionExerciseId,
           set_idx: setIdx,
           reps: exercise.reps,
@@ -264,7 +242,7 @@ export function startSession(planId: number): number {
  * (the order of `TrackingState.exercises` / `SessionReplay.exercises`).
  */
 function findSessionExerciseId(sessionId: number, position: number): number {
-  if (!getSession(sessionId)) throw new Error(`Session ${sessionId} does not exist`);
+  if (!getRow("Session", sessionId)) throw new Error(`Session ${sessionId} does not exist`);
   const rows = all<{ id: number }>(
     `SELECT se.id
      FROM SessionExercise se
@@ -305,7 +283,7 @@ export function updateSet(
   if (!set) {
     throw new Error(`Session ${sessionId} exercise ${position} has no set ${setIdx}`);
   }
-  updateSessionSet(set.id, {
+  updateRow("SessionSet", set.id, {
     reps: patch.reps,
     weight: patch.weight === undefined ? undefined : roundWeight(patch.weight),
   });
@@ -322,7 +300,7 @@ export function setFeedback(
   feedback: string | null,
 ): void {
   const sessionExerciseId = findSessionExerciseId(sessionId, position);
-  updateSessionExercise(sessionExerciseId, {
+  updateRow("SessionExercise", sessionExerciseId, {
     feedback: feedback === null || feedback.trim() === "" ? null : feedback,
   });
 }
@@ -342,10 +320,10 @@ export function setFeedback(
  * kept.
  */
 export function completeSession(sessionId: number): void {
-  const session = getSession(sessionId);
+  const session = getRow("Session", sessionId);
   if (!session) throw new Error(`Session ${sessionId} does not exist`);
   if (session.ended_at !== null) return;
-  updateSession(sessionId, { ended_at: new Date().toISOString() });
+  updateRow("Session", sessionId, { ended_at: new Date().toISOString() });
 }
 
 /**
@@ -358,7 +336,7 @@ export function completeSession(sessionId: number): void {
  */
 export function deleteSession(sessionId: number): void {
   transaction(() => {
-    const session = getSession(sessionId);
+    const session = getRow("Session", sessionId);
     if (!session) throw new Error(`Session ${sessionId} does not exist`);
     run(
       `DELETE FROM SessionSet
@@ -366,7 +344,7 @@ export function deleteSession(sessionId: number): void {
       [sessionId],
     );
     run("DELETE FROM SessionExercise WHERE session_id = ?", [sessionId]);
-    deleteSessionRow(sessionId);
+    deleteRow("Session", sessionId);
     runDeferredHardDelete(session.workout_id);
   });
 }
@@ -399,7 +377,7 @@ export function getTrackingState(planId: number): TrackingState | null {
   if (!found) return null;
   const { plan, exercises } = found;
 
-  const chainIds = getChainPlanIds(planId);
+  const chainIds = getChainIds(planId);
   const active = sessionInProgress();
   const session =
     active !== null && active.planId === planId ? getSessionWithSets(active.id) : null;
@@ -408,25 +386,24 @@ export function getTrackingState(planId: number): TrackingState | null {
     const recordedExercise = session?.exercises.find((entry) => entry.wk_ex_id === exercise.id);
     const seeds = lastWeightsBySet(chainIds, exercise.exercise_id);
 
-    const sets: TrackingSet[] = [];
-    for (let setIdx = 1; setIdx <= exercise.sets; setIdx++) {
+    const sets = Array.from({ length: exercise.sets }, (_, i): TrackingSet => {
+      const setIdx = i + 1;
       const recorded = recordedExercise?.sets.find((entry) => entry.set_idx === setIdx);
       const seed = seeds.get(setIdx);
       const range = sliderRange(seed ?? 0);
-      const set: TrackingSet = {
+      return {
         setIdx,
         targetReps: exercise.reps,
         reps: recorded ? recorded.reps : exercise.reps,
         weight: recorded ? recorded.weight : (seed ?? 0),
         hasHistory: seed !== undefined,
+        seed,
         sliderMin: range.min,
         sliderMax: range.max,
         restSecs: exercise.rest_secs,
         isLast: setIdx === exercise.sets,
       };
-      if (seed !== undefined) set.seed = seed;
-      sets.push(set);
-    }
+    });
 
     return {
       name: exercise.name,
@@ -465,11 +442,12 @@ export function getDaySessions(date: string): SessionSummary[] {
      ORDER BY s.started_at ASC, s.id ASC`,
     [date],
   );
-  return rows.map((row): SessionSummary => {
-    const durationSeconds = sessionDurationSeconds(row);
-    const summary = { id: row.id, workoutTitle: row.title, startedAt: row.started_at };
-    return durationSeconds === null ? summary : { ...summary, durationSeconds };
-  });
+  return rows.map((row): SessionSummary => ({
+    id: row.id,
+    workoutTitle: row.title,
+    startedAt: row.started_at,
+    durationSeconds: sessionDurationSeconds(row) ?? undefined,
+  }));
 }
 
 /**
@@ -502,27 +480,17 @@ export function getSessionDays(year: number, month: number): string[] {
 export function getSessionReplay(sessionId: number): SessionReplay | null {
   const found = getSessionWithSets(sessionId);
   if (!found) return null;
-  const plan = getPlan(found.session.workout_id);
+  const plan = getRow("WorkoutPlan", found.session.workout_id);
   if (!plan) throw new Error(`Session ${sessionId} belongs to missing plan ${found.session.workout_id}`);
 
   return {
     planId: plan.id,
     workoutTitle: plan.title,
-    exercises: found.exercises.map((exercise) => {
-      const workoutExercise = getWorkoutExercise(exercise.wk_ex_id);
-      if (!workoutExercise) {
-        throw new Error(`Session ${sessionId} references missing exercise row ${exercise.wk_ex_id}`);
-      }
-      return {
-        exerciseId: workoutExercise.exercise_id,
-        name: exercise.name,
-        feedback: exercise.feedback,
-        sets: exercise.sets.map((set) => ({
-          setIdx: set.set_idx,
-          reps: set.reps,
-          weight: set.weight,
-        })),
-      };
-    }),
+    exercises: found.exercises.map((exercise) => ({
+      exerciseId: exercise.exercise_id,
+      name: exercise.name,
+      feedback: exercise.feedback,
+      sets: exercise.sets.map((set) => ({ setIdx: set.set_idx, reps: set.reps, weight: set.weight })),
+    })),
   };
 }

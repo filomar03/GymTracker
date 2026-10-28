@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-import { Spacing } from "@/constants/theme";
+import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 
@@ -26,10 +26,8 @@ export interface RestTimerProps {
   status: RestTimerStatus;
   /** Remaining time while running; ignored otherwise. */
   remainingMs: number;
-  /** Whether Start is enabled (the screen owns the gating rule). */
-  canStart: boolean;
-  /** Whether Skip is enabled (same gate as Start). */
-  canSkip: boolean;
+  /** Whether Start and Skip are enabled (the screen owns the gating rule). */
+  canAct: boolean;
   onStart: () => void;
   onSkip: () => void;
   /** Stop the alarm of a ringing timer. */
@@ -59,8 +57,7 @@ export function RestTimer({
   totalSecs,
   status,
   remainingMs,
-  canStart,
-  canSkip,
+  canAct,
   onStart,
   onSkip,
   onStop,
@@ -114,14 +111,14 @@ export function RestTimer({
         <>
           <Pressable
             accessibilityLabel="Skip rest timer"
-            accessibilityState={{ disabled: !canSkip }}
-            disabled={!canSkip}
+            accessibilityState={{ disabled: !canAct }}
+            disabled={!canAct}
             onPress={onSkip}
             style={({ pressed }) => [
               styles.button,
               styles.outlined,
               { borderColor: theme.textSecondary },
-              !canSkip && styles.buttonDisabled,
+              !canAct && styles.buttonDisabled,
               pressed && { opacity: 0.6 },
             ]}
           >
@@ -131,13 +128,13 @@ export function RestTimer({
           </Pressable>
           <Pressable
             accessibilityLabel="Start rest timer"
-            accessibilityState={{ disabled: !canStart }}
-            disabled={!canStart}
+            accessibilityState={{ disabled: !canAct }}
+            disabled={!canAct}
             onPress={onStart}
             style={({ pressed }) => [
               styles.button,
               styles.filled,
-              !canStart && styles.buttonDisabled,
+              !canAct && styles.buttonDisabled,
               pressed && { opacity: 0.8 },
             ]}
           >
@@ -187,7 +184,7 @@ const styles = StyleSheet.create({
   },
   fill: {
     height: "100%",
-    backgroundColor: "#3c87f7",
+    backgroundColor: Accent,
   },
   fillRinging: {
     backgroundColor: "#e5484d",
@@ -210,7 +207,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.three,
   },
   filled: {
-    backgroundColor: "#3c87f7",
+    backgroundColor: Accent,
   },
   finished: {
     backgroundColor: FINISHED_COLOR,
