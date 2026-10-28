@@ -23,5 +23,5 @@
 ## 5. Integration checks
 
 - [x] 5.1 Run `npx tsc --noEmit`, `npx expo lint` and `openspec validate implement-session-detail`. Verify: all pass.
-- [ ] 5.2 Manual pass on a dev build (rebuilt for `react-native-svg`): open a session from a one-session day and from the day screen; switch tabs; edit reps, weight and feedback, save, reopen; cancel an edit; enter an invalid weight; view graphs for a plan with several versions (solid vs dotted, scroll over a graph) and an exercise without history; check dark mode and a session of an archived plan.
+- [x] 5.2 Manual pass on a dev build (rebuilt for `react-native-svg`): open a session from a one-session day and from the day screen; switch tabs; edit reps, weight and feedback, save, reopen; cancel an edit; enter an invalid weight; view graphs for a plan with several versions (solid vs dotted, scroll over a graph) and an exercise without history; check dark mode and a session of an archived plan.
 

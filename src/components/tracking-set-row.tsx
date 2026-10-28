@@ -1,5 +1,5 @@
 import Slider from "@react-native-community/slider";
-import { useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { Spacing } from "@/constants/theme";
@@ -71,6 +71,17 @@ export function TrackingSetRow({
     setTyping(false);
   };
 
+  // The slider gets a stable release handler, so a new `onWeightChange`
+  // identity (one per parent render) never reaches the native slider.
+  const onWeightChangeRef = useRef(onWeightChange);
+  useEffect(() => {
+    onWeightChangeRef.current = onWeightChange;
+  }, [onWeightChange]);
+  const handleRelease = useCallback((value: number) => {
+    setSliding(null);
+    onWeightChangeRef.current(value);
+  }, []);
+
   const shownWeight = sliding ?? weight;
 
   return (
@@ -106,23 +117,14 @@ export function TrackingSetRow({
       </View>
 
       <View style={styles.weightRow}>
-        {/* DEBUG: slider temporarily replaced to bisect the crash */}
-        <View style={styles.slider} />
-        {false && <Slider
-          style={styles.slider}
-          minimumValue={range.min}
-          maximumValue={range.max}
-          step={WEIGHT_STEP}
+        <WeightSlider
+          min={range.min}
+          max={range.max}
           value={weight}
-          onValueChange={setSliding}
-          onSlidingComplete={(value) => {
-            setSliding(null);
-            onWeightChange(value);
-          }}
-          minimumTrackTintColor="#3c87f7"
-          maximumTrackTintColor={theme.textSecondary}
-          thumbTintColor="#3c87f7"
-        />}
+          trackColor={theme.textSecondary}
+          onSliding={setSliding}
+          onRelease={handleRelease}
+        />
         {typing ? (
           <TextInput
             value={text}
@@ -155,6 +157,48 @@ export function TrackingSetRow({
     </View>
   );
 }
+
+interface WeightSliderProps {
+  min: number;
+  max: number;
+  value: number;
+  trackColor: string;
+  /** Live value while the thumb is dragged (must be stable). */
+  onSliding: (value: number) => void;
+  /** Thumb released (must be stable). */
+  onRelease: (value: number) => void;
+}
+
+/**
+ * The native slider, isolated so it re-renders only when its range, value or
+ * colour change: not on live-label updates, timer ticks or parent renders.
+ * `value` is clamped into the range and never non-finite, so the native side
+ * only ever receives a position it can show.
+ */
+const WeightSlider = memo(function WeightSlider({
+  min,
+  max,
+  value,
+  trackColor,
+  onSliding,
+  onRelease,
+}: WeightSliderProps) {
+  const position = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
+  return (
+    <Slider
+      style={styles.slider}
+      minimumValue={min}
+      maximumValue={max}
+      step={WEIGHT_STEP}
+      value={position}
+      onValueChange={onSliding}
+      onSlidingComplete={onRelease}
+      minimumTrackTintColor="#3c87f7"
+      maximumTrackTintColor={trackColor}
+      thumbTintColor="#3c87f7"
+    />
+  );
+});
 
 const styles = StyleSheet.create({
   row: {

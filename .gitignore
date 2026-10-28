@@ -47,3 +47,5 @@ example
 
 # local Expo module build output
 modules/*/android/build/
+
+.claude/

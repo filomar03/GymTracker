@@ -393,7 +393,16 @@ Two tabs:
   **red** for the heaviest weight of every session, 0 weights included
   (equally spaced, oldest first, y axis labelled in kg, with a legend:
   "Average", "Heaviest"); on both lines a segment is solid only between two
-  points of the session's own plan version.
+  points of the session's own plan version. Every session of the chain is
+  plotted, including ones newer than the opened session. The y axis always
+  **starts at 0 kg** (the baseline, nothing below it) and goes up to the
+  heaviest weight recorded for the exercise; an exercise with only 0 kg sets
+  still shows its graph, flat on the baseline. The red line is drawn a few
+  pixels above its true position, so where average and heaviest are equal
+  both lines stay visible. The opened session's points (normal size) are
+  **yellow** on both lines, and a **yellow vertical line** marks its
+  position, with a yellow "Current session" entry in the legend; if it
+  recorded no sets of that exercise, there is no line and no legend entry.
 
 ---
 
@@ -442,7 +451,8 @@ Two tabs:
 - Database operations are synchronous; making them async is a future item.
 - Session **delete** has UI only via Discard and the day-screen long-press;
   the deferred hard delete is its consumer.
-- Graph rendering specifics (axes, scaling, which metric: weight / reps /
-  estimated 1RM, ...) are a design decision, except the line-style rule
-  (solid = own plan version, dotted = rest of the chain).
+- Graph rendering specifics (which metric: weight / reps / estimated 1RM,
+  ...) are a design decision, except the line-style rule (solid = own plan
+  version, dotted = rest of the chain), the zero-based weight axis and the
+  vertical marker for the opened session.
 - The backlog lives in `guidelines/fixme` and `guidelines/future releases`.

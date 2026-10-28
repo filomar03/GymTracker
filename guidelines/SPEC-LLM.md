@@ -329,7 +329,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   changes nothing. Weights are not checked (every set holds one, 0 included). On completion → R-SES-COMPLETE and return
   home. Complete writes no set values itself.
 
-### 8.6 Progress — `(tabs)/progress/index` [not built]
+### 8.6 Progress — `(tabs)/progress/index` [built]
 
 - R-PROG-1: Date picker defaulting to today, and a month calendar of the
   selected month as a grid of day circles.
@@ -355,14 +355,25 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SESS-3 (Graphs): one SVG graph per exercise of the session, from
   R-SES-HISTORY, inside a scrollable list whose scroll events bubble up.
   **Solid line** for points of the session's own plan version, **dotted
-  line** for the rest of the chain. Axes, scaling and metric are a design
-  decision. Built: x = sessions, equally spaced, oldest first, first and last
-  date labelled; y = weight with 3 ticks labelled in kg; two lines per
-  graph, **blue** the average and **red** the heaviest weight of each
+  line** for the rest of the chain. Every session of the exercise across the
+  whole chain is plotted, including sessions newer than the opened one. The
+  weight axis **starts at 0 kg**, which is the baseline; nothing is drawn
+  below it. The opened session is marked by a **yellow vertical line** at
+  its x position on every graph that has a point for it (none when it
+  recorded no sets of that exercise), in addition to its points,
+  which are also yellow on both lines; such graphs add a yellow "Current
+  session" legend entry. The red line is drawn slightly (3 px) above its
+  true position so it stays visible where it equals blue. The metric is
+  a design decision. Built: x = sessions, equally spaced, oldest first,
+  first and last date labelled; y = weight from 0 to the heaviest recorded
+  weight of the exercise, 3 ticks (0, half, top) labelled in kg; an
+  all-zero exercise still draws, with its lines on the baseline; two lines
+  per graph, **blue** the average and **red** the heaviest weight of each
   session's sets (0 weights count), with a legend (blue "Average", red
-  "Heaviest"); on both lines a segment is solid only when both of its points
-  belong to the session's own plan version; the viewed session's points are
-  enlarged. An exercise with no sets in the chain shows "No recorded weights
+  "Heaviest", plus yellow "Current session" when applicable); on both lines
+  a segment is solid only when both of its points belong to the session's
+  own plan version; the viewed session's points are yellow (normal size). An
+  exercise with no sets in the chain shows "No recorded weights
   yet".
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid

@@ -1,3 +1,5 @@
 - db operations async
 - resume in active sessions plan card, + consistency check for current session when its program gets deleted or something like that
 - rir col aggiunta a PlanEx table
+- haptic working on locked screen or non focused app
+- fare un branch con codice piu pulito possibile una volta finita la prima versione

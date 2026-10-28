@@ -30,11 +30,15 @@ const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
 const BLUE = "#3c87f7";
 /** Heaviest-weight line. */
 const RED = "#e5484d";
+/** Viewed-session marker and dots (amber, readable on light and dark). */
+const YELLOW = "#f5b301";
+/** Red is drawn this many px higher so it stays visible where it equals blue. */
+const RED_OFFSET = 3;
 
 /** The two series, drawn in this order: red first so blue stays on top. */
 const SERIES = [
-  { key: "max", color: RED, label: "Heaviest" },
-  { key: "average", color: BLUE, label: "Average" },
+  { key: "max", color: RED, label: "Heaviest", offset: RED_OFFSET },
+  { key: "average", color: BLUE, label: "Average", offset: 0 },
 ] as const;
 
 function shortDate(iso: string): string {
@@ -44,26 +48,25 @@ function shortDate(iso: string): string {
 /**
  * Presentational line graph (x: sessions, equally spaced; y: weight in kg)
  * with two lines, red for the heaviest weight and blue for the average, and a
- * legend. On both lines a segment is solid when both its ends are `own`,
- * dotted otherwise. No touch handlers, so vertical drags scroll the parent
- * list.
+ * legend. The y axis starts at 0 kg, drawn as the baseline, and tops out at
+ * the heaviest weight; red is drawn `RED_OFFSET` px high so it never hides
+ * under blue. On both lines a segment is solid when both its ends are `own`,
+ * dotted otherwise. The viewed session is marked in yellow: normal-size dots on
+ * both lines, a vertical line behind the series and a legend entry. No touch
+ * handlers, so vertical drags scroll the parent list.
  */
 export function ProgressGraph({ points, currentIndex }: ProgressGraphProps) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
 
-  let min = Math.min(...points.map((p) => p.average));
-  let max = Math.max(...points.map((p) => p.max));
-  if (min === max) {
-    min -= 1;
-    max += 1;
-  }
+  // Fallback to 1 so an all-zero exercise still has a drawable range.
+  const yMax = Math.max(...points.map((p) => p.max)) || 1;
   const plotW = Math.max(0, width - PAD.left - PAD.right);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
   const x = (i: number) =>
     PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
-  const y = (w: number) => PAD.top + (1 - (w - min) / (max - min)) * plotH;
-  const ticks = [min, (min + max) / 2, max];
+  const y = (w: number) => PAD.top + (1 - w / yMax) * plotH;
+  const ticks = [0, yMax / 2, yMax];
 
   return (
     <View style={styles.graph}>
@@ -76,6 +79,14 @@ export function ProgressGraph({ points, currentIndex }: ProgressGraphProps) {
             </ThemedText>
           </View>
         ))}
+        {currentIndex >= 0 && (
+          <View style={styles.legendItem}>
+            <View style={[styles.swatch, { backgroundColor: YELLOW }]} />
+            <ThemedText themeColor="textSecondary" style={styles.legendLabel}>
+              Current session
+            </ThemedText>
+          </View>
+        )}
       </View>
       <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)} style={styles.box}>
         {width > 0 && (
@@ -87,7 +98,7 @@ export function ProgressGraph({ points, currentIndex }: ProgressGraphProps) {
                   x2={width - PAD.right}
                   y1={y(tick)}
                   y2={y(tick)}
-                  stroke={theme.backgroundSelected}
+                  stroke={tick === 0 ? theme.textSecondary : theme.backgroundSelected}
                   strokeWidth={1}
                 />
                 <SvgText x={PAD.left - 6} y={y(tick) + 4} fontSize={11} fill={theme.textSecondary} textAnchor="end">
@@ -95,15 +106,25 @@ export function ProgressGraph({ points, currentIndex }: ProgressGraphProps) {
                 </SvgText>
               </G>
             ))}
-            {SERIES.map(({ key, color }) => (
+            {currentIndex >= 0 && (
+              <Line
+                x1={x(currentIndex)}
+                x2={x(currentIndex)}
+                y1={PAD.top}
+                y2={PAD.top + plotH}
+                stroke={YELLOW}
+                strokeWidth={1}
+              />
+            )}
+            {SERIES.map(({ key, color, offset }) => (
               <G key={key}>
                 {points.slice(1).map((p, i) => (
                   <Line
                     key={`s${i}`}
                     x1={x(i)}
-                    y1={y(points[i][key])}
+                    y1={y(points[i][key]) - offset}
                     x2={x(i + 1)}
-                    y2={y(p[key])}
+                    y2={y(p[key]) - offset}
                     stroke={color}
                     strokeWidth={2}
                     strokeDasharray={points[i].own && p.own ? undefined : "2,5"}
@@ -114,10 +135,10 @@ export function ProgressGraph({ points, currentIndex }: ProgressGraphProps) {
                   <Circle
                     key={`p${i}`}
                     cx={x(i)}
-                    cy={y(p[key])}
-                    r={i === currentIndex ? 6 : 3.5}
-                    fill={i === currentIndex || p.own ? color : theme.background}
-                    stroke={color}
+                    cy={y(p[key]) - offset}
+                    r={3.5}
+                    fill={i === currentIndex ? YELLOW : p.own ? color : theme.background}
+                    stroke={i === currentIndex ? YELLOW : color}
                     strokeWidth={2}
                   />
                 ))}

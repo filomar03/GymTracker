@@ -18,4 +18,4 @@
 ## 4. Integration checks
 
 - [x] 4.1 Run `npx tsc --noEmit` and `npx expo lint`. Verify: both pass.
-- [ ] 4.2 Manual pass on a dev build: navigate months and years both ways, return with "Today", open single- and multi-session days, go back at each step, and check dark mode.
+- [x] 4.2 Manual pass on a dev build: navigate months and years both ways, return with "Today", open single- and multi-session days, go back at each step, and check dark mode.
