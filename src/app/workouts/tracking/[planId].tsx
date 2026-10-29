@@ -16,7 +16,7 @@ import { canActOn } from "@/utils/tracking-timers";
  * message. State, timers and writes live in `useTrackingSession`.
  */
 export default function TrackingScreen() {
-  const { programId } = useLocalSearchParams<{ programId: string }>();
+  const { planId } = useLocalSearchParams<{ planId: string }>();
   const {
     loaded,
     timers,
@@ -30,7 +30,7 @@ export default function TrackingScreen() {
     commitFeedback,
     clearFeedback,
     handleComplete,
-  } = useTrackingSession(Number(programId));
+  } = useTrackingSession(Number(planId));
 
   if (loaded === undefined) return null;
 

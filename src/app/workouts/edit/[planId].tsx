@@ -24,8 +24,8 @@ function toDraft(ex: ExerciseBlock): DraftExercise {
  * message instead of the form.
  */
 export default function EditScreen() {
-  const { programId } = useLocalSearchParams<{ programId: string }>();
-  const planId = Number(programId);
+  const params = useLocalSearchParams<{ planId: string }>();
+  const planId = Number(params.planId);
   const [plan] = useState(() => getPlanDetail(planId));
 
   // Only the active tail of a chain is editable; archived versions are not.

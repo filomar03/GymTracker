@@ -218,8 +218,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - R-NAV-1: Routes follow `guidelines/screen_map` (under `src/app/`):
   `(tabs)/workouts/index`, `(tabs)/progress/index`,
-  `(tabs)/progress/day/[date]`, `workouts/create`, `workouts/view/[programId]`,
-  `workouts/edit/[programId]`, `workouts/tracking/[programId]`,
+  `(tabs)/progress/day/[date]`, `workouts/create`, `workouts/view/[planId]`,
+  `workouts/edit/[planId]`, `workouts/tracking/[planId]`,
   `progress/session/[sessionId]`, root `index` (redirect into the tabs), plus
   the `_layout` files.
 - R-NAV-2: Top level is a **bottom navigation bar** (expo-router `Tabs`) with
@@ -285,7 +285,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-CREATE-3: Save → R-PLAN-CREATE; on a validation error show a message and
   persist nothing; on success return to home, where the card appears.
 
-### 8.3 Edit — `workouts/edit/[programId]` [built]
+### 8.3 Edit — `workouts/edit/[planId]` [built]
 
 - R-EDIT-1: The create form prefilled with the plan; same drag reorder and
   validation. Save → R-PLAN-MODIFY, then go back.
@@ -293,7 +293,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   `"This plan can't be edited"` and no form. The UI offers no path to edit an
   archived plan; the guard covers direct links.
 
-### 8.4 View — `workouts/view/[programId]` [built]
+### 8.4 View — `workouts/view/[planId]` [built]
 
 - R-VIEW-1: Read-only: title; when the plan has a parent, a link under the
   title to the parent's view (works for archived parents); one block per
@@ -315,9 +315,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   when views fill the whole stack it falls back to Back. Back still pops one
   view; reactivation still returns one screen (R-VIEW-3).
 
-### 8.5 Tracking — `workouts/tracking/[programId]` [built]
+### 8.5 Tracking — `workouts/tracking/[planId]` [built]
 
-- R-TRK-1: Opens the in-progress session of `programId`; it never starts a
+- R-TRK-1: Opens the in-progress session of `planId`; it never starts a
   session. No such session → `"No session in progress for this plan"`.
   Resuming shows the values already recorded.
 - R-TRK-2: One card per exercise: name, tips once (when present), the sets,

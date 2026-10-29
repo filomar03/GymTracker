@@ -13,7 +13,7 @@ import { getPlanDetail, reactivatePlan } from "@/services/workout";
 import type { PlanDetail } from "@/services/types";
 
 /** This screen's route name on the root stack. */
-const VIEW_ROUTE = "workouts/view/[programId]";
+const VIEW_ROUTE = "workouts/view/[planId]";
 
 /**
  * Read-only plan view: title, a link to the parent version (when there is
@@ -23,8 +23,8 @@ const VIEW_ROUTE = "workouts/view/[programId]";
  * parent links; Back still closes one.
  */
 export default function ViewScreen() {
-  const { programId } = useLocalSearchParams<{ programId: string }>();
-  const planId = Number(programId);
+  const params = useLocalSearchParams<{ planId: string }>();
+  const planId = Number(params.planId);
   const navigation = useNavigation();
   // undefined until the first load; null when the plan does not exist.
   const [plan, setPlan] = useState<PlanDetail | null | undefined>(undefined);

@@ -126,7 +126,7 @@ When the viewed plan is archived, the view screen SHALL offer a reactivate contr
 - **THEN** no reactivate control is shown
 
 ### Requirement: Progress calendar navigation
-The Progress tab SHALL show a month/year picker above the month calendar, starting at the current month. The picker SHALL let the user step to the previous or next month, step to the previous or next year independently of the month, and return to the current month with one control. The calendar SHALL show every day of the selected month as a circle in a week grid (weeks starting on Monday), mark today's date, and highlight the days on which at least one session started. The calendar SHALL reflect sessions recorded or deleted elsewhere whenever the tab is shown again.
+The Progress tab SHALL show a month/year picker above the month calendar, starting at the current month. The picker SHALL let the user step to the previous or next month, step to the previous or next year independently of the month, and return to the current month with one control. The calendar SHALL show every day of the selected month as a circle in a week grid (weeks starting on Monday), mark today's date, and highlight the days on which at least one completed session started. The calendar SHALL reflect sessions recorded or deleted elsewhere whenever the tab is shown again.
 
 #### Scenario: Opens on the current month
 - **WHEN** the user opens the Progress tab

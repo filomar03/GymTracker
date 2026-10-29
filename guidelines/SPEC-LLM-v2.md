@@ -1,0 +1,487 @@
+# GymTracker — Normative Specification v2 (LLM edition)
+
+## 0. How to use this document
+
+- Normative source of truth for GymTracker's **behaviour**. On any conflict with
+  `openspec/specs/**`, this file wins; fix the other document.
+- It states observable behaviour and constraints only. It does not prescribe
+  function names, file layout, view-model fields, timings, pixel sizes or
+  other implementation detail; those live in code, `openspec/` designs and
+  `guidelines/db_schema` / `guidelines/screen_map`.
+- A change that alters product behaviour SHALL update this file in the same
+  change.
+- Keywords MUST / MUST NOT / SHOULD / MAY as in RFC 2119. Rule ids (`R-…`) are
+  stable; cite them in proposals, designs and tasks. Ids kept from v1 keep
+  their meaning; `R-CMP-*` ids are new (component behaviour extracted from
+  the screens).
+- UI strings in `"quotes"` are exact. Where no string is given, wording is free.
+- Status tags: **[built]** implemented; **[not built]** specified only.
+
+Structure: §1 DB layer (data and its integrity) · §2 Session layer (tracking
+domain rules) · §3 Mechanisms (cross-cutting behaviour) · §4 Screens ·
+§5 Components (reusable behaviour screens rely on).
+
+---
+
+## 1. DB layer
+
+### 1.1 Scope
+
+- R-SCOPE-1: Fully offline. No server, accounts, network access, sync,
+  export/import, live metrics or multi-user state.
+- R-SCOPE-2: All data lives in one local SQLite database, created and
+  migrated automatically on first use.
+- Platform: Expo (React Native, TypeScript), routing by expo-router, native
+  configuration only through `app.json` and config plugins (never by hand in
+  generated native projects). Volume-down capture exists on Android only.
+
+### 1.2 Schema
+
+```
+WorkoutPlan      id, title, parent_id (UNIQUE, self-ref, nullable), hidden (0|1)
+Exercise         id, name, tips (nullable)
+WorkoutExercise  id, exercise_id, workout_id, position, sets, reps, rest_secs
+                 UNIQUE (workout_id, position)
+Session          id, workout_id, started_at, ended_at (nullable)
+SessionExercise  id, session_id, wk_ex_id, feedback (nullable)
+SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
+```
+
+- `Session.workout_id` references the exact plan version tracked.
+  `SessionExercise.wk_ex_id` references the exact `WorkoutExercise` row.
+- R-DB-TIME: Timestamps are stored as UTC ISO-8601 instants and nothing else.
+  Everything the user sees, and every "which day" decision, uses the device's
+  current local timezone (R-SES-DAY).
+- R-DB-WEIGHT: `SessionSet.weight` always holds a finite weight ≥ 0, set when
+  the session starts; 0 is a recorded weight like any other (no "not
+  recorded" value). Weights are stored rounded to 3 decimals.
+- R-DB-EXERCISE: `Exercise` rows are the identity of an exercise **by name**
+  and MAY be shared by any number of plans, in the same chain or not.
+  `WorkoutExercise` rows are never shared: every plan version owns its own.
+  Consequence: tips belong to the `Exercise` and are shared by every plan that
+  uses it; editing tips in one plan changes them in all of them (and never
+  creates a version, R-PLAN-MODIFY). History and seeding are nevertheless
+  scoped to a chain (R-SES-HISTORY, R-SES-SEED).
+
+### 1.3 Terms
+
+- **Chain**: the plans linked by `parent_id`. **Root**: `parent_id` NULL.
+  **Tail**: the plan with no child.
+- **Active**: `hidden = 0`. **Archived**: `hidden = 1`.
+- **Completed session**: `ended_at` not NULL. **In-progress session**:
+  `ended_at` NULL.
+
+### 1.4 Invariants
+
+- R-INV-1: Two plans MUST NOT share a `parent_id`.
+- R-INV-2: Each chain has at most one active plan, and it is the tail.
+- R-INV-3 (I1): A plan MUST NOT be hidden while it has neither a tracked
+  session nor a child. Such a plan is hard-deleted instead.
+- R-INV-4: At most one session in the database has `ended_at` NULL.
+
+### 1.5 Plan rules
+
+- R-PLAN-CREATE: Creating a plan inserts a new chain root (active) with its
+  exercises in the given order.
+- R-PLAN-VALIDATE: Create and modify MUST reject, persisting nothing, and
+  regardless of the caller (R-LAYER-2): blank title; empty exercise list;
+  blank exercise name; sets or reps not a positive integer; rest negative or
+  not an integer. Title and names are trimmed.
+- R-PLAN-MODIFY: Only the active tail can be modified.
+  - Exercise list changed → **modify-as-clone**: insert a clone as active
+    child of the original and hide the original. A change of the list means
+    any of: an exercise **added, removed or reordered**, an exercise
+    renamed, or any exercise's **sets, reps or rest** changed. Past sessions
+    stay on the original.
+  - Only the title changed → update in place; no clone.
+  - Only tips changed → update the shared `Exercise` rows (R-DB-EXERCISE); no
+    clone.
+  - A version's exercises are matched to `Exercise` rows by name.
+- R-PLAN-DELETE: One user action; the UI never shows soft vs hard. Only the
+  active tail can be deleted.
+  - No sessions → hard-delete it, then apply R-PLAN-DEFERRED upward.
+  - Has sessions → hide it (archive). Nothing else changes.
+- R-PLAN-DEFERRED: Whenever a plan may now violate I1 (after a hard delete of
+  its child, or after one of its sessions is deleted), hard-delete it and
+  repeat on its parent; stop at the first plan that is active, has a session,
+  or has a child.
+- R-PLAN-REACTIVATE: An archived plan P can be reactivated.
+  - P has no child → un-hide P in place; nothing else changes.
+  - P has a child → clone P as the new child of the chain's current tail T;
+    the clone is active; T is hidden; P stays hidden.
+- R-PLAN-MRU: Active plans are ordered by the start of their latest
+  **completed** session, descending, ties by creation order; plans with no
+  completed session come last, by creation order. Computed per plan version.
+- R-PLAN-ESTIMATE: Estimated duration of a plan version = average duration
+  of its completed sessions; none when it has none. In-progress sessions
+  never count.
+
+---
+
+## 2. Session layer
+
+- R-SES-START: Starting a session is allowed only for an active plan and only
+  when no session is in progress (R-INV-4). It atomically creates the
+  session (`ended_at` NULL), one session exercise per plan exercise in plan
+  order with feedback prefilled per R-SES-FEEDBACK, and one session set per
+  set (1..n) with the target reps and, as weight, the set's seed
+  (R-SES-SEED) or 0 when it has none.
+- R-SES-DAY: A session belongs to the local calendar day of its start, never
+  to the UTC date of the stored text (00:30 on 29 Oct in UTC+1 belongs to
+  29 Oct).
+- R-SES-SEED: The weight seed of set k of exercise E is the weight of set k of
+  E in the most recent **completed** session of the chain that has that set
+  (0 included). No such set → no seed.
+- R-SES-FEEDBACK: The feedback prefill of E is the feedback of E in the
+  chain's most recent **completed** session containing E, even when that
+  value is empty (a cleared feedback stays cleared).
+- R-SES-RECORD: Reps (integer ≥ 0) and weight (finite ≥ 0, 0 included) can be
+  written to any set of an in-progress or completed session, any number of
+  times. Feedback likewise; empty or whitespace-only text is stored as
+  empty. Invalid values are rejected and nothing is written.
+- R-SES-COMPLETE: Completing sets the end time to now. Completing a completed
+  session keeps its original end time.
+- R-SES-DELETE: Deleting a session removes it with its exercises and sets,
+  then applies R-PLAN-DEFERRED to its plan. Discarding the in-progress
+  session is a delete.
+- R-SES-HISTORY: The history of exercise E for plan P contains every set of E
+  (0 weights included) in the **completed** sessions of every version of P's
+  chain, oldest first, each tagged with its plan version. Other chains are
+  excluded even when an exercise name matches. An in-progress session
+  contributes nothing until completed.
+- R-SES-PROGRESS-READS: Day and month reads of sessions (which days of a
+  month have sessions; which sessions a day has) consider completed sessions
+  only and group by local day (R-SES-DAY), including sessions of archived
+  plan versions.
+
+---
+
+## 3. Mechanisms
+
+### 3.1 Layering
+
+- R-LAYER-1: Screens obtain ready-to-render results from the service layer
+  with simple calls. Screens MUST NOT query the database, sort, or enforce
+  domain rules.
+- R-LAYER-2: The service layer is the only code touching the database and the
+  sole guardian of consistency: it enforces every rule of §1 and §2 for any
+  caller (screens may also pre-check as a courtesy) and rejects violations
+  with an error whose message the screen shows (R-NAV-4).
+- R-LAYER-3: Screen-only state (timer status, slider ranges after typing,
+  drafts, open tooltips) MAY live in the screen.
+
+### 3.2 Navigation
+
+- R-NAV-1: Routes follow `guidelines/screen_map`.
+- R-NAV-2: Top level is a **bottom navigation bar** with two entries and
+  icons: Workouts (dumbbell) and Progress (trend chart). No others.
+- R-NAV-3: Stack screen titles: create `"New plan"`, edit `"Edit plan"`, view
+  `"Plan"`, tracking `"Workout"`.
+- R-NAV-4: Every alert, confirmation and context menu is an in-app themed
+  dialog (never the OS alert): a rounded surface over a dimmed backdrop in
+  the app's light/dark colours, destructive buttons in red. Tapping outside
+  the surface (or Android back) closes it with the outcome of its cancel
+  button, or no action when it has none; taps on the surface don't close it.
+  A button that opens another dialog replaces the current one.
+
+### 3.3 Rest timers and alarm
+
+- R-TRK-7: Every set, the last of each exercise included, has a rest timer of
+  the exercise's rest time. States: idle → running → ringing → done; idle →
+  skipped.
+- R-TRK-8: A timer can be started (`"Rest"`) or skipped (`"Skip"`) only when
+  it is idle, no timer is running or ringing, and every timer above it on the
+  screen (earlier sets, earlier exercises) is done or skipped. A done or
+  skipped timer never restarts.
+- R-TRK-10: A set is completed when its timer reaches zero or is skipped; at
+  that moment the displayed reps **and** weight are written (an untouched
+  seed or 0 included). Sets stay editable before and after completion; edits
+  are written immediately (R-SES-RECORD).
+- R-TRK-11: Reaching zero in the foreground rings: repeating vibration, **no
+  sound**. Ringing ends on `"Stop"`, volume-down (Android; the volume does
+  not change), the app leaving the foreground, or leaving the tracking
+  screen. A timer that reached zero while the app or screen was away
+  finishes as done without ringing.
+- R-TRK-12: Timer state is kept in memory per session while the app process
+  lives; it is lost when the app restarts (timers return to idle; recorded
+  values are kept).
+
+### 3.4 Weight input rules
+
+- R-TRK-4: Every set offers a weight slider with step 0.5 and a range of
+  seed × 0.5 … seed × 1.5 (0 … 100 for a seed of 0 and for a set without
+  history, whose weight starts at 0), starting at the stored weight; the
+  value is recorded when the slider is released.
+- R-TRK-5 (cascade): the first weight change of set 1 of an exercise during a
+  screen visit, when set 1 has no history, records the value for set 1 and
+  every set without history below it, which also take its range. Any other
+  weight change records only that set. Sets with history never receive a
+  cascade. Leaving the screen and returning lets set 1 cascade again.
+- R-TRK-6 (typed weight): tapping the weight label turns it into a text
+  field holding the current weight. A valid weight ≥ 0 (0 included) is
+  recorded; inside the current range the range is kept, a weight outside it
+  becomes the seed and the range re-centres on it (cascading only when
+  R-TRK-5 applies). Invalid input records nothing and keeps the old weight.
+
+### 3.5 In-progress session handling
+
+- R-HOME-7: In-progress choice: Resume (open its tracking screen), Complete
+  (R-SES-COMPLETE), Discard (asks `"Discard this session?"`, then
+  R-SES-DELETE). It is shown on plan-card tap while a session is in progress
+  and on Resume-card hold. It MUST NOT be shown automatically (launch,
+  focus).
+- R-PROG-2b: A session in progress appears nowhere under Progress
+  (calendar, day screen, session detail, graphs) until completed.
+
+### 3.6 Known limitations
+
+- Timer state does not survive an app restart (R-TRK-12); a set whose timer
+  was running when the app was killed keeps only values written by edits or
+  seeded at start.
+- A forgotten weight on a set without history is saved as 0 and seeds 0 next
+  time; the Complete prompt (R-TRK-14) is the only safeguard.
+- The service layer is synchronous; async is a future item.
+- Backlog lives in `guidelines/fixme` and `guidelines/future releases`; those
+  items are not normative until added here.
+
+---
+
+## 4. Screens
+
+### 4.1 Home — Workouts tab [built]
+
+- R-HOME-1: App bar title `"Workout plans"` with a `"+"` action → create.
+  Visible text inside the screen MUST NOT repeat the word "workout".
+- R-HOME-2: One card per active plan in R-PLAN-MRU order: title;
+  `"Last tracked <day> <short month>"` (year appended when not the current
+  year) or `"Never tracked"`; `"≈ N min"` (N ≥ 1, rounded) or
+  `"No duration estimate"`.
+- R-HOME-3: An in-progress session MUST NOT change any card's position, date
+  or estimate.
+- R-HOME-4: No active plans → centred empty state `"No plans yet."` with a
+  create button.
+- R-HOME-5: Tap a card → start a session for that plan and open tracking. If a
+  session is in progress, show the in-progress choice (R-HOME-7) instead.
+- R-HOME-6: Long-press a card → menu View / Edit / Delete. Delete asks for
+  confirmation, then R-PLAN-DELETE; the card disappears.
+- R-HOME-8: The shared Resume card (R-CMP-RESUME) is shown while a session is
+  in progress, in addition to (never replacing) the tracked plan's card.
+
+### 4.2 Create [built]
+
+- R-CREATE-1: Form: title; exercise rows with name, tips (optional), sets,
+  reps, rest seconds; add and remove rows; starts with one empty row.
+- R-CREATE-2: Rows are reorderable by dragging; the saved order is the
+  displayed order.
+- R-CREATE-3: Save → R-PLAN-CREATE; on a validation error show a message and
+  persist nothing; on success leave the screen, and the card appears on home.
+
+### 4.3 Edit [built]
+
+- R-EDIT-1: The create form prefilled with the plan; same reordering and
+  validation. Save → R-PLAN-MODIFY, then leave the screen.
+- R-EDIT-2: Plan missing or archived → `"This plan can't be edited"` and no
+  form. The UI offers no path to edit an archived plan; the guard covers
+  direct links.
+
+### 4.4 View [built]
+
+- R-VIEW-1: Read-only: title; when the plan has a parent, a link under the
+  title to the parent's view (also when archived); one block per exercise in
+  order with name, tips (when present), sets, reps, rest.
+- R-VIEW-2: Any version, active or archived, is viewable. Missing plan →
+  `"Plan not found"`.
+- R-VIEW-3: A Reactivate control is shown **only when the viewed plan itself
+  is archived** → R-PLAN-REACTIVATE, whatever its parent's state. Its
+  confirmation states the outcome: no child → `"This version becomes the
+  active version again."`; otherwise `"A copy of this version becomes the
+  active version of the plan."` On confirmation the user leaves the screen.
+- R-VIEW-4: Data refreshes when the screen regains focus.
+- R-VIEW-5: Every view screen (also "Plan not found") has an **X** at the
+  right of the app bar that closes all consecutive view screens on top of the
+  stack (those reached through parent links), returning to the screen that
+  opened the first one. With one view it acts like Back; when views fill the
+  whole stack it falls back to Back. Back still closes one view.
+
+### 4.5 Tracking [built]
+
+- R-TRK-1: Opens the in-progress session of the routed plan; it never starts a
+  session. No such session → `"No session in progress for this plan"`.
+  Resuming shows the values already recorded.
+- R-TRK-2: One card per exercise: name, tips once (when present), the sets,
+  a feedback field.
+- R-TRK-3: Reps label starting at the stored reps (target on a new session)
+  with − / + buttons; minimum 0; every change is recorded immediately.
+- Weight per set: R-TRK-4/5/6 (§3.4). Rest timers: R-TRK-7/8/10/11/12 (§3.3),
+  displayed per R-CMP-TIMER.
+- R-TRK-13 (feedback): shows the session's feedback (prefilled at start);
+  edits are recorded when editing ends and again on Complete (the field may
+  still be focused); a clear button empties it and records empty; an
+  untouched prefill stays recorded as-is.
+- R-TRK-14 (complete): a bottom Complete button. If any timer is neither done
+  nor skipped, ask `"Complete workout?"` first, stating how many; cancelling
+  changes nothing. Weights are not checked. On completion → R-SES-COMPLETE
+  and the user leaves the tracking screen. Complete writes no set values
+  itself.
+
+### 4.6 Progress — calendar [built]
+
+- R-PROG-1: Date picker defaulting to today, and a month calendar of the
+  selected month (R-CMP-CALENDAR).
+- R-PROG-2: Days with ≥ 1 **completed** session (R-SES-DAY) are highlighted
+  and tappable. Tapping a day with exactly one session opens that session's
+  detail; with two or more, the day screen. Other days are inert.
+- R-PROG-3: The shared Resume card (R-CMP-RESUME) is shown while a session is
+  in progress. After Complete/Discard from its hold dialog the card goes away
+  and the highlighted days are current.
+
+### 4.7 Day [built]
+
+Only completed sessions count and are listed.
+
+- R-DAY-1: Exactly one session that day → open its detail directly.
+- R-DAY-2: Two or more → one card each with workout title, start time and
+  duration; tap → its detail.
+- R-DAY-3: Long-press a card → confirm → R-SES-DELETE; the list reloads in
+  place (an empty day shows "No sessions on this day").
+- R-DAY-4: The shared Resume card is shown; after Complete/Discard from it
+  the list reloads in place.
+
+### 4.8 Session detail [built]
+
+Reachable only for completed sessions.
+
+- R-SESS-1: Two tabs, Replay and Graphs, switched by tapping the tab bar or
+  swiping horizontally on the content (except a swipe that starts in a
+  graph's plot area, R-CMP-GRAPH); pages slide. Both tabs stay mounted, so an
+  unsaved Replay edit survives switching.
+- R-SESS-2 (Replay): exercises in plan order with the recorded reps and
+  weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and, at the
+  bottom of the card, the feedback (nothing when empty). Edit makes set reps,
+  set weight (labelled kg) and feedback editable; saving writes them
+  (R-SES-RECORD).
+- R-SESS-3 (Graphs): one graph per exercise of the session (R-CMP-GRAPH) in a
+  scrollable list, fed by R-SES-HISTORY. Above the list one `"Include other
+  versions"` switch applies to every graph; it is **on whenever the screen
+  opens** (not remembered). Off, each graph plots only the sessions of the
+  session's own plan version (all lines solid, axis and first/last dates from
+  those sessions only); an exercise with sets in the chain but none on this
+  version shows `"No recorded weights on this version"`; an exercise with no
+  sets in the chain shows `"No recorded weights yet"`. Changing the switch
+  closes every graph's tooltips. Tapping the list outside every card closes
+  every graph's tooltips.
+- R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
+  weight (number ≥ 0) and writes only changed values; a blank or invalid
+  value blocks saving with a message; Cancel discards the draft.
+- R-SESS-5: The workout title is a link (accent colour) → the view screen of
+  the session's own plan version, active or archived (where an archived one
+  can be reactivated, R-VIEW-3). Back returns to the session.
+- R-SESS-6 (delete): while Replay is read-only, a `"Delete"` action in the
+  destructive colour sits left of Edit (hidden in edit mode). Tap → confirm
+  `"Delete this session?"` (`"<title>" and its recorded data will be
+  removed."`, destructive `"Delete"`) → R-SES-DELETE → the Progress calendar
+  is shown, also when opened from a day screen (which is closed too).
+  Cancel changes nothing; a failed delete shows its error and stays.
+
+---
+
+## 5. Components
+
+### 5.1 R-CMP-RESUME — Resume card [built]
+
+- R-HOME-8 (behaviour): While a session is in progress, one compact `"Resume"`
+  card is pinned directly above the tab bar, separated from the content by a
+  divider. It is a single element shared by every screen inside the tabs
+  (Workouts home, Progress calendar, nested tab screens such as the day
+  screen) and stays still when tabs switch. It is not shown on screens pushed
+  over the tabs. It is visually distinct from plan cards and never hides,
+  replaces or alters the tracked plan's card.
+- Content: the plan title and `"Started today at <HH:MM>"` or
+  `"Started <day> <short month>, <HH:MM>"` (year appended when not the
+  current year).
+- Tap → open the tracking screen. Hold → the in-progress choice (R-HOME-7).
+- Absent when no session is in progress; refreshed when the tabs regain focus
+  and after Complete/Discard, on every tab screen at once.
+
+### 5.2 R-CMP-TIMER — Rest timer row [built]
+
+- R-TRK-9: A bar that fills left to right while running (empty when idle) and
+  the remaining time as `m:ss`. Idle: `"Skip"` and `"Rest"` controls
+  (disabled per R-TRK-8). Running: `"Resting"`. Ringing: full red bar and
+  `"Stop"`. Done / skipped: full green bar and `"Done"` / `"Skipped"`.
+
+### 5.3 R-CMP-SLIDER — Weight slider and label [built]
+
+- Behaviour defined by R-TRK-4/5/6; the live value follows the thumb while
+  sliding and the label is tappable to type a value.
+
+### 5.4 R-CMP-DIALOG — In-app dialog [built]
+
+- Behaviour defined by R-NAV-4; dialogs queue, and a dialog opened by a
+  button replaces the current one.
+
+### 5.5 R-CMP-FORM — Plan form [built]
+
+- Behaviour defined by R-CREATE-1..3 and R-EDIT-1: title, exercise rows,
+  add/remove, drag reorder, save. The form MAY pre-check input (e.g. at least
+  one exercise) but the service remains the authority (R-LAYER-2).
+
+### 5.6 R-CMP-CALENDAR — Month calendar and picker [built]
+
+- A month/year picker (step month, step year independently, return to the
+  current month in one control) above a week grid of day circles, weeks
+  starting Monday, today marked, completed-session days highlighted
+  (R-PROG-2). It reflects sessions recorded or deleted elsewhere whenever
+  the tab is shown again.
+
+### 5.7 R-CMP-PAGER — Swipe pager and tab bar [built]
+
+- Two pages switched by a top tab bar or horizontal swipe, sliding; vertical
+  drags fall through to the page's own scrolling; all pages stay mounted.
+
+### 5.8 R-CMP-GRAPH — Progress graph [built]
+
+- R-CMP-GRAPH-1 (data): x = sessions, equally spaced, oldest first, first and
+  last date labelled. Per session two points: **blue** the average and
+  **red** the heaviest weight of its sets (0 weights count). A legend names
+  only "Average" (blue) and "Heaviest" (red). Every completed session of the
+  exercise across the whole chain is plotted, including sessions newer than
+  the opened one.
+- R-CMP-GRAPH-2 (lines): a segment is **solid** only when both its points
+  belong to the opened session's own plan version, otherwise **dotted**.
+- R-CMP-GRAPH-3 (axis): the weight axis **starts at 0 kg**, the baseline;
+  nothing is drawn below it. It tops out at the **smallest multiple of 5 kg
+  strictly above** the heaviest plotted weight (53.75 → 55, 50 → 55, all
+  zero → 5), labelled only at 0, half and top; no guide line besides the
+  baseline. An all-zero exercise still draws, on the baseline.
+- R-CMP-GRAPH-4 (dots): only the opened session is drawn as dots (bigger, in
+  their line's colour, no vertical line), on every graph that has a point for
+  it; none when it recorded no sets of that exercise. Other sessions get no
+  dot, except the selected session's two dots while its tooltips are open,
+  and a graph with a single session always draws its dots.
+- R-CMP-GRAPH-5 (coincident points): a session's red point is lifted slightly
+  above its true position only when it would otherwise visually coincide with
+  its blue point; otherwise it is at its true position.
+- R-CMP-GRAPH-6 (plot area): the rectangle in which points can be plotted
+  (from the weight labels to the right end of the baseline, from the top of
+  the axis down to the baseline) is the graph's only touch target.
+- R-CMP-GRAPH-7 (selection): tapping anywhere in the plot area selects the
+  session horizontally nearest to the tap (height and line are ignored) and
+  opens **both** its tooltips, with series ("Heaviest" / "Average") and exact
+  weight in kg: heaviest right above its red point, average right below its
+  blue point. They are **stacked** ("Heaviest" above "Average") instead when
+  the points are close together or the separate boxes would overlap or cover
+  the other dot. Tooltips stay entirely inside the plot area, switching side
+  or pinning inside it when needed.
+- R-CMP-GRAPH-8 (closing and per-graph state): tooltips are per graph, several
+  graphs may have theirs open at once. A graph's close on tapping its plot
+  area again nearest to the selected session, or its card outside the plot
+  area (title, legend, axis labels); tapping nearest to another session moves
+  them there.
+- R-CMP-GRAPH-9 (drag): while a graph has tooltips open, a horizontal drag
+  starting in its plot area nearest to the selected session moves the
+  selection with the finger (always the nearest session) and it stays where
+  the drag ends; other horizontal drags in a plot area change nothing.
+  Vertical drags scroll the list. A horizontal swipe that starts in a plot
+  area never switches tabs (R-SESS-1); one starting elsewhere (including a
+  graph's axis labels) does.

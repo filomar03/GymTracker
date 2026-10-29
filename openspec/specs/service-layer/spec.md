@@ -24,8 +24,8 @@ The service layer SHALL be the only code that reads from or writes to the databa
 WorkoutService SHALL expose the plan operations create, modify, delete, reactivate, activePlans, and estimatedDuration, and SHALL enforce the version-chain, chain-invariant, modify-as-clone, shared-exercise-identity, and service-decided deletion rules of `guidelines/SPEC-LLM.md` (R-INV-*, R-PLAN-*). Only the active tail of a chain SHALL be deletable. Reactivating an archived plan that is the tail of its chain (it has no child) SHALL make that plan active again in place, without creating a clone; reactivating an archived plan that has a child SHALL clone it as the new active tail.
 
 #### Scenario: Exercise-list change saves as a clone
-- **WHEN** an active plan is saved with a changed exercise list (members or order)
-- **THEN** a clone becomes the active tail, the original is hidden, and both versions reference the same exercise rows
+- **WHEN** an active plan is saved with a changed exercise list: an exercise added, removed or reordered, or any exercise's sets, reps or rest changed
+- **THEN** a clone becomes the active tail, the original is hidden, and both versions reference the same exercise identities (each version has its own plan-exercise rows)
 
 #### Scenario: Title-only change edits in place
 - **WHEN** only the title of an active plan changes

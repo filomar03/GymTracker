@@ -11,7 +11,7 @@ app/
 │   └── _layout.tsx
 ├── progress/
 │   └── session/
-│       └── [sessionid].tsx
+│       └── [sessionId].tsx
 ├── workouts/
 │   ├── edit/
 │   │   └── [planId].tsx

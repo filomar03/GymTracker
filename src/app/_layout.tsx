@@ -22,9 +22,9 @@ export default function RootLayout() {
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="workouts/create" options={{ title: "New plan" }} />
-          <Stack.Screen name="workouts/view/[programId]" options={{ title: "Plan" }} />
-          <Stack.Screen name="workouts/edit/[programId]" options={{ title: "Edit plan" }} />
-          <Stack.Screen name="workouts/tracking/[programId]" options={{ title: "Workout" }} />
+          <Stack.Screen name="workouts/view/[planId]" options={{ title: "Plan" }} />
+          <Stack.Screen name="workouts/edit/[planId]" options={{ title: "Edit plan" }} />
+          <Stack.Screen name="workouts/tracking/[planId]" options={{ title: "Workout" }} />
           <Stack.Screen name="progress/session/[sessionId]" options={{ title: "Session" }} />
         </Stack>
         <DialogHost />
