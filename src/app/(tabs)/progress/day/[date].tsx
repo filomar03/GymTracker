@@ -6,6 +6,7 @@ import { attempt, showConfirm } from "@/components/dialog";
 import { SummaryCard } from "@/components/summary-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
+import { useInProgressSessionChange } from "@/hooks/use-in-progress-session";
 import { deleteSession, getDaySessions } from "@/services/tracking";
 import type { SessionSummary } from "@/services/types";
 import { formatFullDate, formatMinutes } from "@/utils/date";
@@ -29,23 +30,25 @@ export default function DayScreen() {
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const firstLoadRef = useRef(true);
 
-  useFocusEffect(
-    useCallback(() => {
-      const isFirstLoad = firstLoadRef.current;
-      firstLoadRef.current = false;
-      let loaded: SessionSummary[] = [];
-      attempt("Could not load sessions", () => {
-        loaded = getDaySessions(date);
-      });
-      // Forward only on the first load (replace keeps this screen out of
-      // the back stack); later refetches that shrink to one stay here.
-      if (isFirstLoad && loaded.length === 1) {
-        router.replace(sessionRoute(loaded[0]));
-      } else {
-        setSessions(loaded);
-      }
-    }, [date]),
-  );
+  const load = useCallback(() => {
+    const isFirstLoad = firstLoadRef.current;
+    firstLoadRef.current = false;
+    let loaded: SessionSummary[] = [];
+    attempt("Could not load sessions", () => {
+      loaded = getDaySessions(date);
+    });
+    // Forward only on the first load (replace keeps this screen out of
+    // the back stack); later refetches that shrink to one stay here.
+    if (isFirstLoad && loaded.length === 1) {
+      router.replace(sessionRoute(loaded[0]));
+    } else {
+      setSessions(loaded);
+    }
+  }, [date]);
+  useFocusEffect(load);
+  // Completing the session in progress from the Resume card adds it to
+  // today's list: reload then.
+  useInProgressSessionChange(load);
 
   // Long-press: confirm, delete, then reload the list in place.
   const confirmDelete = (session: SessionSummary) =>
@@ -75,12 +78,11 @@ export default function DayScreen() {
               <SummaryCard
                 key={session.id}
                 title={session.workoutTitle}
-                details={[
-                  formatStartTime(session.startedAt),
+                details={
                   session.durationSeconds !== undefined
-                    ? formatMinutes(session.durationSeconds)
-                    : "In progress",
-                ]}
+                    ? [formatStartTime(session.startedAt), formatMinutes(session.durationSeconds)]
+                    : [formatStartTime(session.startedAt)]
+                }
                 onPress={() => router.push(sessionRoute(session))}
                 onLongPress={() => confirmDelete(session)}
               />

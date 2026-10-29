@@ -7,8 +7,10 @@
  * progress reads. Returns screen-ready view models; screens never query.
  *
  * Conventions (design.md decisions 4 and 7):
- * - Timestamps are ISO-8601 text from `new Date().toISOString()`; a session's
- *   day is the first 10 characters of `started_at`.
+ * - Timestamps are stored as UTC ISO-8601 text from `new Date().toISOString()`
+ *   (fixed width, so comparing the text compares the instants) and leave the
+ *   service unchanged. A session's day is the local calendar day (device
+ *   timezone) of its `started_at`, never the UTC date in the text.
  * - Every `SessionSet` holds a weight from the moment its session starts (the
  *   history seed, else 0); 0 is a recorded weight like any other and counts
  *   as history. Weights are stored rounded to 3 decimals.
@@ -22,6 +24,7 @@ import {
   insertRow,
   updateRow,
 } from "@/db/repositories";
+import { localDateKey, localDayRange, localMonthRange } from "@/utils/date";
 import { getChainIds, placeholders, sessionDurationSeconds } from "./chain";
 import type {
   ExerciseProgressPoint,
@@ -134,8 +137,8 @@ function lastFeedbackIn(chainIds: number[], exerciseId: number): string | null {
  * Every set of `exerciseId` across the whole chain of `planId` (any
  * version, matched by `exercise_id`), oldest session first, 0 weights
  * included. Each point carries the plan version that owns it so the graph can
- * draw the plan's own version solid and the rest of the chain dotted. A
- * session in progress contributes the values it currently holds.
+ * draw the plan's own version solid and the rest of the chain dotted. Only
+ * completed sessions contribute: a session in progress appears once completed.
  */
 export function getExerciseHistory(planId: number, exerciseId: number): ExerciseProgressPoint[] {
   const chainIds = getChainIds(planId);
@@ -149,6 +152,7 @@ export function getExerciseHistory(planId: number, exerciseId: number): Exercise
      JOIN Session s ON s.id = se.session_id
      WHERE s.workout_id IN (${placeholders(chainIds.length)})
        AND we.exercise_id = ?
+       AND s.ended_at IS NOT NULL
      ORDER BY s.started_at ASC, s.id ASC, ss.set_idx ASC, ss.id ASC`,
     [...chainIds, exerciseId],
   );
@@ -425,22 +429,27 @@ export function getTrackingState(planId: number): TrackingState | null {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Sessions that started on `date` (`YYYY-MM-DD`, the first 10 characters of
- * `started_at`), oldest first, as day-screen summaries. A session in progress
- * has no `durationSeconds`. Sessions of archived plans are included (that is
- * how they stay reachable). Throws on a malformed date.
+ * Completed sessions that started on local calendar day `date` (`YYYY-MM-DD`,
+ * device timezone), oldest first, as day-screen summaries. A session in
+ * progress is left out until it is completed. Sessions of archived plans are
+ * included (that is how they stay reachable). Throws on a malformed date; a
+ * day that does not exist (e.g. 2026-02-31) has no sessions.
  */
 export function getDaySessions(date: string): SessionSummary[] {
   if (!DATE_PATTERN.test(date)) {
     throw new Error(`Expected a date as YYYY-MM-DD, got "${date}"`);
   }
+  const [year, month, day] = date.split("-").map(Number);
+  const range = localDayRange(year, month, day);
+  if (!range) return [];
   const rows = all<{ id: number; started_at: string; ended_at: string | null; title: string }>(
     `SELECT s.id, s.started_at, s.ended_at, p.title
      FROM Session s
      JOIN WorkoutPlan p ON p.id = s.workout_id
-     WHERE substr(s.started_at, 1, 10) = ?
+     WHERE s.started_at >= ? AND s.started_at < ?
+       AND s.ended_at IS NOT NULL
      ORDER BY s.started_at ASC, s.id ASC`,
-    [date],
+    [range.start, range.end],
   );
   return rows.map((row): SessionSummary => ({
     id: row.id,
@@ -451,9 +460,10 @@ export function getDaySessions(date: string): SessionSummary[] {
 }
 
 /**
- * The distinct days (`YYYY-MM-DD`, ascending) of calendar month `month`
- * (1-12) of `year` on which at least one session started: the days the
- * progress calendar highlights. Throws on an invalid year or month.
+ * The distinct local days (`YYYY-MM-DD`, ascending, device timezone) of
+ * calendar month `month` (1-12) of `year` on which at least one completed
+ * session started: the days the progress calendar highlights. A session in
+ * progress does not count. Throws on an invalid year or month.
  */
 export function getSessionDays(year: number, month: number): string[] {
   if (!Number.isInteger(year) || year < 0 || year > 9999) {
@@ -462,14 +472,15 @@ export function getSessionDays(year: number, month: number): string[] {
   if (!Number.isInteger(month) || month < 1 || month > 12) {
     throw new Error(`Invalid month: ${month} (expected 1-12)`);
   }
-  const prefix = `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
-  return all<{ day: string }>(
-    `SELECT DISTINCT substr(started_at, 1, 10) AS day
+  const range = localMonthRange(year, month);
+  const rows = all<{ started_at: string }>(
+    `SELECT started_at
      FROM Session
-     WHERE substr(started_at, 1, 7) = ?
-     ORDER BY day ASC`,
-    [prefix],
-  ).map((row) => row.day);
+     WHERE started_at >= ? AND started_at < ?
+       AND ended_at IS NOT NULL`,
+    [range.start, range.end],
+  );
+  return [...new Set(rows.map((row) => localDateKey(row.started_at)))].sort();
 }
 
 /**

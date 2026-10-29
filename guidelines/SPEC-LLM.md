@@ -53,7 +53,10 @@ SessionExercise  id, session_id, wk_ex_id, feedback (nullable)
 SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 ```
 
-- Dates are ISO-8601 text.
+- Timestamps (`started_at`, `ended_at`) are stored as UTC ISO-8601 text from
+  `new Date().toISOString()` and nothing else (fixed width, so comparing the
+  text compares the instants). Every date or day the user sees or that a
+  rule computes uses the device's current local timezone (R-SES-DAY).
 - `SessionSet.weight` always holds a weight (finite ≥ 0), set when the
   session starts (R-SES-START); 0 is a recorded weight like any other and
   there is no "not recorded" value. Weights are stored rounded to 3 decimals.
@@ -124,8 +127,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   plan exercise in position order, `feedback` prefilled per R-SES-FEEDBACK;
   one `SessionSet` per set (`set_idx` 1..n) with the target reps and the
   set's seed (R-SES-SEED) as its weight, or 0 when it has none.
-- R-SES-DAY: A session belongs to the day given by the first 10 characters
-  (`YYYY-MM-DD`) of its `started_at`.
+- R-SES-DAY: A session belongs to the local calendar day (device's current
+  timezone) of its `started_at`, never to the UTC date in the stored text.
+  E.g. 00:30 on 29 Oct 2026 in UTC+1 is stored as
+  `2026-10-28T23:30:00.000Z` and belongs to 29 Oct.
 - R-SES-SEED: The weight seed of set k of exercise E is the weight of set k of
   E in the most recent **completed** session of the chain that has that set
   (0 included). No such set → no seed.
@@ -143,9 +148,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   then runs R-PLAN-DEFERRED on its plan. Discarding the in-progress session
   is a delete.
 - R-SES-HISTORY: The history of exercise E for plan P contains every set of
-  E (0 weights included) in the sessions of every version of P's chain (an
-  in-progress session contributes the values it currently holds), oldest
-  first, each
+  E (0 weights included) in the **completed** sessions of every version of
+  P's chain (an in-progress session contributes nothing until completed),
+  oldest first, each
   point tagged with its plan version; other chains are excluded even when an
   exercise name matches.
 
@@ -189,8 +194,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 | `lastWeightForSet(planId, exerciseId, setIdx)` | R-SES-SEED |
 | `lastFeedbackForExercise(planId, exerciseId)` | R-SES-FEEDBACK |
 | `getExerciseHistory(planId, exerciseId) → ExerciseProgressPoint[]` | R-SES-HISTORY |
-| `getSessionDays(year, month) → string[]` | days with ≥ 1 session |
-| `getDaySessions(date) → SessionSummary[]` | sessions of a day |
+| `getSessionDays(year, month) → string[]` | local days (R-SES-DAY) with ≥ 1 completed session |
+| `getDaySessions(date) → SessionSummary[]` | completed sessions of a local day (R-SES-DAY) |
 | `getSessionReplay(sessionId) → SessionReplay \| null` | recorded values |
 
 `chain.ts` holds internal chain helpers; screens do not import it.
@@ -255,15 +260,21 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   session?"`, then R-SES-DELETE). It MUST NOT be shown automatically (on
   launch or focus).
 - R-HOME-8: While a session is in progress, a compact `"Resume"` card is
-  pinned at the bottom of the screen, outside the scrolling plan list (also
-  with the empty state) and separated from it by a divider. The same card is
-  shown on the Progress calendar (R-PROG-3). It is a distinct card (accent
-  stripe and label, single detail line), not a plan card, and an addition:
+  pinned directly above the tab bar, outside the scrolling plan list (also
+  with the empty state) and separated from it by a divider. It is a single
+  element shared by every screen inside the tabs: Workouts home, the
+  Progress calendar (R-PROG-3) and nested tab screens (the Progress day
+  screen, R-DAY-4). Like the tab bar, it stays still while the tab content
+  transitions on a tab switch. It is not shown on screens pushed over the
+  tabs.
+  It is a distinct card (accent stripe and label, single detail line), not
+  a plan card, and an addition:
   it MUST NOT hide, replace, move or alter the tracked plan's card, which
   stays listed per R-HOME-2/R-HOME-3. It shows the plan title and `"Started today at <HH:MM>"` or
   `"Started <day> <short month>, <HH:MM>"` (year appended when not the
   current year). Tap → open its tracking screen; hold → R-HOME-7. Absent when
-  no session is in progress; refreshed on focus and after Complete/Discard.
+  no session is in progress; refreshed when the tabs regain focus and after
+  Complete/Discard, on every tab screen at once.
 
 ### 8.2 Create — `workouts/create` [built]
 
@@ -296,6 +307,13 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   the active version again."`; otherwise `"A copy of this version becomes the
   active version of the plan."`
 - R-VIEW-4: Data refetches when the screen regains focus.
+- R-VIEW-5: Every view screen (also "Plan not found") has an **X** close
+  control at the right of the app bar. It pops every consecutive view
+  screen on top of the stack (the chain walked through R-VIEW-1 parent
+  links), and only those, back to the screen that opened the first view
+  (home list, session detail, ...). With one view on top it acts like Back;
+  when views fill the whole stack it falls back to Back. Back still pops one
+  view; reactivation still returns one screen (R-VIEW-3).
 
 ### 8.5 Tracking — `workouts/tracking/[programId]` [built]
 
@@ -311,17 +329,19 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   seed × 0.5 … seed × 1.5 (0 … 100 for a seed of 0 and for a set without
   history, whose weight starts at 0), step 0.5, starting at the stored
   weight; the value is recorded when the slider is released.
-- R-TRK-5 (cascade without history): setting the weight of a set without
-  history, by releasing its slider or typing per R-TRK-6, records the value
-  for that set and every set without history below it in the same exercise;
-  those sets also take its slider range. Sets with history neither start nor
-  receive a cascade; sets above are unchanged.
+- R-TRK-5 (cascade without history): the first weight change of set 1 of an
+  exercise during a screen visit, by releasing its slider or typing per
+  R-TRK-6, when set 1 has no history, records the value for set 1 and every
+  set without history below it; those sets also take its slider range. Any
+  other weight change (set 1 again, or another set) records only that set.
+  Sets with history never receive a cascade. Leaving the screen and returning
+  lets set 1 cascade again (the flag is screen state, R-LAYER-3).
 - R-TRK-6 (typed weight): tapping the weight label turns it into a text
   field holding the current weight. A valid weight ≥ 0 (0 included) is
   recorded; inside the current range the range is kept, a weight outside it
-  becomes the seed and the range re-centres on it per R-TRK-4 (cascading per
-  R-TRK-5 on a set without history). Invalid input records nothing and keeps
-  the old weight.
+  becomes the seed and the range re-centres on it per R-TRK-4 (cascading only
+  when R-TRK-5 applies). Invalid input records nothing and keeps the old
+  weight.
 - R-TRK-7 (timer per set): every set, the last of each exercise included, has
   a rest timer of the exercise's `restSecs`. States: idle → running →
   ringing → done; idle → skipped.
@@ -359,22 +379,33 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - R-PROG-1: Date picker defaulting to today, and a month calendar of the
   selected month as a grid of day circles.
-- R-PROG-2: Days with ≥ 1 session (R-SES-DAY) are highlighted and tappable →
-  day screen. Other days are inert.
-- R-PROG-3: While a session is in progress, the Resume card (R-HOME-8) is
-  pinned at the bottom of the screen below the calendar, with the same tap
-  and hold behaviour. After Complete/Discard from its hold dialog, the card
-  goes away and the highlighted days are refreshed.
+- R-PROG-2: Days with ≥ 1 **completed** session (R-SES-DAY) are highlighted
+  and tappable → day screen. Other days are inert. A session in progress
+  appears nowhere under Progress (calendar, day screen, session detail,
+  graphs) until it is completed; the Resume card is the way back to it.
+- R-PROG-3: While a session is in progress, the shared Resume card
+  (R-HOME-8) is shown above the tab bar, below the calendar, with the same
+  tap and hold behaviour; it stays in place when switching tabs. After
+  Complete/Discard from its hold dialog, the card goes away and the
+  highlighted days are refreshed (a completed session's day becomes
+  highlighted).
 
 ### 8.7 Day — `(tabs)/progress/day/[date]` [built]
+
+Only completed sessions count and are listed (R-PROG-2).
 
 - R-DAY-1: Exactly one session that day → open its session screen directly.
 - R-DAY-2: Two or more → one card each with workout title, start time and
   duration; tap → its session screen.
 - R-DAY-3: Long-press a card → confirm dialog → `deleteSession` (R-SES-DELETE);
   the list reloads in place (an empty day shows "No sessions on this day").
+- R-DAY-4: While a session is in progress, the shared Resume card (R-HOME-8)
+  is shown above the tab bar. After Complete/Discard from its hold dialog,
+  the list reloads in place (completing adds the session to today's list).
 
 ### 8.8 Session detail — `progress/session/[sessionId]` [built]
+
+Reachable only for completed sessions (R-PROG-2).
 
 - R-SESS-1: Two tabs. Switch by tapping the tab bar or swiping
   horizontally on the content; either way the pages slide. Both tabs stay
@@ -387,10 +418,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SESS-3 (Graphs): one SVG graph per exercise of the session, from
   R-SES-HISTORY, inside a scrollable list whose scroll events bubble up.
   **Solid line** for points of the session's own plan version, **dotted
-  line** for the rest of the chain. Every session of the exercise across the
-  whole chain is plotted, including sessions newer than the opened one. The
-  weight axis **starts at 0 kg**, which is the baseline; nothing is drawn
-  below it. The opened session is marked only by its points, which are
+  line** for the rest of the chain. Every completed session of the exercise
+  across the whole chain is plotted, including sessions newer than the opened
+  one. The weight axis **starts at 0 kg**, which is the baseline; nothing is
+  drawn below it. The opened session is marked only by its points, which are
   **bigger dots in their line's colour** on both lines (**no vertical
   line**), on every graph that has a point for it (none when it recorded no
   sets of that exercise); the legend has no entry for it. **Tapping a dot**
@@ -416,13 +447,26 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   own plan version; the viewed session's points are bigger (radius 6 vs
   3.5) in their line's colour. An
   exercise with no sets in the chain shows "No recorded weights
-  yet".
+  yet". Above the list, one **"Include other versions"** switch applies to
+  every graph; it is **on whenever the screen opens** (not remembered). Off,
+  each graph plots only the sessions of the session's own plan version (all
+  segments solid), with the axis and first/last dates computed from those
+  sessions only, and an exercise with sets in the chain but none on this
+  version shows "No recorded weights on this version". Changing the switch
+  closes any open tooltip.
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
   value blocks saving with a message; Cancel discards the draft.
 - R-SESS-5: The workout title is a link (accent colour) → the view screen of
   the session's own plan version (R-VIEW-*), active or archived; from there an
   archived version can be reactivated (R-VIEW-3). Back returns to the session.
+- R-SESS-6 (delete): while Replay is read-only, a `"Delete"` text action in the
+  destructive colour sits left of Edit (hidden in edit mode). Tap → confirm
+  `"Delete this session?"` (`"<title>" and its recorded data will be
+  removed."`, destructive `"Delete"`) → R-SES-DELETE → back to the Progress
+  calendar (`router.dismissTo("/progress")`), also when opened from a day
+  screen, which is popped too. Cancel changes nothing; a failed delete shows
+  its error and stays.
 
 ## 9. Known limitations and open items
 
@@ -435,7 +479,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   safeguard.
 - The service layer is synchronous; making DB operations async is a future
   item.
-- Session delete has UI only via Discard and the day-screen long-press
-  (R-DAY-3); deferred hard delete is its consumer.
+- Session delete has UI only via Discard, the day-screen long-press
+  (R-DAY-3) and the session screen's Delete (R-SESS-6); deferred hard delete
+  is its consumer.
 - Backlog lives in `guidelines/fixme` and `guidelines/future releases`; those
   items are not normative until added here.

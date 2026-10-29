@@ -5,6 +5,50 @@ export function dateKey(year: number, month: number, day: number): string {
   return `${year}-${pad2(month)}-${pad2(day)}`;
 }
 
+/** `YYYY-MM-DD` of the local calendar day on which a stored UTC instant falls. */
+export function localDateKey(iso: string): string {
+  const date = new Date(iso);
+  return dateKey(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/** UTC ISO bounds `[start, end)` of a local time range, comparable with stored instants. */
+export interface UtcRange {
+  start: string;
+  end: string;
+}
+
+/**
+ * Local midnight of `year`-`month`-`day` (`month` 1-12, overflow rolls over).
+ * `setFullYear` keeps years 0-99 as given, unlike `new Date(y, m, d)`.
+ */
+function localMidnight(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setFullYear(year, month - 1, day);
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+/**
+ * UTC bounds of a local calendar day: local midnight to the next local
+ * midnight (23 or 25 hours on clock-change days). Null when the day does not
+ * exist (e.g. 2026-02-31).
+ */
+export function localDayRange(year: number, month: number, day: number): UtcRange | null {
+  const start = localMidnight(year, month, day);
+  if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== day) {
+    return null;
+  }
+  return { start: start.toISOString(), end: localMidnight(year, month, day + 1).toISOString() };
+}
+
+/** UTC bounds of local calendar month `month` (1-12) of `year`. */
+export function localMonthRange(year: number, month: number): UtcRange {
+  return {
+    start: localMidnight(year, month, 1).toISOString(),
+    end: localMidnight(year, month + 1, 1).toISOString(),
+  };
+}
+
 /** Localized long date (e.g. "Tue 27 Oct 2026"), or "" for an invalid date. */
 export function formatFullDate(date: Date): string {
   if (Number.isNaN(date.getTime())) return "";

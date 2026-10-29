@@ -1,8 +1,9 @@
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { CenteredMessage } from "@/components/centered-message";
+import { CloseButton } from "@/components/close-button";
 import { attempt, showConfirm } from "@/components/dialog";
 import { ExerciseBlock } from "@/components/exercise-block";
 import { PrimaryButton } from "@/components/primary-button";
@@ -11,17 +12,34 @@ import { Spacing } from "@/constants/theme";
 import { getPlanDetail, reactivatePlan } from "@/services/workout";
 import type { PlanDetail } from "@/services/types";
 
+/** This screen's route name on the root stack. */
+const VIEW_ROUTE = "workouts/view/[programId]";
+
 /**
  * Read-only plan view: title, a link to the parent version (when there is
  * one), the exercises in order, and a Reactivate control when the viewed
  * plan itself is archived. Any plan version, active or archived, can be
- * viewed.
+ * viewed. The app bar's X closes the whole chain of views walked through
+ * parent links; Back still closes one.
  */
 export default function ViewScreen() {
   const { programId } = useLocalSearchParams<{ programId: string }>();
   const planId = Number(programId);
+  const navigation = useNavigation();
   // undefined until the first load; null when the plan does not exist.
   const [plan, setPlan] = useState<PlanDetail | null | undefined>(undefined);
+
+  // Pop every consecutive view screen on top of the stack, read at press
+  // time, back to whatever opened the first one (home list, session, ...).
+  const closeChain = () => {
+    const routes = navigation.getState()?.routes ?? [];
+    let count = 0;
+    while (count < routes.length && routes[routes.length - 1 - count].name === VIEW_ROUTE) count++;
+    // A chain filling the whole stack (a deep link) has nothing to return to.
+    if (count < routes.length) router.dismiss(count);
+    else router.back();
+  };
+  const header = <Stack.Screen options={{ headerRight: () => <CloseButton onPress={closeChain} /> }} />;
 
   // Refetch on focus: a reactivation from a deeper view (reached through the
   // parent link) changes the chain, so this view must not show stale state.
@@ -31,8 +49,15 @@ export default function ViewScreen() {
     }, [planId]),
   );
 
-  if (plan === undefined) return null;
-  if (plan === null) return <CenteredMessage text="Plan not found" />;
+  if (plan === undefined) return header;
+  if (plan === null) {
+    return (
+      <>
+        {header}
+        <CenteredMessage text="Plan not found" />
+      </>
+    );
+  }
 
   const { parent } = plan;
 
@@ -50,6 +75,7 @@ export default function ViewScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      {header}
       <View style={styles.header}>
         <ThemedText type="title">{plan.title}</ThemedText>
         {parent && (

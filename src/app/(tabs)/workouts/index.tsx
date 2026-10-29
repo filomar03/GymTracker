@@ -5,11 +5,10 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { attempt, showConfirm, showDialog } from "@/components/dialog";
 import { showInProgressChoice } from "@/components/in-progress-choice";
 import { PrimaryButton } from "@/components/primary-button";
-import { ResumeFooter } from "@/components/resume-card";
 import { SummaryCard } from "@/components/summary-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
-import { useInProgressSession } from "@/hooks/use-in-progress-session";
+import { useInProgressSession, useInProgressSessionChange } from "@/hooks/use-in-progress-session";
 import { sessionInProgress, startSession } from "@/services/tracking";
 import type { PlanCard } from "@/services/types";
 import { deletePlan, getActivePlans } from "@/services/workout";
@@ -23,15 +22,15 @@ function formatLastTracked(iso: string): string {
   return `Last tracked ${date.toLocaleDateString(undefined, options)}`;
 }
 
-// Workouts tab — home screen. Lists active plans in MRU order and, while a
-// session is in progress, pins the shared Resume card below the list as an
-// addition (the tracked plan's card stays listed as usual). Tapping a plan
+// Workouts tab — home screen. Lists active plans in MRU order; while a
+// session is in progress, the shared Resume card shows above the tab bar
+// (the tracked plan's card stays listed as usual). Tapping a plan
 // card starts tracking (subject to the single in-progress session rule),
 // holding a card offers View/Edit/Delete. The screen holds no domain logic —
 // the services own the rules and their errors are shown as they are.
 export default function WorkoutsHome() {
   const [plans, setPlans] = useState<PlanCard[] | null>(null);
-  const { inProgress, refresh: refreshInProgress } = useInProgressSession();
+  const { refresh } = useInProgressSession();
 
   // Refetch every time the screen gains focus: returning from create,
   // edit, tracking, or a delete must show a current list (MRU order
@@ -41,12 +40,9 @@ export default function WorkoutsHome() {
   }, []);
   useFocusEffect(refreshPlans);
 
-  // After a session is completed or discarded: the plan order and the
-  // Resume card both change.
-  const refresh = useCallback(() => {
-    refreshPlans();
-    refreshInProgress();
-  }, [refreshPlans, refreshInProgress]);
+  // After a session is completed or discarded (here or from the Resume
+  // card), `refresh` reloads the shared session and the plan order shifts.
+  useInProgressSessionChange(refreshPlans);
 
   /** Run a service action and refetch the list once it succeeds. */
   const act = useCallback(
@@ -88,34 +84,31 @@ export default function WorkoutsHome() {
   };
 
   return (
-    <View style={styles.screen}>
-      <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-        {plans !== null && plans.length === 0 ? (
-          <View style={styles.empty}>
-            <ThemedText themeColor="textSecondary">No plans yet.</ThemedText>
-            <PrimaryButton label="Create your first plan" onPress={() => router.push("/workouts/create")} />
-          </View>
-        ) : (
-          <View style={styles.list}>
-            {plans?.map((plan) => (
-              <SummaryCard
-                key={plan.id}
-                title={plan.title}
-                details={[
-                  plan.lastTrackedAt !== undefined ? formatLastTracked(plan.lastTrackedAt) : "Never tracked",
-                  plan.estimatedDurationSeconds !== undefined
-                    ? formatMinutes(plan.estimatedDurationSeconds)
-                    : "No duration estimate",
-                ]}
-                onPress={() => handleCardTap(plan)}
-                onLongPress={() => handleCardLongPress(plan)}
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
-      <ResumeFooter session={inProgress} onChanged={refresh} />
-    </View>
+    <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
+      {plans !== null && plans.length === 0 ? (
+        <View style={styles.empty}>
+          <ThemedText themeColor="textSecondary">No plans yet.</ThemedText>
+          <PrimaryButton label="Create your first plan" onPress={() => router.push("/workouts/create")} />
+        </View>
+      ) : (
+        <View style={styles.list}>
+          {plans?.map((plan) => (
+            <SummaryCard
+              key={plan.id}
+              title={plan.title}
+              details={[
+                plan.lastTrackedAt !== undefined ? formatLastTracked(plan.lastTrackedAt) : "Never tracked",
+                plan.estimatedDurationSeconds !== undefined
+                  ? formatMinutes(plan.estimatedDurationSeconds)
+                  : "No duration estimate",
+              ]}
+              onPress={() => handleCardTap(plan)}
+              onLongPress={() => handleCardLongPress(plan)}
+            />
+          ))}
+        </View>
+      )}
+    </ScrollView>
   );
 }
 

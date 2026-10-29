@@ -67,23 +67,47 @@ Tapping a plan card SHALL start tracking that plan: a session for the plan is cr
 - **THEN** a choice to resume, complete, or discard the in-progress session is presented and no new session is started
 
 ### Requirement: Home screen resolves an in-progress session
-When the app starts with an in-progress session, or when the user taps a workout card while one is in progress, the app SHALL present a choice to resume, complete, or discard the in-progress session. Resuming SHALL open the in-progress session on the tracking screen; completing SHALL end the session; discarding SHALL remove the session and its recorded data.
+While a session is in progress, the home screen and the Progress calendar screen SHALL each show the same compact card titled "Resume", distinct from the plan cards and pinned at the bottom of the screen outside the scrolling content with a clear separation from it, naming the plan being tracked and the time the session was started. The card SHALL be absent when no session is in progress. The card is an addition: it SHALL NOT hide, replace, move, or alter the plan card of the plan being tracked. Tapping the card SHALL open the in-progress session on the tracking screen. Holding the card, or tapping a plan card, SHALL present a choice to resume, complete, or discard the session; resuming SHALL open the session on the tracking screen, completing SHALL end it, and discarding SHALL, after confirmation, remove the session and its recorded data. The choice SHALL NOT be presented automatically when the app starts or the screen gains focus.
+
+#### Scenario: Card shown while a session is in progress
+- **WHEN** a session of plan "Push day" is in progress and the home screen is shown
+- **THEN** a compact "Resume" card is pinned at the bottom of the screen, separated from the plan list, showing "Push day" and the time the session started
+
+#### Scenario: Plan card stays visible
+- **WHEN** plan "Push day" has a session in progress and the home screen is shown
+- **THEN** the "Push day" plan card is still listed in its usual position with its usual content, and the "Resume" card is shown in addition to it
+
+#### Scenario: Card on the Progress tab
+- **WHEN** a session is in progress and the Progress calendar is shown
+- **THEN** the same "Resume" card is pinned at the bottom of the screen; tapping it opens the session on the tracking screen, holding it presents the same choice, and after complete or discard the card disappears and the calendar's highlighted days are current
+
+#### Scenario: Card hidden without a session
+- **WHEN** no session is in progress
+- **THEN** neither the home screen nor the Progress calendar shows a "Resume" card
 
 #### Scenario: Startup offers resume/complete/discard
-- **WHEN** the app is launched and a session is in progress
-- **THEN** the choice to resume, complete, or discard the in-progress session is presented
+- **WHEN** the app is launched while a session is in progress
+- **THEN** the home screen shows the "Resume" card, which offers resume by tap and complete/discard by hold, and no choice is presented automatically
 
 #### Scenario: Resume continues the existing session
-- **WHEN** the user chooses resume
+- **WHEN** the user taps the "Resume" card, or chooses resume in the presented choice
 - **THEN** the existing in-progress session is opened on the tracking screen
+
+#### Scenario: Hold shows the choice
+- **WHEN** the user holds the "Resume" card
+- **THEN** the choice to resume, complete, or discard the in-progress session is presented, the same one shown when a plan card is tapped during a session
 
 #### Scenario: Complete ends the session
 - **WHEN** the user chooses complete
-- **THEN** the in-progress session is ended
+- **THEN** the in-progress session is ended and the "Resume" card disappears
 
 #### Scenario: Discard removes the session
-- **WHEN** the user chooses discard
-- **THEN** the in-progress session and its recorded data are removed and no in-progress session remains
+- **WHEN** the user chooses discard and confirms
+- **THEN** the in-progress session and its recorded data are removed and the "Resume" card disappears
+
+#### Scenario: Card appears after starting a session
+- **WHEN** the user starts tracking a plan and then returns to the home screen without completing it
+- **THEN** the "Resume" card is shown for that session
 
 ### Requirement: Home screen card context menu
 Holding a plan card SHALL show a context menu with View, Edit, and Delete actions. View and Edit SHALL navigate to the plan's view and edit screens; Delete SHALL, after user confirmation, remove the plan, which then no longer appears on the home screen.

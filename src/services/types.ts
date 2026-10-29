@@ -119,7 +119,7 @@ export interface SessionSummary {
   id: number;
   workoutTitle: string;
   startedAt: string;
-  /** Present only when the session is completed. */
+  /** Absent only when the stored timestamps are unusable. */
   durationSeconds?: number;
 }
 

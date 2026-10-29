@@ -3,14 +3,14 @@ import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { CenteredMessage } from "@/components/centered-message";
-import { attempt } from "@/components/dialog";
+import { attempt, showConfirm } from "@/components/dialog";
 import { GraphsView } from "@/components/graphs-view";
 import { ReplayView, type ReplayChanges } from "@/components/replay-view";
 import { SwipePager } from "@/components/swipe-pager";
 import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
 import { Accent, Spacing } from "@/constants/theme";
-import { getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
+import { deleteSession, getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
 import type { SessionReplay } from "@/services/types";
 import { formatFullDate } from "@/utils/date";
 
@@ -25,7 +25,9 @@ const TABS: { key: TabKey; label: string }[] = [
  * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
  * (per-exercise progress across the plan chain). The title links to the view
  * of the session's plan version, where an archived version can be reactivated. Switch tabs from the tab
- * bar or by swiping horizontally; both slide between the pages.
+ * bar or by swiping horizontally; both slide between the pages. Deleting from
+ * Replay always returns to the Progress calendar, also when opened from a day
+ * screen.
  */
 export default function SessionScreen() {
   const { sessionId, startedAt } = useLocalSearchParams<{ sessionId: string; startedAt?: string }>();
@@ -64,6 +66,19 @@ export default function SessionScreen() {
 
   const date = startedAt ? formatFullDate(new Date(startedAt)) : "";
 
+  // Confirm, delete, then back to the calendar: dismissTo also pops a day
+  // screen below, so its list never changes under the user.
+  const confirmDelete = () =>
+    showConfirm(
+      "Delete this session?",
+      `"${replay.workoutTitle}" and its recorded data will be removed.`,
+      "Delete",
+      () => {
+        if (attempt("Could not delete session", () => deleteSession(id))) router.dismissTo("/progress");
+      },
+      true,
+    );
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -78,7 +93,7 @@ export default function SessionScreen() {
       <SwipePager
         index={TABS.findIndex((t) => t.key === tab)}
         onIndexChange={selectPage}>
-        <ReplayView replay={replay} onSave={save} />
+        <ReplayView replay={replay} onSave={save} onDelete={confirmDelete} />
         <GraphsView replay={replay} startedAt={startedAt} />
       </SwipePager>
     </View>

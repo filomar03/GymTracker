@@ -21,6 +21,8 @@ export interface ReplayViewProps {
   replay: SessionReplay;
   /** Receives only the changed values; may throw (the view shows the message). */
   onSave: (changes: ReplayChanges) => void;
+  /** Delete tapped (read-only mode only); the host confirms and deletes. */
+  onDelete: () => void;
 }
 
 interface DraftSet {
@@ -78,9 +80,10 @@ function diff(replay: SessionReplay, draft: Draft): ReplayChanges | string {
 /**
  * Replay tab: the session's exercises, read-only. Edit swaps reps, weight
  * and feedback for inputs held in a local draft; Save validates and reports
- * the changes, Cancel drops the draft.
+ * the changes, Cancel drops the draft. Delete, beside Edit, is only offered
+ * while read-only and is delegated to `onDelete`.
  */
-export function ReplayView({ replay, onSave }: ReplayViewProps) {
+export function ReplayView({ replay, onSave, onDelete }: ReplayViewProps) {
   const theme = useTheme();
   const [draft, setDraft] = useState<Draft | null>(null);
   const editing = draft !== null;
@@ -117,7 +120,14 @@ export function ReplayView({ replay, onSave }: ReplayViewProps) {
             <PrimaryButton label="Save" onPress={save} style={styles.compact} />
           </>
         ) : (
-          <PrimaryButton label="Edit" onPress={() => setDraft(toDraft(replay))} style={styles.compact} />
+          <>
+            <Pressable accessibilityLabel="Delete" onPress={onDelete} style={styles.action}>
+              <ThemedText type="link" themeColor="destructive">
+                Delete
+              </ThemedText>
+            </Pressable>
+            <PrimaryButton label="Edit" onPress={() => setDraft(toDraft(replay))} style={styles.compact} />
+          </>
         )}
       </View>
 

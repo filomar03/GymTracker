@@ -84,7 +84,9 @@ SessionSet         id, sess_ex_id, set_idx, reps, weight
   not just the active one).
 - `SessionExercise.wk_ex_id` points at the exact `WorkoutExercise` row the
   set belongs to.
-- Dates are stored as text (`started_at`, `ended_at`).
+- Dates are stored as UTC text (`started_at`, `ended_at`, from
+  `toISOString()`), but everything the user sees, and every "which day"
+  decision, uses the phone's local time.
 - Every set holds a weight from the moment its session starts (the history
   seed, or `0` when there is none); `0` is a real, recorded weight and there
   is no "not recorded" value. Weights are stored with up to 3 decimals. No
@@ -213,9 +215,9 @@ in an alert.
 | `deleteSession(session)`                       | Removes a session (also how Discard works), then runs the deferred hard delete on its plan.                  |
 | `lastWeightForSet(plan, exercise, set)`        | The weight seed (section 7, rule 4).                                                                         |
 | `lastFeedbackForExercise(plan, exercise)`      | The feedback prefill (section 7, rule 5).                                                                    |
-| `getExerciseHistory(plan, exercise)`           | All recorded sets of that exercise across the **whole plan chain** (matching by `exercise_id`).              |
-| `getSessionDays(year, month)`                  | The days of a month with at least one session (progress calendar).                                          |
-| `getDaySessions(date)`                         | The sessions of one day (day screen).                                                                        |
+| `getExerciseHistory(plan, exercise)`           | All recorded sets of that exercise in completed sessions across the **whole plan chain** (matching by `exercise_id`). |
+| `getSessionDays(year, month)`                  | The days of a month with at least one completed session (progress calendar).                                |
+| `getDaySessions(date)`                         | The completed sessions of one day (day screen).                                                              |
 | `getSessionReplay(session)`                    | What a session recorded (session screen).                                                                    |
 
 ---
@@ -285,11 +287,14 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 - Each card shows the plan **title**, **"Last tracked 21 Oct"** (or
   "Never tracked") and **"≈ 52 min"** (or "No duration estimate"). A
   session in progress doesn't change any of this.
-- While a session is in progress, a compact **"Resume"** card is pinned at
-  the bottom of the screen, separate from the plan list (divider line,
+- While a session is in progress, a compact **"Resume"** card is pinned
+  just above the tab bar, separate from the plan list (divider line,
   accent stripe — it is not a plan card). It is an **addition**: the plan
-  being tracked keeps its own card in the list, unchanged. The same card
-  also appears on the Progress tab (§6.6). It shows the plan title and when
+  being tracked keeps its own card in the list, unchanged. It is **one
+  card shared** by every screen of the Workouts and Progress tabs, the
+  Progress day screen included (§6.6, §6.7): like the tab bar, it stays
+  still when you switch tabs. It doesn't show on screens opened over the
+  tabs. It shows the plan title and when
   the session started ("Started today at 14:32" / "Started 21 Oct, 14:32"). **Tap** →
   back into tracking; **hold** → popup _resume / complete / discard_. It
   disappears once the session is completed or discarded. No popup appears
@@ -321,6 +326,9 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
   confirmation says which of the two will happen. An active plan never
   shows it.
 - A missing plan shows "Plan not found".
+- An **X** in the app bar closes the whole chain of view screens opened
+  through parent links in one tap, returning to whatever opened the first
+  one (the home list, a session, ...). Back still goes back one view.
 
 ### 6.4 Edit — `workouts/edit/[programId]`
 
@@ -346,10 +354,12 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
     released. With no history the slider runs 0 … 100 and starts at 0.
     Tapping the weight label lets you type a value (0 is valid); one outside
     the range re-centres the slider on it.
-  - **cascade:** setting the weight of a set without history (slider or
-    typed) also sets every set without history **below** it in the same
-    exercise to that value and range. Sets with history are never touched by
-    a cascade and never start one.
+  - **cascade:** the **first** time you set the weight of **set 1** (slider
+    or typed) while the screen is open, and set 1 has no history, every set
+    without history **below** it gets that value and range too. After that,
+    and for any other set, a weight change only touches its own set. Leaving
+    the screen and coming back lets set 1 cascade once more. Sets with
+    history are never touched by a cascade.
   - a **rest timer** — every set has one, the last included.
 - **Rest timers:**
   - run in strict screen order across the whole workout: a timer can be
@@ -379,18 +389,27 @@ and day are still placeholders (sections 6.6–6.7 describe the target).
 ### 6.6 Progress — `(tabs)/progress/index` _(built)_
 
 - **Datepicker**, defaulting to today.
-- **Month calendar** as a grid of day circles; days with ≥ 1 session are
-  **highlighted and clickable** → `day/[date]`.
-- While a session is in progress, the same **"Resume"** card as on home
-  (§6.1) is pinned at the bottom, below the calendar, with the same tap and
-  hold behaviour.
+- **Month calendar** as a grid of day circles; days with ≥ 1 completed
+  session are **highlighted and clickable** → `day/[date]`.
+- A session in progress shows up nowhere under Progress (calendar, day
+  screen, session screen, graphs) until it is completed; discarding it
+  leaves no trace.
+- While a session is in progress, the same shared **"Resume"** card as on
+  home (§6.1) sits above the tab bar, below the calendar, with the same tap
+  and hold behaviour; it is the way back to that session. Completing it from
+  the card highlights its day right away.
 
 ### 6.7 Day — `(tabs)/progress/day/[date]` _(built)_
+
+Only completed sessions count here.
 
 - Exactly **one** session that day → **auto-open** its session screen.
 - **Two or more** → list of cards: workout title, start time, duration;
   tap → the matching session screen; **long-press** → confirm dialog, then
   the session is deleted and the list reloads.
+- While a session is in progress, the shared **"Resume"** card (§6.1) sits
+  above the tab bar here too. Completing or discarding it from the card
+  reloads the list (completing it adds it to today's list).
 
 ### 6.8 Session detail — `progress/session/[sessionId]` _(built)_
 
@@ -407,9 +426,13 @@ its history. Back returns to the session.
   (nothing when there is none). An **Edit button** makes the recorded fields
   (set reps, set weight labelled kg, feedback) editable; a blank or invalid
   value blocks Save with a message; saving updates the session's recorded
-  data.
+  data. Next to Edit (hidden while editing) a red **Delete** asks "Delete
+  this session?" and, if confirmed, deletes the session and goes back to
+  the **Progress calendar**, even when the session was opened from a day
+  screen. This is the only way to delete a day's only session, since that
+  day opens the session directly.
 - **Tab 2 — Graphs:** one graph per exercise in the session, drawn from all
-  recorded sessions of that exercise in the plan's chain, rendered with an
+  completed sessions of that exercise in the plan's chain, rendered with an
   SVG module in a list view whose **scroll events bubble up** so the list
   feels scrollable. **Solid line** for sessions of the session's own plan
   version; **dotted line** for sessions from the rest of the chain (the
@@ -436,7 +459,14 @@ its history. Back returns to the session.
   again or anywhere else closes them; tapping another dot, even in another
   graph, opens that one instead, so only one tooltip (or one pair) is ever
   open. Dragging
-  over a graph still scrolls the list.
+  over a graph still scrolls the list. Above the graphs, an **"Include
+  other versions"** switch controls all of them at once. It is **on every
+  time the screen opens** (the choice is not remembered) and then shows the
+  whole chain as described above. Turned off, each graph only shows the
+  sessions of this session's own plan version, so every line is solid and
+  the weight axis and dates fit just those sessions; an exercise that was
+  only recorded on other versions says "No recorded weights on this
+  version". Flipping the switch closes any open tooltip.
 
 ---
 
@@ -447,13 +477,16 @@ its history. Back returns to the session.
    screen shows a **Resume card** for it, and the _resume / complete /
    discard_ choice is surfaced **on Resume-card hold** and **on
    workout-card tap**.
-2. **Day attribution.** A session belongs to the day of its `started_at`.
+2. **Day attribution.** A session belongs to the **local** day of its
+   `started_at` (the phone's timezone), not to the UTC date it is stored
+   with: a session started at 00:30 on the 29th shows on the 29th.
 3. **Rest timers:** one per set, the last included; strict order across the
    workout, one at a time, skippable, non-restartable; repeating vibration
    with no sound until stopped.
 4. **Weight seeding:** by (exercise, set index) within the plan chain, from
    completed sessions only, 0 included; no history → a 0 … 100 slider at 0,
-   whose value cascades to the sets without history below it.
+   whose first value on set 1 per screen visit cascades to the sets without
+   history below it.
 5. **Feedback prefill:** from the chain's most recent completed session for
    that exercise; may be empty; kept as-is when unmodified.
 6. **Completion gate:** every timer done or skipped, else explicit
@@ -496,6 +529,6 @@ its history. Back returns to the session.
 - Graph rendering specifics (which metric: weight / reps / estimated 1RM,
   ...) are a design decision, except the line-style rule (solid = own plan
   version, dotted = rest of the chain), the zero-based weight axis, the
-  bigger dots marking the opened session and the tap-to-show weight
-  tooltips.
+  bigger dots marking the opened session, the tap-to-show weight
+  tooltips and the "Include other versions" switch.
 - The backlog lives in `guidelines/fixme` and `guidelines/future releases`.

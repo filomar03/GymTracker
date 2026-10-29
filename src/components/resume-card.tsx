@@ -1,10 +1,12 @@
 import { router } from "expo-router";
+import { BottomTabBar, type BottomTabBarProps } from "expo-router/js-tabs";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { Accent, Spacing } from "@/constants/theme";
 import { showInProgressChoice } from "@/components/in-progress-choice";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
+import { useInProgressSession } from "@/hooks/use-in-progress-session";
 import { useTheme } from "@/hooks/use-theme";
 import type { InProgressSession } from "@/services/types";
 import { formatStartedAt } from "@/utils/date";
@@ -56,9 +58,8 @@ export interface ResumeFooterProps {
 }
 
 /**
- * The Resume card pinned below a tab screen's scrolling content, behind a
- * divider (Workouts home and Progress calendar). It is an addition to the
- * screen: tap opens tracking, hold presents the in-progress choice.
+ * The Resume card behind a divider: tap opens tracking, hold presents the
+ * in-progress choice.
  */
 export function ResumeFooter({ session, onChanged }: ResumeFooterProps) {
   const theme = useTheme();
@@ -72,6 +73,23 @@ export function ResumeFooter({ session, onChanged }: ResumeFooterProps) {
         onLongPress={() => showInProgressChoice(session, onChanged)}
       />
     </View>
+  );
+}
+
+/**
+ * The default tab bar with the shared Resume card stacked above it. Being
+ * outside the tab scenes, the card stays still while they slide, and the
+ * scenes shrink to sit above it. Shown on every tab screen, nested ones (the
+ * Progress day screen) included; screens pushed on the root stack cover the
+ * whole tabs navigator, card included.
+ */
+export function ResumeTabBar(props: BottomTabBarProps) {
+  const { inProgress, refresh } = useInProgressSession();
+  return (
+    <>
+      <ResumeFooter session={inProgress} onChanged={refresh} />
+      <BottomTabBar {...props} />
+    </>
   );
 }
 

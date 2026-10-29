@@ -1,8 +1,15 @@
-- home screen dialog closable by tapping outside
-- coherent ui look- coherent ui look
-- remove inkwell from navbar
-- 0 should be a valid weight and create the slider, but not centered
-- do not allow non inserted weights
-- undo della chat, ma prima testare resettando db -> problema slider
-- grafico valore minimo peso = 0 non negativo
-- dare in pasto file per claude a opus e farlgi risolvere/riscrivere il codice, dora in poi ricordarsi di committare
+refactoring
+
+export/import db and theming setting screen
+
+new ui (tracking less visual clutter, like buttons/inputs borders, timer buttons should stay same color, just change timer bar color accordingly)
+    progress index graph toggle style coherent, clickable program title of the same them color in session detail and view (for the ancestor) + modern coherent look
+refactoring
+
+view screen home button instead of jsut back on long stack or x to close just all view screen on the stack : PROPOSAL DONE
+
+check how exercise matching is done (same name count as the same? is this what i want?) : resolveExerciseId (effectively matches by name)
+
+bugfix sessione appare nel calendario anche se non finita ! : PROPOSAL DONE
+
+logging a livcello sia service che ui: PROPOSAL DONE
