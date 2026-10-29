@@ -408,8 +408,9 @@ Only completed sessions count and are listed (R-PROG-2).
 Reachable only for completed sessions (R-PROG-2).
 
 - R-SESS-1: Two tabs. Switch by tapping the tab bar or swiping
-  horizontally on the content; either way the pages slide. Both tabs stay
-  mounted, so an unsaved Replay edit survives switching.
+  horizontally on the content, except a swipe that starts in a graph's plot
+  area (R-SESS-3); either way the pages slide. Both tabs stay mounted, so an
+  unsaved Replay edit survives switching.
 - R-SESS-2 (Replay): exercises in plan order, view-style, with the recorded
   reps and weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and,
   at the bottom of the card, the feedback (nothing when empty). An Edit
@@ -421,31 +422,51 @@ Reachable only for completed sessions (R-PROG-2).
   line** for the rest of the chain. Every completed session of the exercise
   across the whole chain is plotted, including sessions newer than the opened
   one. The weight axis **starts at 0 kg**, which is the baseline; nothing is
-  drawn below it. The opened session is marked only by its points, which are
-  **bigger dots in their line's colour** on both lines (**no vertical
-  line**), on every graph that has a point for it (none when it recorded no
-  sets of that exercise); the legend has no entry for it. **Tapping a dot**
-  opens one tooltip with its series ("Heaviest" / "Average") and exact
-  weight in kg, right next to it (heaviest above its dot, average below);
-  when the session's two dots are less than 24 px apart (too close to tap
-  separately) either one opens both, "Heaviest" stacked above "Average".
-  Tooltips are drawn entirely inside the plot area (the rectangle in which
-  points can be plotted), switching side or pinning inside it when needed.
-  They close on tapping the same dot again (either dot of an open pair) or
-  anywhere else, and tapping another dot (in any graph of the list) moves
-  them there, so at most one dot's tooltip or one pair is open. Dots react only
-  to taps, so vertical drags still scroll the list. The red line is drawn slightly (3 px) above its
-  true position so it stays visible where it equals blue. The metric is
+  drawn below it. It tops out at the **smallest multiple of 5 kg strictly
+  above** the heaviest plotted weight (53.75 → 55, 50 → 55, all zero → 5)
+  and is labelled only at 0, half and top; **no guide line** besides the
+  baseline. The **plot area** is the rectangle in which points can be
+  plotted: from the weight labels to the right end of the baseline, from the
+  top of the axis down to the baseline. **Only the opened session is drawn
+  as dots**: its points are **bigger dots in their line's colour** on both
+  lines (**no vertical line**), on every graph that has a point for it (none
+  when it recorded no sets of that exercise); the legend has no entry for
+  it. Other sessions get no dot, except the selected session's two dots
+  while its tooltips are open, and a graph with a single session always
+  draws its dots. A session's red point is drawn 3 px above its true
+  position **only when** it is less than 3 px from the blue one, so both
+  stay visible where they coincide; otherwise it is at its true position.
+  **Tapping anywhere in the plot area** selects the session horizontally
+  nearest to the tap (height and line ignored) and opens **both** its
+  tooltips, with series ("Heaviest" / "Average") and exact weight in kg:
+  heaviest right above its red point, average right below its blue point,
+  each placed as for a lone dot. They are **stacked** instead ("Heaviest"
+  above "Average", right above the red point or right below the blue one)
+  when the points are less than 24 px apart or the separate boxes would
+  overlap or cover the other dot. Tooltips are drawn entirely inside the
+  plot area, switching side or pinning inside it when needed. **Tooltips
+  are per graph**: each graph has at most one session's open, several graphs
+  at once. A graph's close on tapping its plot area again nearest to the
+  selected session, or its card outside the plot area (title, legend, axis
+  labels); tapping its plot area nearest to another session moves them
+  there. Tapping the list outside every card, or changing the switch, closes
+  every graph's. While a graph has tooltips open, a **horizontal drag**
+  starting in its plot area nearest to the selected session moves the
+  selection with the finger (always the nearest session), and it stays where
+  the drag ends; other horizontal drags in a plot area change nothing.
+  Vertical drags still scroll the list; a horizontal swipe that starts in a
+  plot area never switches tabs (R-SESS-1), one starting elsewhere
+  (including a graph's axis labels) does. The metric is
   a design decision. Built: x = sessions, equally spaced, oldest first,
-  first and last date labelled; y = weight from 0 to the heaviest recorded
-  weight of the exercise, 3 ticks (0, half, top) labelled in kg; an
-  all-zero exercise still draws, with its lines on the baseline; two lines
-  per graph, **blue** the average and **red** the heaviest weight of each
-  session's sets (0 weights count), with a legend (blue "Average", red
-  "Heaviest" only); on both lines
+  first and last date labelled; y = weight from 0 to the axis top above, 3
+  ticks (0, half, top) labelled in kg; an all-zero exercise still draws,
+  with its lines on the baseline; two lines per graph, **blue** the average
+  and **red** the heaviest weight of each session's sets (0 weights count),
+  with a legend (blue "Average", red "Heaviest" only); on both lines
   a segment is solid only when both of its points belong to the session's
   own plan version; the viewed session's points are bigger (radius 6 vs
-  3.5) in their line's colour. An
+  3.5) in their line's colour. A drag activates after 10 px of horizontal
+  travel, before the tab swipe (15 px). An
   exercise with no sets in the chain shows "No recorded weights
   yet". Above the list, one **"Include other versions"** switch applies to
   every graph; it is **on whenever the screen opens** (not remembered). Off,
@@ -453,7 +474,7 @@ Reachable only for completed sessions (R-PROG-2).
   segments solid), with the axis and first/last dates computed from those
   sessions only, and an exercise with sets in the chain but none on this
   version shows "No recorded weights on this version". Changing the switch
-  closes any open tooltip.
+  closes every graph's tooltips.
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
   value blocks saving with a message; Cancel discards the draft.

@@ -414,7 +414,8 @@ Only completed sessions count here.
 ### 6.8 Session detail — `progress/session/[sessionId]` _(built)_
 
 Two tabs, switched by tapping the tab bar or swiping left/right on the
-content, with a sliding transition. Switching keeps an unsaved Replay edit.
+content (except when the swipe starts inside a graph, where points are
+drawn), with a sliding transition. Switching keeps an unsaved Replay edit.
 
 The **workout title is a link** (accent colour) to the view screen of the
 session's own plan version — the way to reactivate an archived plan from
@@ -443,30 +444,41 @@ its history. Back returns to the session.
   points of the session's own plan version. Every session of the chain is
   plotted, including ones newer than the opened session. The y axis always
   **starts at 0 kg** (the baseline, nothing below it) and goes up to the
-  heaviest weight recorded for the exercise; an exercise with only 0 kg sets
-  still shows its graph, flat on the baseline. The red line is drawn a few
-  pixels above its true position, so where average and heaviest are equal
-  both lines stay visible. The opened session's points are **bigger dots**
-  in their line's own colour (blue / red, no vertical line); the legend
-  only names the two lines. If it recorded no sets of that exercise, no dot
-  is bigger. **Tapping a dot** shows a small tooltip right next to it with
-  its line ("Heaviest" above the red dot, "Average" below the blue one) and
-  its exact weight, e.g. "62.5 kg". When a session's two dots are almost on
-  top of each other, so a finger can't pick one, tapping either shows both,
-  "Heaviest" (e.g. "65 kg") above "Average" (e.g. "62.5 kg"). Tooltips
-  always stay fully inside the area where points are drawn, moving to the
-  other side or squeezing inside when there is no room. Tapping the same dot
-  again or anywhere else closes them; tapping another dot, even in another
-  graph, opens that one instead, so only one tooltip (or one pair) is ever
-  open. Dragging
-  over a graph still scrolls the list. Above the graphs, an **"Include
+  next multiple of 5 kg above the heaviest weight recorded for the exercise
+  (e.g. 55 kg for 53.75 or for 50), labelled only at 0, halfway and the top,
+  with no grey guide lines; an exercise with only 0 kg sets still shows its
+  graph (axis up to 5 kg), flat on the baseline. Where a session's red and
+  blue points would sit on top of each other (less than 3 pixels apart),
+  the red one is drawn 3 pixels higher so both stay visible; everywhere
+  else red is drawn at its true weight. Sessions are not drawn as dots,
+  except the opened session, whose points are **bigger dots** in their
+  line's own colour (blue / red, no vertical line); the legend only names
+  the two lines. If it recorded no sets of that exercise, no dot shows until
+  a session is tapped (a graph with a single session always shows its dots).
+  **Tapping anywhere in the area where points are drawn** picks the session
+  closest to the tap from left to right (how high you tap doesn't matter),
+  shows its two dots and opens both its tooltips: "Heaviest" with its exact
+  weight (e.g. "65 kg") right above the red point and "Average" (e.g.
+  "62.5 kg") right below the blue one. When the two points are close, or the
+  two tooltips would overlap or hide a dot, they are shown stacked together,
+  "Heaviest" above "Average". Tooltips always stay fully inside that area,
+  moving to the other side or squeezing inside when there is no room. Each
+  graph can have its own session open, several graphs at once. Tapping that
+  area again closest to the same session, or tapping the graph's card
+  outside it (title, legend, axis labels), closes that graph's tooltips;
+  tapping closer to another session moves them there; tapping between the
+  cards closes them on every graph. With a session open, dragging sideways
+  from it slides the selection along the sessions under your finger, and
+  it stays where you let go. Swiping sideways inside that area never
+  changes tab; dragging up or down over a graph still scrolls the list.
+  Above the graphs, an **"Include
   other versions"** switch controls all of them at once. It is **on every
   time the screen opens** (the choice is not remembered) and then shows the
   whole chain as described above. Turned off, each graph only shows the
   sessions of this session's own plan version, so every line is solid and
   the weight axis and dates fit just those sessions; an exercise that was
   only recorded on other versions says "No recorded weights on this
-  version". Flipping the switch closes any open tooltip.
+  version". Flipping the switch closes every graph's tooltips.
 
 ---
 

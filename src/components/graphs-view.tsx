@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 
-import { ProgressGraph, type GraphPoint, type GraphSelection } from "@/components/progress-graph";
+import { ProgressGraph, type GraphPoint } from "@/components/progress-graph";
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -42,14 +42,16 @@ export interface GraphsViewProps {
 }
 
 /**
- * Graphs tab: one progress graph per exercise, in a vertical list. At most one
- * dot's tooltip (or one session's pair) is open across all graphs; tapping
- * outside any dot closes it. The "Include other versions" switch above the
+ * Graphs tab: one progress graph per exercise, in a vertical list. Each graph
+ * has at most one session's tooltips open, and several graphs can at once;
+ * tapping a card outside its plot area closes its graph's, tapping between the
+ * cards closes every graph's. The "Include other versions" switch above the
  * list (on whenever the screen opens) plots the whole plan chain; off, each
  * graph plots only the sessions of the viewed session's own plan version.
  */
 export function GraphsView({ replay, startedAt }: GraphsViewProps) {
-  const [selected, setSelected] = useState<(GraphSelection & { graph: number }) | null>(null);
+  // The selected session of each graph, by graph index; missing or null when closed.
+  const [selected, setSelected] = useState<Record<number, number | null>>({});
   const [includeOther, setIncludeOther] = useState(true);
   const graphs = useMemo(
     () =>
@@ -71,7 +73,7 @@ export function GraphsView({ replay, startedAt }: GraphsViewProps) {
           onValueChange={(on) => {
             setIncludeOther(on);
             // Point indices differ between the two modes.
-            setSelected(null);
+            setSelected({});
           }}
           trackColor={{ true: Accent }}
           accessibilityLabel="Include other versions"
@@ -79,29 +81,28 @@ export function GraphsView({ replay, startedAt }: GraphsViewProps) {
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Not accessible itself, so screen readers still reach the cards. */}
-        <Pressable accessible={false} onPress={() => setSelected(null)} style={styles.content}>
+        <Pressable accessible={false} onPress={() => setSelected({})} style={styles.content}>
           {graphs.map((graph, i) => {
             const points = includeOther ? graph.points : graph.points.filter((p) => p.own);
             return (
-              <ThemedView key={i} type="backgroundElement" style={styles.card}>
-                <ThemedText style={styles.name}>{graph.name}</ThemedText>
-                {points.length === 0 ? (
-                  <ThemedText themeColor="textSecondary" style={styles.empty}>
-                    {graph.points.length === 0 ? "No recorded weights yet" : "No recorded weights on this version"}
-                  </ThemedText>
-                ) : (
-                  <ProgressGraph
-                    points={points}
-                    currentIndex={startedAt ? points.findIndex((p) => p.own && p.date === startedAt) : -1}
-                    selected={selected?.graph === i ? selected : null}
-                    onSelect={({ point, series }) =>
-                      setSelected((cur) =>
-                        cur?.graph === i && cur.point === point && cur.series === series ? null : { graph: i, point, series },
-                      )
-                    }
-                  />
-                )}
-              </ThemedView>
+              // Taps on the card outside the plot area close only this graph's tooltips.
+              <Pressable key={i} accessible={false} onPress={() => setSelected((cur) => ({ ...cur, [i]: null }))}>
+                <ThemedView type="backgroundElement" style={styles.card}>
+                  <ThemedText style={styles.name}>{graph.name}</ThemedText>
+                  {points.length === 0 ? (
+                    <ThemedText themeColor="textSecondary" style={styles.empty}>
+                      {graph.points.length === 0 ? "No recorded weights yet" : "No recorded weights on this version"}
+                    </ThemedText>
+                  ) : (
+                    <ProgressGraph
+                      points={points}
+                      currentIndex={startedAt ? points.findIndex((p) => p.own && p.date === startedAt) : -1}
+                      selected={selected[i] ?? null}
+                      onSelectedChange={(point) => setSelected((cur) => ({ ...cur, [i]: point }))}
+                    />
+                  )}
+                </ThemedView>
+              </Pressable>
             );
           })}
         </Pressable>
