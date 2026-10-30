@@ -1,5 +1,6 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useRef, useState } from "react";
+import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation, useRoute } from "expo-router";
+import { StackActions } from "expo-router/react-navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { attempt, showConfirm } from "@/components/dialog";
@@ -24,11 +25,27 @@ function formatStartTime(iso: string): string {
 
 // Day screen: the sessions that started on `date`, oldest first. Opened
 // for a date with exactly one session (e.g. a deep link), it forwards to
-// that session instead.
+// that session instead. It is only a step between the calendar and a
+// session: it leaves the stack whenever it loses focus.
 export default function DayScreen() {
   const { date = "" } = useLocalSearchParams<{ date: string }>();
+  const navigation = useNavigation();
+  const route = useRoute();
   const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
   const firstLoadRef = useRef(true);
+
+  // On blur (session opened, tab switch, tracking over the tabs), pop this
+  // route by its own key, so going back lands on the calendar. Skipped when
+  // it is already gone (Back, replace): an unhandled pop would bubble up.
+  useEffect(
+    () =>
+      navigation.addListener("blur", () => {
+        const state = navigation.getState();
+        if (!state?.routes.some((r) => r.key === route.key)) return;
+        navigation.dispatch({ ...StackActions.pop(), source: route.key, target: state.key });
+      }),
+    [navigation, route.key],
+  );
 
   const load = useCallback(() => {
     const isFirstLoad = firstLoadRef.current;
@@ -83,6 +100,8 @@ export default function DayScreen() {
                     ? [formatStartTime(session.startedAt), formatMinutes(session.durationSeconds)]
                     : [formatStartTime(session.startedAt)]
                 }
+                // Push, not replace: the detail is a root route, so replace
+                // would swap out the whole tabs; the blur pop drops this screen.
                 onPress={() => router.push(sessionRoute(session))}
                 onLongPress={() => confirmDelete(session)}
               />

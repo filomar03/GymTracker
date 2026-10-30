@@ -2,47 +2,82 @@
 
 ## Why
 
-GymTracker has no automated tests: no runner, no test files, nothing between a code change and a broken database on the phone. The riskiest code is the rules that keep the data consistent: version chains (R-PLAN-*), deletion soft vs hard (R-PLAN-DELETE, R-PLAN-DEFERRED, R-INV-3), the single in-progress session (R-INV-4, R-SES-*) and the tracking screen's timers and cascades (R-TRK-*). Today that code is checked only by hand. Reading the code for this proposal already turned up four places where it breaks SPEC-LLM. A test suite should catch problems like these before they reach the device.
+GymTracker has no automated tests: no runner, no test files, nothing between a code change and a broken database on the phone. The riskiest code holds the rules that keep the data consistent:
+- version chains (R-PLAN-*)
+- soft vs hard deletion (R-PLAN-DELETE, R-PLAN-DEFERRED, R-INV-3)
+- the single in-progress session (R-INV-4, R-SES-*)
+- local-day grouping of UTC instants (R-DB-TIME, R-SES-DAY)
+- the tracking screen's timers and cascades (R-TRK-*)
+
+Today all of it is checked only by hand. Reading the code for this proposal turned up more than a dozen places where it breaks `guidelines/SPEC-LLM-v2.md` or behaves surprisingly. The service layer is also due to become asynchronous (SPEC-LLM-v2 §3.6), and that rewrite needs a safety net that already pins today's behaviour.
 
 ## What Changes
 
 - Add a headless Jest test suite (`jest-expo` preset, `@testing-library/react-native` v14, `expo-router/testing-library`) with `npm test` and `npm run test:coverage` scripts. It needs no device, emulator or network.
-- Run every service and screen test against a **real SQLite database**: `expo-sqlite` is swapped for a thin adapter over Node's built-in `node:sqlite`. Each test gets a fresh database built from the app's own `SCHEMA` with foreign keys on, so the real SQL is exercised (recursive chain CTE, unique indexes, foreign keys).
-- Add a shared **consistency checker**. It runs after every mutating test and checks R-INV-1…4, foreign keys, contiguous positions and set indexes, the stored precision and range of weights and reps, NULL-not-blank feedback, and that session rows match their plan version.
-- Add service tests in five areas:
-  - **current-session interactions**: start, resume, record, complete, discard, plus editing, deleting or reactivating a plan while its session is in progress.
-  - **plan edits**: validation, title-only and tips-only edits, modify-as-clone, exercise identity matched by name.
-  - **chain manipulation**: chain walking, corrupt cycles, reactivation with and without a child, history and seeds across versions but never across chains.
-  - **deletion safety**: hide when the plan has sessions, hard-delete otherwise, the deferred upward walk and where it stops, session deletes that cascade without leaving orphans.
-  - **DB consistency**: a rejected call persists nothing, a failure injected mid-transaction rolls everything back, a seeded random sequence of operations keeps every invariant, input sanitization, and parameterized SQL.
-- Add **UI tests** for every built screen (home, create, edit, view, tracking, progress calendar, day, session detail, the shared Resume card) and for the interactive components (dialog host, plan form and reorder, set row, rest timer, replay editor, graphs and tooltips, calendar, month picker). These tests render through Expo Router with the real services. They act on elements found by accessibility label or text. Fake timers and fakes of `AppState`, vibration and volume-down drive the rest timers. No snapshot tests.
-- **Known bugs**: a test that fails because the code breaks the spec is marked `test.failing`. It is linked to an entry in a new file, `guidelines/known bugs`, so the suite stays green and the test flips once the bug is fixed. The four violations found so far:
-  - KB-1: the service accepts an empty exercise list (R-PLAN-VALIDATE).
-  - KB-2: clearing an exercise's tips in Edit is never saved (R-PLAN-MODIFY, R-EDIT-1).
-  - KB-3: deleting the in-progress session from the Day screen leaves a stale Resume card (R-HOME-8, R-DAY-3).
-  - KB-4: a rest timer that runs out while the app is in the background rings, when it should finish silently (R-TRK-11).
+- Run every service and screen test against a **real SQLite database**: `expo-sqlite` is swapped for a thin adapter over Node's built-in `node:sqlite`. Each test gets a fresh database built from the app's own `SCHEMA` with foreign keys on. The adapter runs in **strict-bind** mode: binding `undefined`, a non-finite number, a boolean or an object throws, and a `NaN` bind fails the test unless allowed. That makes the SQL boundary a guard against anything the UI might send.
+- Add a shared **consistency checker**. It runs after every mutating test and checks:
+  - R-INV-1…4 and foreign keys
+  - contiguous positions and set indexes
+  - stored weight precision and range (R-DB-WEIGHT) and rep values
+  - feedback is NULL rather than blank
+  - session rows match their plan version
+  - a session never ends before it starts
+- **`test-catalog.md`** lists every test case in plain language with the reason it exists. It covers:
+  - the DB layer, including **async-readiness** tests that pin the guarantees an async rewrite could break (concurrent starts, concurrent edits, transactions that don't join one another)
+  - the service layer: validation, modify, name resolution, reactivation, reads, soft vs hard deletion, attacks on the plan chain while a session is in progress, the session lifecycle, data from previous sessions, local time across time zones and DST, atomicity, randomized sequences and layering
+  - the **boundary from UI to DB**: form numbers, typed weights, Replay edits and route parameters
+  - pure units and components
+  - every screen, including interaction, the refresh triggers after data changes, and rapid double-taps
 
-  The file also lists spec gaps: behaviour that matches the spec as written but looks wrong, such as using the UTC day for sessions and matching exercises by name across chains. Each gap gets a characterization test.
+  `tasks.md` implements the catalogue section by section.
+- **UI tests** render through Expo Router with the real services. They act on elements found by accessibility label or text, and assert visible results, navigation and database state. Fake timers, plus fakes of `AppState`, vibration and volume-down, drive the rest timers. No snapshot tests.
+- **Known bugs**: a test that fails because the code breaks the spec is marked `test.failing`. It is linked to an entry in a new file, `guidelines/known bugs`, so the suite stays green and the test flips once the bug is fixed. Entries marked *probable* were found by reading the code; if their test passes on the first run, they become normal tests. The current register (catalogue §9):
+  - KB-1: an empty exercise list is accepted. The fix belongs to `enforce-nonempty-plan-in-service`.
+  - KB-2: clearing tips in Edit is not saved.
+  - KB-3: retired.
+  - KB-4: a timer that expires in the background rings.
+  - KB-5: an empty rest field is saved as 0 s.
+  - KB-6: a huge weight is stored as `Infinity`.
+  - KB-7, KB-8, KB-9: double-taps on Save, Complete and a plan card (probable).
+  - KB-10: a deep link to a one-session day replaces the tabs (probable).
+  - KB-11: the session detail opens an in-progress session by deep link.
+  - KB-12: `ended_at` can precede `started_at` after the clock moves back.
+  - KB-13: a timer can vibrate during the exit after Complete (probable).
+  - KB-14: the December 9999 query is empty.
+
+  Spec gaps (SG-2…SG-15) are pinned by characterization tests. SG-1 and SG-5 are retired: the spec and code now agree on them.
 - Make `npm test` part of the "before declaring done" gate in `AGENTS.md`, alongside lint and typecheck.
-- No product behaviour changes. Production code changes only by adding `export` to a few pure helpers inside `src/components/` so they can be unit-tested. Route files are not touched. Bugs are not fixed in this change, and `SPEC-LLM.md` and `SPEC.md` are unchanged.
+- No product behaviour changes. Production code changes only by adding `export` to a few pure helpers inside `src/components/`. Route files are not touched. Bugs are not fixed here, and `SPEC-LLM-v2.md` is unchanged.
 
 ## Capabilities
 
 ### New Capabilities
-- `automated-testing`: the project's verification contract: how the suite runs (headless, deterministic, real SQLite), what it must cover (data invariants, atomicity, deletion safety, session interactions, UI screens and interactions), and how known spec violations are tracked (`test.failing` + `guidelines/known bugs`).
+- `automated-testing`: the project's verification contract:
+  - how the suite runs: headless, deterministic, real SQLite, strict binding
+  - what it must cover: data invariants, atomicity, deletion safety, session interactions, time-zone locality, the UI-to-DB boundary, async-readiness, screens and interactions
+  - how spec violations and spec gaps are tracked: `test.failing` plus `guidelines/known bugs`
 
 ### Modified Capabilities
 
 ## Impact
 
-- **New dev dependencies** (through `npx expo install … --dev`): `jest-expo`, `jest` (30, required by SDK 58), `@types/jest`, `@testing-library/react-native` (≥ 14). No SQLite package is added; `node:sqlite` needs Node ≥ 22.13 (the local Node is 24).
-- **New files**: `jest.config.js`; `test/` (setup, SQLite adapter, DB helpers, consistency checker, factories, render helpers, native-module fakes); `__tests__/` (db, services, utils, hooks, components, screens); `guidelines/known bugs`.
+- **New dev dependencies** (installed with `npx expo install … --dev`): `jest-expo`, `jest` (30, required by SDK 58), `@types/jest` and `@testing-library/react-native` (≥ 14). No SQLite package is added; `node:sqlite` needs Node ≥ 22.13 (the local Node is 24).
+- **New files**:
+  - `jest.config.js`
+  - `test/`: setup, the SQLite adapter, DB helpers, the consistency checker, factories, render helpers and native-module fakes
+  - `__tests__/`: db, services, boundary, utils, hooks, components, screens and meta
+  - `guidelines/known bugs`
 - **Edited files**:
   - `package.json`: scripts and dev dependencies.
   - `eslint.config.js`: Jest globals for test files.
   - `AGENTS.md`: the test command and the done gate.
   - Pure helpers in `src/components/{plan-form,progress-graph,graphs-view,month-calendar,replay-view}.tsx` gain an `export`.
-- **In-flight changes**:
-  - `hide-in-progress-from-progress` changes what `getSessionDays`, `getDaySessions` and `getExerciseHistory` return, and makes KB-3 unreachable. Whichever change lands second updates the affected tests.
+- **Related changes**:
+  - `enforce-nonempty-plan-in-service` fixes KB-1. Whichever change lands second turns the KB-1 `test.failing` tests into normal tests and removes the register entry.
+  - `day-screen-replace-and-pop-on-blur` defines R-DAY-5, which UI-DY03–05 test. If the suite lands first, those tests are written against SPEC-LLM-v2 §4.7 as it stands, which already states R-DAY-5.
   - `add-debug-logging` wraps service functions, so tests check outcomes in the database instead of spying on service functions.
-- **Out of scope**: device E2E tests (Maestro), CI setup, fixing the known bugs, and tests of native gesture worklets and animations (only their JavaScript callbacks and the math behind them are tested).
+  - A planned simplification of reactivation (`guidelines/fixme`) will rewrite the R-PLAN-REACTIVATE tests. They are kept in one file for that reason.
+- **Out of scope**:
+  - device E2E tests (Maestro) and CI setup
+  - fixing the known bugs
+  - tests of native gesture worklets and animations: only their JavaScript callbacks and the math behind them are tested, and the remaining checks are a manual device checklist (catalogue §8)

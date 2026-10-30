@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines GymTracker's automated verification contract: how the test suite runs, what product rules and data-consistency guarantees it must cover, and how known spec violations and spec gaps are tracked until they are resolved.
+Defines GymTracker's automated verification contract: how the test suite runs, which product rules and data-consistency guarantees it must cover, and how known spec violations and spec gaps are tracked until they are resolved. Rule ids refer to `guidelines/SPEC-LLM-v2.md`.
 
 ## ADDED Requirements
 
 ### Requirement: Single headless test command
-The project SHALL provide one command, `npm test`, that runs the whole test suite on a development machine without a device, emulator, development build or network access, and exits with a non-zero status when any test fails.
+The project SHALL provide one command, `npm test`, that runs the whole test suite on a development machine without a device, emulator, development build or network access. It SHALL exit with a non-zero status when any test fails.
 
 #### Scenario: Suite runs on a bare checkout
 - **WHEN** a developer runs `npm test` after installing dependencies, with no device or emulator connected and no network
@@ -18,7 +18,7 @@ The project SHALL provide one command, `npm test`, that runs the whole test suit
 - **THEN** `npm test` exits with a non-zero status
 
 ### Requirement: Deterministic test runs
-Test results SHALL NOT depend on the machine's time zone, locale or wall clock, or on test order. Time SHALL be controlled by the tests, and randomized tests SHALL use a fixed seed. A randomized failure SHALL report the seed and step that reproduce it.
+Test results SHALL NOT depend on the machine's time zone, locale or wall clock, or on test order. Time and time zone SHALL be controlled by the tests, and randomized tests SHALL use a fixed seed. A randomized failure SHALL report the seed and step that reproduce it.
 
 #### Scenario: Same result on any machine
 - **WHEN** the suite runs on two machines set to different time zones and locales
@@ -39,26 +39,51 @@ Service and screen tests SHALL run against a real SQLite database created from t
 - **WHEN** a test inserts a second plan with an existing `parent_id`, or a row that references a missing row
 - **THEN** the database rejects the write
 
+### Requirement: Unsafe values are stopped at the SQL boundary
+The test database SHALL reject any statement that binds `undefined`, a non-finite number, a boolean or an object, failing the test. A `NaN` bind SHALL fail the test unless the test explicitly allows it, which is reserved for characterization tests of malformed ids.
+
+#### Scenario: A screen sends an undefined value
+- **WHEN** any code path under test binds `undefined` or `Infinity` into a statement
+- **THEN** the test fails, naming the statement
+
+#### Scenario: Malformed id characterized
+- **WHEN** a test opens a screen with a non-numeric id and has allowed `NaN` binds
+- **THEN** the test passes only if the screen shows its not-found message and nothing is written
+
 ### Requirement: Database consistency is checked after every mutation
-After every test step that writes through the service layer, the suite SHALL verify the whole database. The check SHALL cover R-INV-1…R-INV-4, foreign keys, positions and set indexes 1..n without gaps, and the stored value ranges of weights, reps, feedback, titles and names.
+After every test step that writes through the service layer, the suite SHALL verify the whole database. The check SHALL cover:
+- R-INV-1…R-INV-4 and foreign keys
+- positions and set indexes 1..n without gaps
+- the stored value ranges of weights (R-DB-WEIGHT), reps, feedback, titles and names
+- that no completed session ends before it starts
 
 #### Scenario: Invariants hold after a write
 - **WHEN** any create, modify, delete, reactivate, start, record, complete or session-delete call returns
-- **THEN** the check confirms: no two plans share a parent; each chain has at most one active plan, and it is the tail; no hidden plan lacks both a session and a child; at most one session is in progress; there are no foreign-key violations
+- **THEN** the check confirms:
+  - no two plans share a parent
+  - each chain has at most one active plan, and it is the tail
+  - no hidden plan lacks both a session and a child
+  - at most one session is in progress
+  - there are no foreign-key violations
 
 #### Scenario: Session rows match their plan version
 - **WHEN** the check inspects a session
-- **THEN** each of its exercise rows references a `WorkoutExercise` of the session's own plan version, and each exercise has exactly one set per planned set with `set_idx` 1..n
+- **THEN** each of its exercise rows references a `WorkoutExercise` of the session's own plan version, and each exercise has exactly one set per planned set, with `set_idx` 1..n
 
 #### Scenario: Stored values are sanitized
 - **WHEN** the check inspects stored values
-- **THEN** every weight is finite, ≥ 0 and has at most 3 decimals; every rep count is an integer ≥ 0; no feedback is empty or whitespace-only; every plan title and exercise name is non-blank and trimmed; every completed session ends at or after its start
+- **THEN** it confirms:
+  - every weight is finite, ≥ 0 and has at most 3 decimals
+  - every rep count is an integer ≥ 0
+  - no feedback is empty or whitespace-only
+  - every plan title and exercise name is non-blank and trimmed
+  - every completed session ends at or after its start
 
 ### Requirement: Rejected operations leave the database unchanged
 For every rule violation a service rejects, the suite SHALL verify that the call threw and that the database is unchanged. For every multi-row service operation, the suite SHALL inject a failure partway through and verify that nothing the operation wrote persists.
 
 #### Scenario: Validation rejection persists nothing
-- **WHEN** a plan is created or modified with a blank title, a blank exercise name, or non-positive-integer sets or reps
+- **WHEN** a plan is created or modified with a blank title, an empty exercise list, a blank exercise name, or sets or reps that are not positive integers
 - **THEN** the call throws and every table is identical to before the call
 
 #### Scenario: Mid-operation failure rolls back
@@ -66,11 +91,22 @@ For every rule violation a service rejects, the suite SHALL verify that the call
 - **THEN** the call throws and every table is identical to before the call
 
 ### Requirement: Randomized operation sequences keep the invariants
-The suite SHALL run seeded random sequences of service calls, valid and invalid, mixing plan, chain and session operations. After each step it SHALL run the consistency check and verify that a rejected step changed nothing.
+The suite SHALL run seeded random sequences of service calls, valid and invalid, mixing plan, chain and session operations, clock advances and a time-zone change. After each step it SHALL run the consistency check and verify that a rejected step changed nothing.
 
 #### Scenario: Long random sequence
 - **WHEN** a sequence of at least 200 random operations runs for each of several fixed seeds
 - **THEN** the consistency check passes after every step, and every step that threw left the database unchanged
+
+### Requirement: Data-layer tests are ready for an asynchronous service layer
+Database and service tests SHALL await every call, so they keep their meaning when the calls become asynchronous. The suite SHALL include tests that issue service calls concurrently and assert the invariants that interleaving could break: a single in-progress session, a single child per plan, transactions that do not join unrelated operations, and foreign-key enforcement on every connection.
+
+#### Scenario: Concurrent starts
+- **WHEN** two sessions are started concurrently with no session in progress
+- **THEN** exactly one session exists in progress and the other call is rejected
+
+#### Scenario: Independent transactions
+- **WHEN** one operation's transaction fails while an unrelated operation runs
+- **THEN** the unrelated operation's writes persist
 
 ### Requirement: Deletion safety is covered
 The suite SHALL verify R-PLAN-DELETE, R-PLAN-DEFERRED and R-SES-DELETE. Data that must be kept is never hard-deleted. Data that must go is removed completely. Nothing outside the targeted chain changes.
@@ -92,7 +128,7 @@ The suite SHALL verify R-PLAN-DELETE, R-PLAN-DEFERRED and R-SES-DELETE. Data tha
 - **THEN** every row of every other chain, and every `Exercise` row, is unchanged
 
 ### Requirement: In-progress session interactions are covered
-The suite SHALL verify R-INV-4 and R-SES-* across every way of reaching the in-progress session: start, resume, record, complete and discard. It SHALL also cover editing, deleting or reactivating a plan in its chain while a session is in progress.
+The suite SHALL verify R-INV-4 and R-SES-* across every way of reaching the in-progress session: start, resume, record, complete and discard. It SHALL also cover editing, deleting or reactivating plans of its chain while a session is in progress, including sequences that leave the chain with no active plan.
 
 #### Scenario: Second start refused
 - **WHEN** a session is in progress and another start is attempted for any plan
@@ -102,12 +138,16 @@ The suite SHALL verify R-INV-4 and R-SES-* across every way of reaching the in-p
 - **WHEN** the plan whose session is in progress is modified so that it is cloned
 - **THEN** the session stays on the original version, it can still be recorded and completed, and the new version's next session seeds from it once completed
 
+#### Scenario: Chain left without an active plan
+- **WHEN** the tracked plan is cloned and the clone is then deleted
+- **THEN** the original stays hidden and holds the session, the in-progress session is still reachable, and completing or discarding it keeps every invariant
+
 #### Scenario: In-progress session never changes the home list
 - **WHEN** a session is started, recorded and left in progress
 - **THEN** every plan card keeps its position, last-tracked date and duration estimate (R-HOME-3)
 
-### Requirement: Plan edits and chain manipulation are covered
-The suite SHALL verify R-PLAN-CREATE, R-PLAN-MODIFY, R-PLAN-REACTIVATE, R-PLAN-MRU and R-PLAN-ESTIMATE, and chain-scoped history and seeds (R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY), over chains of several versions.
+### Requirement: Plan edits, name resolution and chain history are covered
+The suite SHALL verify R-PLAN-CREATE, R-PLAN-MODIFY, R-PLAN-REACTIVATE, R-PLAN-MRU, R-PLAN-ESTIMATE and R-DB-EXERCISE, and chain-scoped history and seeds (R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY), over chains of several versions. It SHALL cover how exercise names resolve to identities: trimming, case, internal whitespace, Unicode form, renames and renames back, and names shared with other chains.
 
 #### Scenario: Title-only and tips-only edits do not clone
 - **WHEN** only the title, or only an exercise's tips, changes
@@ -117,8 +157,23 @@ The suite SHALL verify R-PLAN-CREATE, R-PLAN-MODIFY, R-PLAN-REACTIVATE, R-PLAN-M
 - **WHEN** two chains share an exercise name and one chain has several versions
 - **THEN** seeds, feedback prefill and history for that exercise include every version of the same chain and nothing from the other chain
 
+#### Scenario: Seeds follow the exercise, not the position
+- **WHEN** a version reorders its exercises
+- **THEN** each exercise's seeds come from that exercise's earlier sets
+
+### Requirement: Local-time behaviour is covered across time zones
+The suite SHALL verify R-DB-TIME, R-SES-DAY and R-SES-PROGRESS-READS under several time zones. These SHALL include a zone with DST, a negative offset, a non-whole-hour offset and the largest positive offset. It SHALL cover day and month boundaries, the days on which clocks change, and a change of the device time zone between writing and reading.
+
+#### Scenario: Session just after local midnight
+- **WHEN** a session starts at 00:30 local time in a zone ahead of UTC
+- **THEN** it is listed on that local day, not on the UTC date
+
+#### Scenario: Clock-change day
+- **WHEN** sessions start during the repeated or skipped hour of a DST change
+- **THEN** each is listed on the local day it started
+
 ### Requirement: Input sanitization from the UI is covered
-The suite SHALL verify that every value the UI sends to the service layer is parsed, validated and normalized before it is stored. Invalid input SHALL be blocked with a visible message and SHALL write nothing. This covers form fields, typed weights, replay edits and route parameters.
+The suite SHALL verify that every value the UI sends to the service layer is parsed, validated and normalized before it is stored. Invalid input SHALL be blocked with a visible message and SHALL write nothing. This covers form fields, typed weights, slider values, Replay edits and route parameters.
 
 #### Scenario: Malformed form numbers
 - **WHEN** the plan form is saved with empty, non-numeric, fractional or negative sets, reps or rest
@@ -129,25 +184,36 @@ The suite SHALL verify that every value the UI sends to the service layer is par
 - **THEN** it shows its not-found message or an alert and writes nothing
 
 ### Requirement: Every built screen has UI tests
-Every screen marked [built] in SPEC-LLM §8, and the shared Resume card, SHALL have tests that render it through the app's navigation with the real services. The tests SHALL drive it the way a user does, finding elements by accessibility label or visible text. They SHALL assert what is visible, which navigation happens and what is written to the database. Snapshot tests SHALL NOT be used.
+Every screen marked [built] in SPEC-LLM-v2 §4, the shared Resume card and the §5 components SHALL have tests that render them with the real services, through the app's navigation for screens. The tests SHALL drive them the way a user does, finding elements by accessibility label or visible text, including rapid repeated taps. They SHALL assert what is visible, which navigation happens, what is written to the database, and that screens refresh after data changes made elsewhere. Snapshot tests SHALL NOT be used.
 
 #### Scenario: Interaction reaches the database
 - **WHEN** a UI test taps, types or long-presses on a screen
 - **THEN** it asserts the screen's visible result and the resulting database state
 
+#### Scenario: Data changed elsewhere is reflected
+- **WHEN** a session is completed, discarded, edited or deleted from one screen
+- **THEN** every other screen that shows it reflects the change when it is shown again, or at once for screens that stay mounted
+
 #### Scenario: Native-only behaviour is driven by fakes
 - **WHEN** a screen depends on the slider, vibration, app foreground state or the volume-down key
 - **THEN** the test drives and observes it through a controllable fake and asserts the screen's reaction
 
+### Requirement: Test cases are catalogued
+Every test case SHALL be listed in `openspec/changes/add-test-suite/test-catalog.md` (moved next to the tests on archive) with an id, the rule ids it covers, a plain-language description and the reason it exists. Test titles SHALL start with the catalogue id.
+
+#### Scenario: Finding why a test exists
+- **WHEN** a developer reads a failing test's title
+- **THEN** its catalogue id leads to the description and the reason for the test
+
 ### Requirement: Tests are traceable to rule ids
-Each test SHALL name, in its title, the SPEC-LLM rule ids it covers, or the known-bug or spec-gap id it pins. Every rule id in SPEC-LLM §3–§5 SHALL be covered by at least one test.
+Each test SHALL name, in its title, the SPEC-LLM-v2 rule ids it covers, or the known-bug or spec-gap id it pins. Every `R-DB-*`, `R-INV-*`, `R-PLAN-*` and `R-SES-*` id in SPEC-LLM-v2 §1–§2 SHALL be covered by at least one test.
 
 #### Scenario: Rule coverage audit
-- **WHEN** the test titles are searched for each R-INV, R-PLAN and R-SES rule id
+- **WHEN** the test titles are searched for each data-layer rule id
 - **THEN** every id is found at least once
 
 ### Requirement: Known spec violations are tracked as expected failures
-A test that encodes SPEC-LLM behaviour the code violates SHALL be marked as an expected failure. It SHALL name a known-bug id, and that id SHALL have an entry in `guidelines/known bugs` stating the violated rule, the symptom, a reproduction and the test that pins it. The suite SHALL pass while the bug exists, and the test SHALL fail once the bug is fixed.
+A test that encodes SPEC-LLM-v2 behaviour the code violates SHALL be marked as an expected failure. It SHALL name a known-bug id, and that id SHALL have an entry in `guidelines/known bugs` stating the violated rule, the symptom, a reproduction and the test that pins it. The suite SHALL pass while the bug exists, and the test SHALL fail once the bug is fixed.
 
 #### Scenario: Bug present
 - **WHEN** the suite runs and the code still violates the rule
@@ -158,7 +224,7 @@ A test that encodes SPEC-LLM behaviour the code violates SHALL be marked as an e
 - **THEN** the expected-failure test is reported as unexpectedly passing, which prompts turning it into a normal test and removing the entry from `guidelines/known bugs`
 
 ### Requirement: Spec gaps are pinned by characterization tests
-Some behaviour follows SPEC-LLM as written but looks unintended. Each such spec gap SHALL be listed in `guidelines/known bugs` under its own heading, with an id. It SHALL be pinned by a normal test that asserts the current behaviour, so changing that behaviour is a deliberate decision.
+Some behaviour follows SPEC-LLM-v2 as written but looks unintended. Each such spec gap SHALL be listed in `guidelines/known bugs` under its own heading, with an id, and pinned by a normal test that asserts the current behaviour, so that changing it is a deliberate decision.
 
 #### Scenario: Gap behaviour changes
 - **WHEN** code changes the behaviour described by a spec gap

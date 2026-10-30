@@ -49,6 +49,43 @@ export function localMonthRange(year: number, month: number): UtcRange {
   };
 }
 
+/** Local midnight of the local calendar day on which `date` falls. */
+export function startOfLocalDay(date: Date): Date {
+  return localMidnight(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/**
+ * UTC bounds of the local calendar days `from` to `to`, both included: local
+ * midnight of `from`'s day to the local midnight after `to`'s day.
+ */
+export function localDaysRange(from: Date, to: Date): UtcRange {
+  return {
+    start: startOfLocalDay(from).toISOString(),
+    end: localMidnight(to.getFullYear(), to.getMonth() + 1, to.getDate() + 1).toISOString(),
+  };
+}
+
+/**
+ * `date` moved by `n` calendar months in local time, keeping its time of day;
+ * the day of month is clamped to the target month's length (31 Aug - 6 months
+ * → 28 Feb, or 29 in a leap year).
+ */
+export function addMonths(date: Date, n: number): Date {
+  const result = new Date(date.getTime());
+  result.setDate(1);
+  result.setMonth(result.getMonth() + n);
+  // Day 0 of the next month is the target month's last day.
+  const lastDay = localMidnight(result.getFullYear(), result.getMonth() + 2, 0).getDate();
+  result.setDate(Math.min(date.getDate(), lastDay));
+  return result;
+}
+
+/** Local calendar day of a stored UTC instant as `dd/mm/yy`, whatever the locale. */
+export function formatShortDate(iso: string): string {
+  const date = new Date(iso);
+  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${pad2(date.getFullYear() % 100)}`;
+}
+
 /** Localized long date (e.g. "Tue 27 Oct 2026"), or "" for an invalid date. */
 export function formatFullDate(date: Date): string {
   if (Number.isNaN(date.getTime())) return "";

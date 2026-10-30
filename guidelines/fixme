@@ -1,15 +1,23 @@
-refactoring
 
-export/import db and theming setting screen
+export/import db and theming setting screen, default value (graph def data range, min cut values, ...)
 
-new ui (tracking less visual clutter, like buttons/inputs borders, timer buttons should stay same color, just change timer bar color accordingly)
+logging a livcello sia service che ui: PROPOSAL DONE
+
+NEW UI: coherent look (tracking less visual clutter, like buttons/inputs borders, timer buttons should stay same color, just change timer bar color accordingly)
     progress index graph toggle style coherent, clickable program title of the same them color in session detail and view (for the ancestor) + modern coherent look
 refactoring
 
-view screen home button instead of jsut back on long stack or x to close just all view screen on the stack : PROPOSAL DONE
+SIMPLIFY:
+read the entire codebase, determine which files do not respect separation of concern if any, contain function that
+  are too long to easily maintain or logic too complex. refactor those files/functinos/classes so that they are
+  cleaner, more idiomatic and simple (this doesn't mean that any behaviour or mechanism should change). after all that check consistency with the docs
 
-check how exercise matching is done (same name count as the same? is this what i want?) : resolveExerciseId (effectively matches by name)
+test suite : PROPPOSAL DONE (UPDATE IT SINCE GRAPH HAS CHANGED)
 
-bugfix sessione appare nel calendario anche se non finita ! : PROPOSAL DONE
+graph data on x should be placed based on chrono dist : DONE (need to test)
 
-logging a livcello sia service che ui: PROPOSAL DONE
+graph colors in theme
+
+update, apply, sync, archive graph change: drag works, but just a few corrections to update the change with: deny data ranges that do not include selected
+  session. the selected session date should be shown always in the middle, not overriding the data ranges. How did
+  you test graphs with data on the emulator, on my phone it seemed like typical had some problems

@@ -148,11 +148,22 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   (0 weights included) in the **completed** sessions of every version of P's
   chain, oldest first, each tagged with its plan version. Other chains are
   excluded even when an exercise name matches. An in-progress session
-  contributes nothing until completed.
+  contributes nothing until completed. The read MAY take a date range, from
+  one local calendar day to another, both included: only sets of sessions
+  that started inside it are returned (a session belongs to its local day,
+  R-SES-DAY; 23:30 on the last day is inside). Without a range, every set of
+  the chain is returned.
 - R-SES-PROGRESS-READS: Day and month reads of sessions (which days of a
   month have sessions; which sessions a day has) consider completed sessions
   only and group by local day (R-SES-DAY), including sessions of archived
   plan versions.
+- R-SES-LATEST-IN-WINDOW: For plan P and two instants A < B, the start time
+  of the most recent **completed** session of any version of P's chain that
+  started strictly after A and no later than B (A excluded, B included), or
+  none. Sessions in progress and other chains never count.
+- R-SES-HAS-HISTORY: For exercise E and plan P, whether E has any set in a
+  **completed** session of any version of P's chain, regardless of any date
+  range (sets only in an in-progress session or in another chain → no).
 
 ---
 
@@ -341,19 +352,23 @@ Only completed sessions count and are listed.
 
 - R-DAY-1: Exactly one session that day → open its detail directly.
 - R-DAY-2: Two or more → one card each with workout title, start time and
-  duration; tap → its detail.
+  duration; tap → its detail, in place of the day screen: Back returns to
+  the calendar.
 - R-DAY-3: Long-press a card → confirm → R-SES-DELETE; the list reloads in
   place (an empty day shows "No sessions on this day").
 - R-DAY-4: The shared Resume card is shown; after Complete/Discard from it
   the list reloads in place.
+- R-DAY-5: Losing focus for any reason (a session opened, a tab switch, a
+  screen opened over the tabs) removes the day screen, so returning to
+  Progress shows the calendar. The long-press delete keeps it open.
 
 ### 4.8 Session detail [built]
 
 Reachable only for completed sessions.
 
 - R-SESS-1: Two tabs, Replay and Graphs, switched by tapping the tab bar or
-  swiping horizontally on the content (except a swipe that starts in a
-  graph's plot area, R-CMP-GRAPH); pages slide. Both tabs stay mounted, so an
+  swiping horizontally on the content (except a swipe that starts in the
+  plot area of a graph that is not dense, R-CMP-GRAPH-9/13); pages slide. Both tabs stay mounted, so an
   unsaved Replay edit survives switching.
 - R-SESS-2 (Replay): exercises in plan order with the recorded reps and
   weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and, at the
@@ -361,15 +376,30 @@ Reachable only for completed sessions.
   set weight (labelled kg) and feedback editable; saving writes them
   (R-SES-RECORD).
 - R-SESS-3 (Graphs): one graph per exercise of the session (R-CMP-GRAPH) in a
-  scrollable list, fed by R-SES-HISTORY. Above the list one `"Include other
-  versions"` switch applies to every graph; it is **on whenever the screen
-  opens** (not remembered). Off, each graph plots only the sessions of the
-  session's own plan version (all lines solid, axis and first/last dates from
-  those sessions only); an exercise with sets in the chain but none on this
-  version shows `"No recorded weights on this version"`; an exercise with no
-  sets in the chain shows `"No recorded weights yet"`. Changing the switch
-  closes every graph's tooltips. Tapping the list outside every card closes
-  every graph's tooltips.
+  scrollable list, fed by R-SES-HISTORY. Above the list, a `"From"` and a
+  `"To"` date control and one `"Include other versions"` switch apply to
+  every graph.
+  - Range: a graph plots only sessions that started on the From day, the To
+    day or between them (local days, both included, R-SES-HISTORY); its axis
+    and first/last dates come from those sessions only. From can never be
+    later than To (a crossing choice is not accepted). A range that leaves
+    out the opened session shows none of its dots.
+  - Default range, **recomputed whenever the screen opens** (not remembered,
+    and not moved by the switch): six calendar months (day of month clamped,
+    e.g. 31 Aug → 28/29 Feb) ending on the local day of the latest completed
+    chain session started after the opened session and at most three
+    calendar months after it (R-SES-LATEST-IN-WINDOW), or on the opened
+    session's own day when there is none.
+  - Switch: **on whenever the screen opens** (not remembered). Off, each
+    graph plots only the sessions of the session's own plan version (all
+    lines solid, axis and first/last dates from those sessions only).
+  - Empty states, per exercise: no sets in the chain at all
+    (R-SES-HAS-HISTORY) → `"No recorded weights yet"`, whatever the switch
+    and range; otherwise nothing plotted with the switch on → `"No recorded
+    weights in this range"`, with it off → `"No recorded weights on this
+    version in this range"`.
+  - Changing either date or the switch closes every graph's tooltips.
+    Tapping the list outside every card closes every graph's tooltips.
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
   value blocks saving with a message; Cancel discards the draft.
@@ -441,12 +471,13 @@ Reachable only for completed sessions.
 
 ### 5.8 R-CMP-GRAPH — Progress graph [built]
 
-- R-CMP-GRAPH-1 (data): x = sessions, equally spaced, oldest first, first and
-  last date labelled. Per session two points: **blue** the average and
-  **red** the heaviest weight of its sets (0 weights count). A legend names
-  only "Average" (blue) and "Heaviest" (red). Every completed session of the
-  exercise across the whole chain is plotted, including sessions newer than
-  the opened one.
+- R-CMP-GRAPH-1 (data): x = session start time (R-CMP-GRAPH-10), oldest
+  first, first and last plotted date labelled (whatever the chosen range).
+  Per session two points: **blue** the average and **red** the heaviest
+  weight of its sets (0 weights count). A legend names only "Average" (blue)
+  and "Heaviest" (red). Every completed session of the exercise across the
+  whole chain that started inside the Graphs date range (R-SESS-3) is
+  plotted, including sessions newer than the opened one.
 - R-CMP-GRAPH-2 (lines): a segment is **solid** only when both its points
   belong to the opened session's own plan version, otherwise **dotted**.
 - R-CMP-GRAPH-3 (axis): the weight axis **starts at 0 kg**, the baseline;
@@ -456,8 +487,9 @@ Reachable only for completed sessions.
   baseline. An all-zero exercise still draws, on the baseline.
 - R-CMP-GRAPH-4 (dots): only the opened session is drawn as dots (bigger, in
   their line's colour, no vertical line), on every graph that has a point for
-  it; none when it recorded no sets of that exercise. Other sessions get no
-  dot, except the selected session's two dots while its tooltips are open,
+  it; none when it recorded no sets of that exercise, or when the range
+  leaves it out. Other sessions get no dot, except the selected session's two
+  dots while its tooltips are open (never in a dense graph, R-CMP-GRAPH-13),
   and a graph with a single session always draws its dots.
 - R-CMP-GRAPH-5 (coincident points): a session's red point is lifted slightly
   above its true position only when it would otherwise visually coincide with
@@ -465,8 +497,9 @@ Reachable only for completed sessions.
 - R-CMP-GRAPH-6 (plot area): the rectangle in which points can be plotted
   (from the weight labels to the right end of the baseline, from the top of
   the axis down to the baseline) is the graph's only touch target.
-- R-CMP-GRAPH-7 (selection): tapping anywhere in the plot area selects the
-  session horizontally nearest to the tap (height and line are ignored) and
+- R-CMP-GRAPH-7 (selection): in a graph that is not dense, tapping anywhere
+  in the plot area selects the session horizontally nearest to the tap
+  (height and line are ignored; the more recent one on an exact tie) and
   opens **both** its tooltips, with series ("Heaviest" / "Average") and exact
   weight in kg: heaviest right above its red point, average right below its
   blue point. They are **stacked** ("Heaviest" above "Average") instead when
@@ -482,6 +515,33 @@ Reachable only for completed sessions.
   starting in its plot area nearest to the selected session moves the
   selection with the finger (always the nearest session) and it stays where
   the drag ends; other horizontal drags in a plot area change nothing.
-  Vertical drags scroll the list. A horizontal swipe that starts in a plot
-  area never switches tabs (R-SESS-1); one starting elsewhere (including a
-  graph's axis labels) does.
+  Vertical drags scroll the list. A horizontal swipe that starts in the plot
+  area of a graph that is not dense never switches tabs (R-SESS-1); one
+  starting elsewhere (including a graph's axis labels, the date controls, or
+  a dense graph's plot area) does.
+- R-CMP-GRAPH-10 (time axis): the x axis is **linear in session start
+  time**, oldest at the left end of the plot area, newest at the right end,
+  except where a pause is cut (R-CMP-GRAPH-11). A single plotted session, or
+  sessions that all started at the same instant, sit in the middle.
+- R-CMP-GRAPH-11 (cuts): gaps between consecutive plotted sessions are
+  measured in days; the **typical gap** is their median, at least 1 day. A
+  gap longer than **max(14 days, 4 × typical)** is a cut: drawn one typical
+  gap wide, with a vertical dotted gray line across the plot area in its
+  middle, under the lines; both lines still join the sessions on either
+  side (solid/dotted per R-CMP-GRAPH-2). Cuts are computed on the sessions
+  actually plotted (after the range and the switch, R-SESS-3), so three
+  sessions or fewer never have one, and a dense graph has none.
+- R-CMP-GRAPH-12 (selected date): while a session's tooltips are open, its
+  start date is shown as `"dd/mm/yy"` (local calendar day, any locale) on the
+  x axis, centred under the session but kept inside the plot area's width,
+  joined by a vertical line to the higher of its two points; the line is
+  drawn under the tooltips. A first or last date label it would overlap is
+  hidden while it is shown, and comes back when the tooltips close.
+- R-CMP-GRAPH-13 (dense): a graph plotting **more than 40 sessions** is
+  dense, decided per graph from the sessions actually plotted. It draws only
+  the weight axis, the legend, the first and last date labels, both lines at
+  their chronological positions with no cuts, the opened session's dots, and
+  the caption `"More than 40 sessions: narrow the range for details"`. It has
+  no tooltips, no selection and no touch handling: taps do nothing,
+  horizontal swipes switch tabs, vertical drags scroll the list. Exactly 40
+  sessions is a normal graph.

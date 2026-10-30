@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler";
-import Svg, { Circle, G, Line, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
+import { formatShortDate } from "@/utils/date";
+import { layoutTimeline, nearestIndex } from "@/utils/graph-time";
 import { formatWeight } from "@/utils/weight";
 
 /** One session of the exercise: the average and heaviest weight of its sets. */
@@ -23,7 +25,7 @@ export interface ProgressGraphProps {
   points: GraphPoint[];
   /** Index of the viewed session in `points`, or -1 when it has none. */
   currentIndex: number;
-  /** Index of the session whose tooltips are open, or null. */
+  /** Index of the session whose tooltips are open, or null. A dense graph ignores it. */
   selected?: number | null;
   /** Called with the next selection: a session's index, or null to close the tooltips. */
   onSelectedChange?: (point: number | null) => void;
@@ -31,8 +33,20 @@ export interface ProgressGraphProps {
 
 export type SeriesKey = "max" | "average";
 
+/** A graph with more sessions than this is dense: lines only, no touch handling. */
+export const DENSE_SESSIONS = 40;
+
 const HEIGHT = 180;
 const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
+/** Baseline of the date labels, in the bottom padding. */
+const DATE_Y = HEIGHT - 8;
+/**
+ * Estimated widths (px) of the selected session's "dd/mm/yy" date and of an
+ * edge date label ("28 Jun"): `react-native-svg` cannot measure text, so they
+ * are generous constants for the fixed formats.
+ */
+const DATE_LABEL_WIDTH = 50;
+const EDGE_LABEL_WIDTH = 56;
 /** Heaviest-weight line; the average line is the app accent. */
 const RED = "#e5484d";
 /** Dot radius, and the bigger one for the viewed session. */
@@ -106,16 +120,38 @@ function shortDate(iso: string): string {
 }
 
 /**
- * Presentational line graph (x: sessions, equally spaced; y: weight in kg)
- * with two lines, red for the heaviest weight and blue for the average, and a
- * legend. The y axis starts at 0 kg, drawn as the baseline (the only guide
- * line), and tops out at the next multiple of 5 above the heaviest weight,
- * labelled at 0, half and top; a session's red point is drawn `RED_OFFSET` px
- * high only when it is less than `RED_OFFSET` px from its blue one, so it
- * never hides under blue. On both lines a segment is solid when both its ends
- * are `own`, dotted otherwise. Only the viewed session is drawn as dots,
- * bigger, in their line's colour; the `selected` session's dots (and a lone
- * session's) are drawn too.
+ * Path data of one series through `xy` (oldest first): `solid` holds the
+ * segments whose two ends are `own`, `dotted` the others, and consecutive
+ * segments of the same kind share one subpath. Either may be empty.
+ */
+function seriesPaths(xy: [number, number][], own: boolean[]) {
+  const d = { solid: "", dotted: "" };
+  let last: keyof typeof d | null = null;
+  for (let i = 1; i < xy.length; i++) {
+    const kind = own[i - 1] && own[i] ? "solid" : "dotted";
+    if (kind !== last) d[kind] += `M${xy[i - 1][0]},${xy[i - 1][1]}`;
+    d[kind] += `L${xy[i][0]},${xy[i][1]}`;
+    last = kind;
+  }
+  return d;
+}
+
+/** True when the horizontal spans `[a0, a1]` and `[b0, b1]` intersect. */
+const overlaps = ([a0, a1]: [number, number], [b0, b1]: [number, number]) => a0 < b1 && b0 < a1;
+
+/**
+ * Presentational line graph (x: session start time; y: weight in kg) with two
+ * lines, red for the heaviest weight and blue for the average, and a legend.
+ * Sessions sit at their chronological position (`layoutTimeline`), labelled
+ * with the first and last dates; a long pause is cut to one typical gap and
+ * marked by a vertical dotted gray line. The y axis starts at 0 kg, drawn as
+ * the baseline (the only guide line), and tops out at the next multiple of 5
+ * above the heaviest weight, labelled at 0, half and top; a session's red
+ * point is drawn `RED_OFFSET` px high only when it is less than `RED_OFFSET`
+ * px from its blue one, so it never hides under blue. On both lines a segment
+ * is solid when both its ends are `own`, dotted otherwise. Only the viewed
+ * session is drawn as dots, bigger, in their line's colour; the `selected`
+ * session's dots (and a lone session's) are drawn too.
  *
  * Only the plot area takes touches, by horizontal position alone: a tap
  * selects the nearest session, or closes when that is the `selected` one; a
@@ -126,18 +162,27 @@ function shortDate(iso: string): string {
  * above its red point and Average below its blue one, each placed as for a
  * lone dot, or stacked (Heaviest above Average) when its points are within
  * `BOTH_WITHIN` px or the two boxes would overlap or cover the other dot.
- * Tooltips are kept inside the plot area (`placeTooltips`).
+ * Tooltips are kept inside the plot area (`placeTooltips`). The selected
+ * session's date ("dd/mm/yy") sits on the axis under it, kept inside the plot
+ * area's width and joined to its higher point by a vertical line under the
+ * tooltips; an edge date label it would overlap is hidden meanwhile.
+ *
+ * With more than `DENSE_SESSIONS` points the graph is dense: no cuts, no
+ * touch handling (so the pager takes horizontal swipes), no selection, only
+ * the viewed session's dots, and a caption asking to narrow the range.
  */
-export function ProgressGraph({ points, currentIndex, selected, onSelectedChange }: ProgressGraphProps) {
+export function ProgressGraph({ points, currentIndex, selected: selectedProp, onSelectedChange }: ProgressGraphProps) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
+  const dense = points.length > DENSE_SESSIONS;
+  const selected = dense ? null : (selectedProp ?? null);
 
   // The next multiple of 5 strictly above the heaviest weight (0 kg → 5).
-  const yMax = (Math.floor(Math.max(...points.map((p) => p.max)) / 5) + 1) * 5;
+  const yMax = (Math.floor(points.reduce((top, p) => Math.max(top, p.max), 0) / 5) + 1) * 5;
   const plotW = Math.max(0, width - PAD.left - PAD.right);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const x = (i: number) =>
-    PAD.left + (points.length === 1 ? plotW / 2 : (i / (points.length - 1)) * plotW);
+  const timeline = layoutTimeline(points.map((p) => Date.parse(p.date)), { cut: !dense });
+  const x = (i: number) => PAD.left + timeline.x[i] * plotW;
   const y = (w: number) => PAD.top + (1 - w / yMax) * plotH;
   const ticks = [0, yMax / 2, yMax];
   const dotR = (i: number) => (i === currentIndex ? CURRENT_DOT_R : DOT_R);
@@ -147,9 +192,8 @@ export function ProgressGraph({ points, currentIndex, selected, onSelectedChange
   const redOffset = (p: GraphPoint) => (y(p.average) - y(p.max) < RED_OFFSET ? RED_OFFSET : 0);
   /** Where a point is drawn: lines, dots and tooltips all use it. */
   const pointY = (p: GraphPoint, key: SeriesKey) => y(p[key]) - (key === "max" ? redOffset(p) : 0);
-  /** The session horizontally nearest to `px`, in plot-area coordinates; sessions are equally spaced. */
-  const nearest = (px: number) =>
-    points.length === 1 ? 0 : Math.min(points.length - 1, Math.max(0, Math.round((px / plotW) * (points.length - 1))));
+  /** The session horizontally nearest to `px`, in plot-area coordinates. */
+  const nearest = (px: number) => nearestIndex(timeline.x, plotW > 0 ? px / plotW : 0);
 
   // Read by the drag callbacks, which are built once so the re-renders a drag
   // causes never rebuild the active gesture.
@@ -205,6 +249,29 @@ export function ProgressGraph({ points, currentIndex, selected, onSelectedChange
     };
   })();
 
+  // The selected session's date: centred under it but kept inside the plot
+  // area's width, with its connector up to the higher of its two points.
+  const date = (() => {
+    if (selected == null || !selectedPoint) return null;
+    const half = DATE_LABEL_WIDTH / 2;
+    const center = Math.max(PAD.left + half, Math.min(x(selected), width - PAD.right - half));
+    return {
+      text: formatShortDate(selectedPoint.date),
+      center,
+      span: [center - half, center + half] as [number, number],
+      lineX: x(selected),
+      lineTop: Math.min(pointY(selectedPoint, "max"), pointY(selectedPoint, "average")),
+    };
+  })();
+  const lastIndex = points.length - 1;
+  // Edge labels as anchored below: a lone session's is centred, otherwise
+  // the first starts at the left end and the last ends at the right end.
+  const firstSpan: [number, number] =
+    lastIndex === 0 ? [x(0) - EDGE_LABEL_WIDTH / 2, x(0) + EDGE_LABEL_WIDTH / 2] : [x(0), x(0) + EDGE_LABEL_WIDTH];
+  const lastSpan: [number, number] = [x(lastIndex) - EDGE_LABEL_WIDTH, x(lastIndex)];
+  const showFirst = !date || !overlaps(firstSpan, date.span);
+  const showLast = lastIndex > 0 && (!date || !overlaps(lastSpan, date.span));
+
   return (
     <View style={styles.graph}>
       <View style={styles.legend}>
@@ -234,45 +301,78 @@ export function ProgressGraph({ points, currentIndex, selected, onSelectedChange
                 {`${formatWeight(tick)} kg`}
               </SvgText>
             ))}
-            {SERIES.map(({ key, color }) => (
-              <G key={key}>
-                {points.slice(1).map((p, i) => (
-                  <Line
-                    key={`s${i}`}
-                    x1={x(i)}
-                    y1={pointY(points[i], key)}
-                    x2={x(i + 1)}
-                    y2={pointY(p, key)}
-                    stroke={color}
-                    strokeWidth={2}
-                    strokeDasharray={points[i].own && p.own ? undefined : "2,5"}
-                    strokeLinecap="round"
-                  />
-                ))}
-                {points.map((p, i) =>
-                  hasDots(i) ? (
-                    <Circle
-                      key={`p${i}`}
-                      cx={x(i)}
-                      cy={pointY(p, key)}
-                      r={dotR(i)}
-                      fill={p.own ? color : theme.background}
-                      stroke={color}
-                      strokeWidth={2}
-                    />
-                  ) : null,
-                )}
-              </G>
-            ))}
-            <SvgText x={x(0)} y={HEIGHT - 8} fontSize={11} fill={theme.textSecondary} textAnchor={points.length === 1 ? "middle" : "start"}>
-              {shortDate(points[0].date)}
-            </SvgText>
-            {points.length > 1 && (
-              <SvgText x={x(points.length - 1)} y={HEIGHT - 8} fontSize={11} fill={theme.textSecondary} textAnchor="end">
-                {shortDate(points[points.length - 1].date)}
+            {/* Cuts and the date connector go under the series, so the data stays on top. */}
+            {timeline.cuts.map((i) => {
+              const cx = (x(i) + x(i + 1)) / 2;
+              return (
+                <Line
+                  key={`c${i}`}
+                  x1={cx}
+                  x2={cx}
+                  y1={PAD.top}
+                  y2={y(0)}
+                  stroke={theme.textSecondary}
+                  strokeOpacity={0.5}
+                  strokeWidth={1}
+                  strokeDasharray="2,4"
+                />
+              );
+            })}
+            {date && (
+              <Line
+                x1={date.lineX}
+                x2={date.lineX}
+                y1={DATE_Y - 12}
+                y2={date.lineTop}
+                stroke={theme.textSecondary}
+                strokeWidth={1}
+              />
+            )}
+            {SERIES.map(({ key, color }) => {
+              const d = seriesPaths(
+                points.map((p, i) => [x(i), pointY(p, key)]),
+                points.map((p) => p.own),
+              );
+              return (
+                <G key={key}>
+                  {d.solid !== "" && (
+                    <Path d={d.solid} fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+                  )}
+                  {d.dotted !== "" && (
+                    <Path d={d.dotted} fill="none" stroke={color} strokeWidth={2} strokeDasharray="2,5" strokeLinecap="round" />
+                  )}
+                  {points.map((p, i) =>
+                    hasDots(i) ? (
+                      <Circle
+                        key={`p${i}`}
+                        cx={x(i)}
+                        cy={pointY(p, key)}
+                        r={dotR(i)}
+                        fill={p.own ? color : theme.background}
+                        stroke={color}
+                        strokeWidth={2}
+                      />
+                    ) : null,
+                  )}
+                </G>
+              );
+            })}
+            {showFirst && (
+              <SvgText x={x(0)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor={lastIndex === 0 ? "middle" : "start"}>
+                {shortDate(points[0].date)}
               </SvgText>
             )}
-            {/* Drawn last so they sit over the lines and dots. */}
+            {showLast && (
+              <SvgText x={x(lastIndex)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor="end">
+                {shortDate(points[lastIndex].date)}
+              </SvgText>
+            )}
+            {date && (
+              <SvgText x={date.center} y={DATE_Y} fontSize={11} fontWeight="600" fill={theme.text} textAnchor="middle">
+                {date.text}
+              </SvgText>
+            )}
+            {/* Drawn last so they sit over the lines, dots and date connector. */}
             {tooltips &&
               SERIES.map((series, k) => (
                 <G key={series.key}>
@@ -296,18 +396,28 @@ export function ProgressGraph({ points, currentIndex, selected, onSelectedChange
               ))}
           </Svg>
         )}
-        {/* The plot area's touch target, over the Svg; coordinates are relative to it. */}
-        <GestureDetector gesture={drag}>
-          <Pressable
-            accessible={false}
-            onPress={(e) => {
-              const i = nearest(e.nativeEvent.locationX);
-              onSelectedChange?.(i === selected ? null : i);
-            }}
-            style={[styles.plot, { width: plotW, height: plotH }]}
-          />
-        </GestureDetector>
+        {/*
+          The plot area's touch target, over the Svg; coordinates are relative
+          to it. A dense graph has none, so swipes reach the tab pager.
+        */}
+        {!dense && (
+          <GestureDetector gesture={drag}>
+            <Pressable
+              accessible={false}
+              onPress={(e) => {
+                const i = nearest(e.nativeEvent.locationX);
+                onSelectedChange?.(i === selected ? null : i);
+              }}
+              style={[styles.plot, { width: plotW, height: plotH }]}
+            />
+          </GestureDetector>
+        )}
       </View>
+      {dense && (
+        <ThemedText themeColor="textSecondary" style={styles.caption}>
+          {`More than ${DENSE_SESSIONS} sessions: narrow the range for details`}
+        </ThemedText>
+      )}
     </View>
   );
 }
@@ -342,5 +452,8 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: PAD.left,
     top: PAD.top,
+  },
+  caption: {
+    fontSize: 12,
   },
 });

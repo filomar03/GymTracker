@@ -24,7 +24,7 @@ import {
   insertRow,
   updateRow,
 } from "@/db/repositories";
-import { localDateKey, localDayRange, localMonthRange } from "@/utils/date";
+import { localDateKey, localDayRange, localMonthRange, type UtcRange } from "@/utils/date";
 import { getChainIds, placeholders, sessionDurationSeconds } from "./chain";
 import type {
   ExerciseProgressPoint,
@@ -139,10 +139,19 @@ function lastFeedbackIn(chainIds: number[], exerciseId: number): string | null {
  * included. Each point carries the plan version that owns it so the graph can
  * draw the plan's own version solid and the rest of the chain dotted. Only
  * completed sessions contribute: a session in progress appears once completed.
+ * With `range`, only sessions that started inside `[start, end)` contribute
+ * (e.g. `localDaysRange` for whole local days); without it, the whole chain.
  */
-export function getExerciseHistory(planId: number, exerciseId: number): ExerciseProgressPoint[] {
+export function getExerciseHistory(
+  planId: number,
+  exerciseId: number,
+  range?: UtcRange,
+): ExerciseProgressPoint[] {
   const chainIds = getChainIds(planId);
   if (chainIds.length === 0) return [];
+  // Text bounds compare as instants: the only writer of `started_at`
+  // (`startSession`) stores `toISOString()`, and no seed path writes sessions.
+  const inRange = range ? " AND s.started_at >= ? AND s.started_at < ?" : "";
   return all<ExerciseProgressPoint>(
     `SELECT s.workout_id AS planVersionId, s.started_at AS date,
             ss.set_idx AS setIdx, ss.reps, ss.weight
@@ -152,9 +161,57 @@ export function getExerciseHistory(planId: number, exerciseId: number): Exercise
      JOIN Session s ON s.id = se.session_id
      WHERE s.workout_id IN (${placeholders(chainIds.length)})
        AND we.exercise_id = ?
-       AND s.ended_at IS NOT NULL
+       AND s.ended_at IS NOT NULL${inRange}
      ORDER BY s.started_at ASC, s.id ASC, ss.set_idx ASC, ss.id ASC`,
-    [...chainIds, exerciseId],
+    range ? [...chainIds, exerciseId, range.start, range.end] : [...chainIds, exerciseId],
+  );
+}
+
+/**
+ * Whether `exerciseId` has any recorded set in a completed session of
+ * `planId`'s chain, whatever the date: tells "nothing in the range" from
+ * "nothing at all".
+ */
+export function hasExerciseHistory(planId: number, exerciseId: number): boolean {
+  const chainIds = getChainIds(planId);
+  if (chainIds.length === 0) return false;
+  return (
+    get<{ found: number }>(
+      `SELECT 1 AS found
+       FROM SessionSet ss
+       JOIN SessionExercise se ON se.id = ss.sess_ex_id
+       JOIN WorkoutExercise we ON we.id = se.wk_ex_id
+       JOIN Session s ON s.id = se.session_id
+       WHERE s.workout_id IN (${placeholders(chainIds.length)})
+         AND we.exercise_id = ?
+         AND s.ended_at IS NOT NULL
+       LIMIT 1`,
+      [...chainIds, exerciseId],
+    ) !== null
+  );
+}
+
+/**
+ * `started_at` of the most recent completed session of any version of
+ * `planId`'s chain that started after `afterIso` and no later than
+ * `untilIso`, or null when there is none.
+ */
+export function getLatestChainSessionStart(
+  planId: number,
+  afterIso: string,
+  untilIso: string,
+): string | null {
+  const chainIds = getChainIds(planId);
+  if (chainIds.length === 0) return null;
+  return (
+    get<{ latest: string | null }>(
+      `SELECT MAX(started_at) AS latest
+       FROM Session
+       WHERE workout_id IN (${placeholders(chainIds.length)})
+         AND ended_at IS NOT NULL
+         AND started_at > ? AND started_at <= ?`,
+      [...chainIds, afterIso, untilIso],
+    )?.latest ?? null
   );
 }
 

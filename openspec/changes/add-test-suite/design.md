@@ -2,78 +2,122 @@
 
 ## Context
 
-See proposal.md (Why) for motivation and `specs/automated-testing/spec.md` for the requirements. This section covers only the facts that shape the harness.
+See proposal.md (Why) for motivation, `specs/automated-testing/spec.md` for the requirements, and `test-catalog.md` for every test case. This section covers only the facts that shape the harness.
 
-- **Data access is synchronous.** `src/db/client.ts` wraps the sync API of `expo-sqlite`: `openDatabaseSync`, `execSync`, `runSync` (for `lastInsertRowId`), `getAllSync`, `getFirstSync` and `withTransactionSync`. `getDb()` caches one handle and runs `PRAGMA foreign_keys = ON; SCHEMA` only the first time. `transaction()` joins an enclosing transaction through a module-level depth counter.
-- **Services are the only DB users** (R-LAYER-1/2). Screens call them synchronously inside `attempt()`, which turns a thrown error into a dialog. As a result, nearly every rule can be tested at the service level against real SQL, and screen tests can check the database state left after a user action.
-- **Some state lives at module level and outlives a render**: the dialog queue (`src/components/dialog.tsx`), the tracking `timerCache` (`src/utils/tracking-timers.ts`) and the client's cached handle and transaction depth.
-- **Time comes from `Date`**: `new Date().toISOString()` for `started_at`/`ended_at`, `Date.now()` for timer deadlines, and a 250 ms `setInterval` tick. Day keys are the first 10 characters of a UTC ISO string. Display strings use the device locale (`toLocale*String(undefined, …)`).
-- **Native-only pieces**: the community slider, `expo-symbols`, `react-native-svg`, Reanimated 4 with worklets, gesture-handler 3 hook gestures, `Vibration`, `AppState`, and the local `modules/volume-key`. `requireOptionalNativeModule` returns null off-device, so `captureVolumeDown` already does nothing there.
-- **Expo SDK 58**: `jest-expo` requires Jest 30, and `expo-router/testing-library` requires `@testing-library/react-native` ≥ 14. `renderRouter` and the `testRouter` methods are async (verified against docs.expo.dev for v58). Test files must not live in `src/app/`. The Expo docs recommend against snapshot tests.
+- **Data access is synchronous.** `src/db/client.ts` wraps the sync API of `expo-sqlite`: `openDatabaseSync`, `execSync`, `runSync` (for `lastInsertRowId`), `getAllSync`, `getFirstSync` and `withTransactionSync`.
+  - `getDb()` caches one handle and runs `PRAGMA foreign_keys = ON; SCHEMA` only the first time.
+  - `transaction()` joins an enclosing transaction through a module-level depth counter.
+  - SPEC-LLM-v2 §3.6 lists an async service layer as a future item.
+- **Services are the only DB users** (R-LAYER-1/2). Screens call them synchronously inside `attempt()`, which turns a thrown error into a dialog. Nearly every rule can therefore be tested at the service level against real SQL, and screen tests can check the database state left after a user action.
+- **Some state lives at module level and outlives a render**: the dialog queue (`src/components/dialog.tsx`), the tracking `timerCache` (`src/utils/tracking-timers.ts`), and the client's cached handle and transaction depth.
+- **Time and time zone.**
+  - Instants are stored as UTC ISO text (`new Date().toISOString()`).
+  - A session's day is the *local* calendar day of its start (R-DB-TIME, R-SES-DAY). `src/utils/date.ts` turns local days and months into UTC `[start, end)` ranges (`localDayRange`, `localMonthRange`), which are 23 h or 25 h long on DST days.
+  - Timer deadlines use `Date.now()`, ticked every 250 ms.
+  - Display strings use the device locale (`toLocale*String(undefined, …)`).
+- **Native-only pieces**:
+  - the community slider and `expo-symbols`
+  - `react-native-svg`
+  - Reanimated 4 with worklets, and gesture-handler 3 hook gestures (the plan-form drag, the swipe pager, the graph's plot-area pan)
+  - `Vibration` and `AppState`
+  - the local `modules/volume-key`: `requireOptionalNativeModule` returns null off-device, so `captureVolumeDown` already does nothing there.
+- **Expo SDK 58**:
+  - `jest-expo` requires Jest 30, and `expo-router/testing-library` requires `@testing-library/react-native` ≥ 14.
+  - `renderRouter` and the `testRouter` methods are async (verified against docs.expo.dev for v58).
+  - Test files must not live in `src/app/`.
+  - The Expo docs recommend against snapshot tests.
 - **No test tooling exists yet.** Node is 24, so `node:sqlite` (`DatabaseSync`) is available with no flag.
 
 ## Goals / Non-Goals
 
 **Goals:**
 - One harness for both kinds of test. Service tests and screen tests share the same real-SQL database and the same consistency checker, so every screen interaction can also be checked at the data level.
-- Tests check outcomes (rows in the database, visible text, navigation), not calls. They keep working when the `add-debug-logging` change wraps the service functions.
-- Failures can be reproduced: fixed TZ and locale, a fake clock, seeded randomness.
+- Tests check outcomes (rows in the database, visible text, navigation), not calls. They keep working when `add-debug-logging` wraps the service functions, and when the service layer becomes async.
+- Failures can be reproduced: a fixed locale, a controlled time zone, a fake clock and seeded randomness.
+- Every test traces back to a catalogue entry that says why it exists.
 
 **Non-Goals:**
-- Testing native rendering, worklet execution, real gestures or animation frames. Their JavaScript callbacks and the pure math behind them are tested instead.
+- Testing native rendering, worklet execution, real gestures or animation frames. Their JavaScript callbacks and the pure math behind them are tested instead, and a manual device checklist (catalogue §8) covers the rest.
 - Testing the web build (`*.web.ts` variants) or the Android `volume-key` Kotlin code.
 - Mutation testing and performance benchmarks.
 
 ## Decisions
 
 ### D1. Runner: `jest-expo` preset on Jest 30
-`jest-expo` uses the app's own Babel preset (React Compiler included) and ships React Native module mocks. It is the documented path for SDK 58. *Alternatives:* Vitest has no first-class React Native or Expo transform. A bare `react-native` Jest preset misses the Expo module mocks. Config goes in `jest.config.js` rather than `package.json` so it can carry comments, `globalSetup`, setup files and coverage settings. Install with `npx expo install jest-expo jest @types/jest @testing-library/react-native --dev`, which picks SDK-compatible versions.
+`jest-expo` uses the app's own Babel preset (React Compiler included) and ships React Native module mocks. It is the documented path for SDK 58.
 
-### D2. SQLite: a `node:sqlite` adapter in place of `expo-sqlite`
+*Alternatives:* Vitest has no first-class React Native or Expo transform, and a bare `react-native` Jest preset misses the Expo module mocks.
+
+Config goes in `jest.config.js`, not `package.json`, so it can carry comments, `globalSetup`, setup files and coverage settings. Install with `npx expo install jest-expo jest @types/jest @testing-library/react-native --dev`, which picks SDK-compatible versions.
+
+### D2. SQLite: a strict `node:sqlite` adapter in place of `expo-sqlite`
 `jest.config.js` maps `expo-sqlite` to `test/sqlite/expo-sqlite.ts`. Its `openDatabaseSync()` returns an object that implements exactly the methods `client.ts` uses, on top of `DatabaseSync(':memory:')`:
 - `execSync(sql)` → `exec`
-- `runSync(sql, params)` → `{ lastInsertRowId, changes }`
+- `runSync(sql, params)` → `{ lastInsertRowId, changes }`. `lastInsertRowId` is the connection's last insert rowid, also after an UPDATE or DELETE, as in SQLite and expo-sqlite. Apply verifies this against the expo-sqlite source and corrects the "0 for non-INSERT" comment in `client.ts`.
 - `getAllSync` → rows copied into plain objects (`node:sqlite` returns null-prototype objects, which break `toEqual`)
 - `getFirstSync` → first row or `null`
-- `withTransactionSync(fn)` → `BEGIN` / `COMMIT`, with `ROLLBACK` and rethrow on error. This matches expo-sqlite.
+- `withTransactionSync(fn)` → `BEGIN` / `COMMIT`, with `ROLLBACK` and rethrow on error, matching expo-sqlite.
 
-The real code path in `client.ts` and `repositories.ts` therefore runs unmodified. *Alternatives:*
+**Strict binding.** Before binding, the adapter checks every parameter:
+- a string, a finite number or null passes
+- `undefined`, `±Infinity`, a boolean or an object throws, naming the SQL and the parameter index
+- `NaN` is bound as NULL, as expo-sqlite does, but is recorded. The global `afterEach` fails the test unless the test called `allowNaNBind()` (only the SG-11 characterization tests do)
+
+This makes the SQL boundary the single place where anything the UI might send is caught, whatever path it took.
+
+The real code in `client.ts` and `repositories.ts` therefore runs unmodified.
+
+*Alternatives:*
 - Mocking `@/db/client` with JavaScript arrays: it would not test the SQL, which holds the recursive chain CTE, ordering, unique indexes and foreign keys.
 - `better-sqlite3`: a native build dependency the project doesn't need on Node ≥ 22.13.
 - `sql.js`: initialises asynchronously and runs slower.
 
-`__tests__/db/adapter-contract.test.ts` pins the semantics the services rely on: `lastInsertRowId`, `getFirstSync` → `null`, NaN binds as NULL, a REAL column round-trips its value, a rollback discards writes, and a Promise-returning callback is rejected by `transaction()`.
+`__tests__/db/adapter-contract.test.ts` pins the semantics the services rely on (catalogue §2.1).
 
 ### D3. A fresh database per test without resetting modules
-`getDb()` caches its handle, so the adapter returns one long-lived wrapper and `test/db.ts#resetDb()` swaps the `DatabaseSync` inside it. Because `getDb()` migrates only once, `resetDb()` itself runs `PRAGMA foreign_keys = ON` plus the app's exported `SCHEMA`. A global `beforeEach` (in `test/setup/after-env.ts`) calls `resetDb()`, clears `timerCache` and asserts `transactionDepth` is back to 0, checked through behaviour: a fresh `transaction()` commits. *Alternative:* `jest.resetModules()` before each test. It would give rendered components a different dialog store and `timerCache` from the ones the test imports, and it is slow.
+`getDb()` caches its handle, so the adapter returns one long-lived wrapper, and `test/db.ts#resetDb()` swaps the `DatabaseSync` inside it. Because `getDb()` migrates only once, `resetDb()` itself runs `PRAGMA foreign_keys = ON` plus the app's exported `SCHEMA`.
+
+A global `beforeEach` (in `test/setup/after-env.ts`) does three things:
+- calls `resetDb()`
+- clears `timerCache` and the recorded `NaN` binds
+- checks, through behaviour, that `transactionDepth` is back to 0: a fresh `transaction()` commits
+
+*Alternative:* `jest.resetModules()` before each test. It would give rendered components a different dialog store and `timerCache` from the ones the test imports, and it is slow.
 
 ### D4. The consistency checker is SQL run in a global `afterEach`
-`test/invariants.ts#assertDbConsistent()` runs a fixed list of queries and reports every violation found, with row ids. The list:
-- `PRAGMA foreign_key_check`
-- `PRAGMA integrity_check`
-- R-INV-1: duplicate `parent_id`
-- R-INV-2: more than one active plan per chain, or an active plan that has a child
-- R-INV-3: a hidden plan with no session and no child
-- R-INV-4: more than one session with `ended_at` NULL
-- every plan resolves to a chain that contains it (no cycles)
-- `WorkoutExercise.position` runs 1..n per plan
-- `SessionExercise.wk_ex_id` belongs to the session's own `workout_id`, with one per plan exercise
-- `SessionSet.set_idx` runs 1..sets per session exercise, with no duplicates (the schema has no unique index for this)
-- weights finite, ≥ 0 and equal to `round(w, 3)`
-- reps integer ≥ 0
-- feedback is NULL or non-blank
-- titles and names non-blank and trimmed
-- `ended_at ≥ started_at`
+`test/invariants.ts#assertDbConsistent()` runs a fixed list of named checks and reports every violation found, with row ids:
+- `foreign-keys`: `PRAGMA foreign_key_check`
+- `integrity`: `PRAGMA integrity_check`
+- `R-INV-1`: duplicate `parent_id`
+- `R-INV-2`: more than one active plan per chain, or an active plan that has a child
+- `R-INV-3`: a hidden plan with no session and no child
+- `R-INV-4`: more than one session with `ended_at` NULL
+- `chain-acyclic`: every plan resolves to a chain that contains it
+- `positions`: `WorkoutExercise.position` runs 1..n per plan
+- `session-shape`: each `SessionExercise.wk_ex_id` belongs to the session's own `workout_id`, with one per plan exercise
+- `set-indexes`: `SessionSet.set_idx` runs 1..sets per session exercise, with no duplicates (the schema has no unique index for this)
+- `weights`: finite, ≥ 0 and equal to `round(w, 3)` (R-DB-WEIGHT)
+- `reps`: integer ≥ 0
+- `feedback`: NULL or non-blank
+- `names`: titles and names non-blank and trimmed
+- `ended-before-started`: `ended_at ≥ started_at`
 
-It runs in a global `afterEach`, so every test is checked by default. Multi-step tests also call it between steps. Tests that build a corrupt database on purpose (the cycle case of `getChainIds`) opt out with `allowInconsistentDb()`.
+It runs in a global `afterEach`, so every test is checked by default; multi-step tests also call it between steps.
+
+`allowInconsistentDb(...checks)` opts a test out of the named checks only. Two kinds of test use it:
+- tests that build a corrupt database on purpose, such as the cycle case of `getChainIds` (`chain-acyclic`, `R-INV-2`)
+- tests that move the clock backwards before KB-12 is fixed (`ended-before-started`)
+
+Opting out of everything is not possible.
 
 ### D5. "Nothing persisted" by snapshot, failures injected by trigger
 - `snapshotDb()` reads all six tables ordered by id. `expectRejectedUnchanged(fn, message?)` takes a snapshot, expects `fn` to throw (optionally matching `message`), then expects an identical snapshot.
-- `failOn(table, 'INSERT' | 'UPDATE' | 'DELETE', whenSql?)` creates a `TEMP TRIGGER … BEGIN SELECT RAISE(ABORT, 'injected'); END`. It makes the *n*-th write of a real operation fail inside the real transaction (for example, the third `SessionSet` insert of `startSession`, the `hidden = 1` update of `modifyPlan`, or the ancestor delete of the deferred walk).
-- *Alternative:* `jest.spyOn` on repository functions so they throw. That is tied to the module structure, does not survive the logging wrappers, and would not prove the SQL transaction rolls back.
+- `failOn(table, 'INSERT' | 'UPDATE' | 'DELETE', whenSql?)` creates a `TEMP TRIGGER … BEGIN SELECT RAISE(ABORT, 'injected'); END`. It makes the *n*-th write of a real operation fail inside the real transaction (catalogue SA-01).
+
+*Alternative:* `jest.spyOn` on repository functions so that they throw. That is tied to the module structure, does not survive the logging wrappers or an async rewrite, and would not prove the SQL transaction rolls back.
 
 ### D6. Write auditing by trigger, not spies
-`recordWrites()` installs TEMP triggers that log every INSERT, UPDATE and DELETE on the six tables into a temp `_audit` table (table, op, row id, changed columns). Rules about which values get written are checked against it:
+`recordWrites()` installs TEMP triggers that log every INSERT, UPDATE and DELETE on the six tables into a temp `_audit` table (table, operation, row id, changed columns). Rules about which values get written are checked against it:
 - R-SESS-4: only changed values are written.
 - R-TRK-14: Complete writes no set values.
 - R-TRK-5: a cascade writes only sets without history.
@@ -82,40 +126,63 @@ It runs in a global `afterEach`, so every test is checked by default. Multi-step
 These tests stay independent of how services are wrapped or imported.
 
 ### D7. Time, time zone and locale
-- `test/setup/global-setup.js` sets `TZ=UTC` and `LANG=en_GB.UTF-8` before the workers start, so `toLocale*String(undefined, …)` produces day-first, 24 h strings (`"21 Oct"`, `"14:32"`), the same forms the spec strings use. The SG-1 test sets `process.env.TZ = 'Europe/Rome'` at runtime (Node re-reads it) and restores it.
-- DB tests use Jest modern fake timers. `test/factories.ts#at(iso)` calls `jest.setSystemTime`, so `started_at`, `ended_at`, MRU order and durations are exact.
+- `test/setup/global-setup.js` sets `TZ=UTC` and `LANG=en_GB.UTF-8` before the workers start, so `toLocale*String(undefined, …)` produces day-first, 24 h strings (`"21 Oct"`, `"14:32"`). It verifies the result and fails fast if ICU ignores `LANG`.
+- `test/time.ts#withTimeZone(tz, fn)` sets `process.env.TZ` (Node re-reads it), runs `fn` and restores it. `describe.each(ZONES)` runs the locality tests (catalogue §3.10) over these zones:
+  - `UTC`
+  - `Europe/Rome` (DST)
+  - `America/Los_Angeles` (negative offset)
+  - `Asia/Kolkata` (+5:30)
+  - `Asia/Kathmandu` (+5:45)
+  - `Pacific/Kiritimati` (+14)
+
+  A guard test checks that changing `TZ` really changes `getTimezoneOffset()`, so a platform that ignores it fails loudly instead of passing vacuously.
+- DB tests use Jest modern fake timers. `test/factories.ts#at(iso)` calls `jest.setSystemTime`, so `started_at`, `ended_at`, MRU order and durations are exact. A clock moved backwards is just an earlier `at(...)`.
 - Timer tests advance with `await act(() => jest.advanceTimersByTimeAsync(ms))`.
 - History fixtures go through the real `startSession → updateSet → completeSession` path at chosen instants (`trackSession(planId, { at, sets, feedback, end })`). Rows are never inserted by hand, so seeds and feedback are produced exactly as in the app.
+- Two sessions in one test always get distinct instants: timer keys and graph points are keyed by start time.
 
 ### D8. Randomized sequences: a built-in seeded PRNG, no `fast-check`
 `test/random.ts` implements mulberry32. `__tests__/services/random-sequences.test.ts` draws weighted operations:
 - create (valid and invalid input)
 - modify (clone, title-only, tips-only)
-- delete
-- reactivate
-- start
-- updateSet (valid and invalid)
-- setFeedback
-- complete
-- deleteSession
+- delete and reactivate
+- start, updateSet (valid and invalid), setFeedback, complete and deleteSession
 - runDeferredHardDelete
+- a forward clock advance
+- one time-zone switch per run
 
-Ids are drawn from existing plans and sessions, archived ones, and bogus ids. After each step it runs `assertDbConsistent()`. If the step threw, it also checks that the snapshot is unchanged. A failure message names the seed, the step index and the operation. The default run is 6 seeds × 250 steps; `TEST_SEEDS=…` runs other seeds locally. *Alternative:* `fast-check` would add a dependency for shrinking, which a 250-step operation log does not need.
+Ids are drawn from existing plans and sessions, archived ones, and bogus ids.
+- After each step, the test runs `assertDbConsistent()`.
+- If the step threw, it also checks that the snapshot is unchanged.
+- A failure message names the seed, the step index and the operation.
+
+The default run is 6 seeds × 250 steps, and `TEST_SEEDS=…` runs other seeds locally. Backward clock moves join the mix once KB-12 is fixed.
+
+*Alternative:* `fast-check` would add a dependency for shrinking, which a 250-step operation log does not need.
 
 ### D9. Screens render through the real router and layouts
-`test/render.tsx#renderApp(initialUrl)` calls `renderRouter` on the real `src/app` directory (the fixture-path form), so the real root layout (`DialogHost`), the tabs layout (`InProgressSessionProvider`, `ResumeTabBar`) and the nested stacks are mounted. Navigation is asserted with `toHavePathname` and `toHaveSearchParams`, and pushed and popped with an awaited `testRouter`. If the fixture form can't load `src/app` under Jest, the fallback is the inline-map form with the real route modules imported by path; the helper API stays the same. Leaf components (dialog host, rest timer, set row, graph, calendar, picker, replay view, plan form) are rendered directly with `render`. Queries prefer `getByRole`, `getByLabelText` and `getByText`, which the code already exposes through `accessibilityLabel`s (for example `More reps for set 2`, `Start rest timer` and `Delete exercise`).
+`test/render.tsx#renderApp(initialUrl)` calls `renderRouter` on the real `src/app` directory (the fixture-path form). The real root layout (`DialogHost`), the tabs layout (`InProgressSessionProvider`, `ResumeTabBar`) and the nested stacks are therefore mounted.
+- Navigation is asserted with `toHavePathname` and `toHaveSearchParams`, and pushed and popped with an awaited `testRouter`.
+- If the fixture form can't load `src/app` under Jest, the fallback is the inline-map form with the real route modules imported by path; the helper API stays the same.
+- Leaf components are rendered directly with `render`.
+- Queries prefer `getByRole`, `getByLabelText` and `getByText`, using the `accessibilityLabel`s the code already exposes. After an action, assertions use `findBy*` / `waitFor` rather than an immediate `getBy*`, so they keep working once service calls are async.
 
 ### D10. Native fakes in `test/mocks/`, all controllable
 - **`@react-native-community/slider`**: a host View with `accessibilityRole="adjustable"` that carries `minimumValue`, `maximumValue`, `value` and `step`. Tests fire `slidingComplete` and `valueChange`.
 - **`expo-symbols`**: `SymbolView` becomes a plain View.
-- **`react-native-svg`**: use `jest-expo`'s mock if one exists. Otherwise each element becomes a host component that keeps its props, so `Circle` `onPress` can be fired and `strokeDasharray`, `r` and `fill` can be read.
+- **`react-native-svg`**: `jest-expo`'s mock if one exists; otherwise each element becomes a host component that keeps its props, so `strokeDasharray`, `r` and `fill` can be read.
 - **`@/modules/volume-key`**: `captureVolumeDown` records the armed callback. `pressVolumeDown()` fires it, and `isVolumeArmed()` reports whether it is armed.
 - **`Vibration`**: `jest.spyOn(Vibration, 'vibrate' | 'cancel')`.
-- **`AppState`**: a fake `addEventListener` that records listeners, plus `setAppState('background' | 'active')`.
+- **`AppState`**: a fake `addEventListener` that records listeners, plus `setAppState('background' | 'inactive' | 'active')`.
 - **`expo-splash-screen` and `AnimatedSplashOverlay`**: no-ops, because the overlay would sit over every screen.
 - **Reanimated, worklets and gesture-handler**: their official Jest setups, checked against the installed versions' docs at apply time.
 
-Drag-to-reorder is driven through `ExerciseRow`'s JavaScript callbacks (`onDragStart` / `onDragMove` / `onDragEnd`) and `onLayout` heights. The gesture-handler 3 `jest-utils` are used where they support hook gestures; otherwise the test calls the callback props on the rendered row element directly. The worklet bodies are not tested (Non-Goals).
+Gestures are driven through JavaScript callbacks:
+- the plan-form drag: `ExerciseRow`'s `onDragStart` / `onDragMove` / `onDragEnd` plus `onLayout` heights
+- the swipe pager: its `onIndexChange`
+- the graph's plot-area tap and drag: the gesture-handler 3 `jest-utils` where they support hook gestures, otherwise the handler props on the rendered element
+
+The worklet bodies are not tested (Non-Goals).
 
 ### D11. Test-only exports for pure helpers in components, never in route files
 These module-private pure functions gain `export` with no other change:
@@ -125,75 +192,108 @@ These module-private pure functions gain `export` with no other change:
 - `month-calendar.tsx`: `monthGrid`
 - `replay-view.tsx`: `diff`, `toDraft`
 
-Route files keep only their default export, because expo-router reads route-module exports. Their local helpers (`formatLastTracked`, `formatTitle`) are tested through the rendered screen. *Alternative:* testing tooltip placement or the reorder math only through rendered SVG and animated offsets. That is possible, but such tests are fragile and slow, and their failures are hard to read.
+The graph's axis top, nearest-session selection and red-point lift are inline in the component today. They are tested through rendered labels and props (catalogue C-G04–C-G10), not extracted.
+
+Route files keep only their default export, because expo-router reads route-module exports. Their local helpers (`formatLastTracked`, `formatTitle`) are tested through the rendered screen.
+
+*Alternative:* testing tooltip placement or the reorder math only through rendered SVG and animated offsets. That is possible, but such tests are fragile and slow, and their failures are hard to read.
 
 ### D12. Known bugs are `test.failing` plus `guidelines/known bugs`
-Jest 30's built-in `test.failing(name, fn)` passes while `fn` throws and fails once `fn` passes, which is exactly the flip the spec requires. Titles start with the id: `KB-2: clearing tips in Edit stores NULL (R-PLAN-MODIFY)`. Spec gaps use normal tests titled `SG-n: …`. The file `guidelines/known bugs` has no extension, like `fixme` and `future releases`. It has two sections, *Known bugs* and *Spec gaps*. Each entry gives the id, title, rule ids, symptom, a minimal reproduction, the code location and the test that pins it. The initial content, from the code reading done for this proposal:
+Jest 30's built-in `test.failing(name, fn)` passes while `fn` throws and fails once `fn` passes, which is exactly the flip the spec requires. Titles start with the catalogue id and the KB id, for example `UI-E05 KB-2: clearing tips in Edit stores NULL (R-PLAN-MODIFY)`. Spec gaps use normal tests titled the same way with their `SG-n`.
 
-**Known bugs (spec violations):**
-- **KB-1 — empty exercise list accepted** (R-PLAN-VALIDATE). `validatePlanInput` never checks `exercises.length`. `createPlan({title, exercises: []})` stores a plan with no exercises, `modifyPlan` clones to an empty version, and tracking it starts a session with no exercises. Only `PlanForm` guards against it.
-- **KB-2 — clearing tips in Edit is not saved** (R-PLAN-MODIFY "only tips changed", R-EDIT-1). `PlanForm` sends `tips: undefined` for blank tips (`ex.tips.trim() || undefined`). `resolveExerciseId` treats `undefined` as "not given" and keeps the old tips. The user clears the tips, saves, and the tips come back.
-- **KB-3 — stale Resume card after deleting the in-progress session from the Day screen** (R-HOME-8, R-DAY-3/4, R-SES-DELETE). `confirmDelete` in `progress/day/[date].tsx` doesn't call the in-progress `refresh()`. The card stays until the tabs lose and regain focus. Tapping it then shows "No session in progress for this plan", and holding it then choosing Complete alerts "Session N does not exist". This becomes unreachable once `hide-in-progress-from-progress` removes in-progress sessions from the day list.
-- **KB-4 — a timer that runs out while the app is in the background rings** (R-TRK-11, "finishes as done without ringing"). `useTrackingSession` only silences on leaving the foreground. Nothing checks for timers that expired in the background, so the next tick (in the background, or on return) moves the timer to `ringing` and vibrates.
+The file `guidelines/known bugs` has no extension, like `fixme` and `future releases`.
+- It has two sections, *Known bugs* and *Spec gaps*, seeded from catalogue §9.
+- Each entry gives the id, title, rule ids, symptom, a minimal reproduction, the code location and the tests that pin it.
+- Retired ids (KB-3, SG-1, SG-5) are listed with the reason and no test.
 
-**Spec gaps (current behaviour pinned):**
-- **SG-1 — session day is the UTC date.** `started_at` is `toISOString()` (UTC) and R-SES-DAY takes its first 10 characters. The calendar's "today" and every displayed time are local, so in UTC+1/+2 a session started just after midnight is highlighted on the previous day.
-- **SG-2 — exercises are matched by exact name across all chains.** Editing tips in one chain changes them for the same-named exercise in every chain. Renaming an exercise (including a change of case) starts a new identity, so its history restarts. Related to the existing `fixme` item about name matching.
-- **SG-3 — the same exercise twice in one plan shares one identity.** Seeds, feedback prefill and graph history of both positions merge.
-- **SG-4 — date and time strings follow the device locale.** The spec writes them day-first and 24 h (`"21 Oct"`, `"14:32"`). Other locales show other forms.
-- **SG-5 — Complete returns to the previous screen, not always home** (R-TRK-14). Resumed from the Progress tab's Resume card, it goes back to Progress.
-- **SG-6 — Replay save is not atomic** (R-SESS-4). Changes are written one call at a time outside a transaction. Validation runs first, but a later service error leaves earlier changes written.
+Entries marked *probable* (KB-7, -8, -9, -10, -13) come from reading the code. If their `test.failing` passes on the first run, the bug isn't real under Jest: the test becomes a normal test, and the entry moves to the device checklist (catalogue DV-07) until checked by hand.
 
-Apply may add entries it finds while writing tests, using the same format and numbering.
+Apply may add entries it finds while writing tests, using the same format and the next free number.
 
-### D13. In-flight changes
-- **`hide-in-progress-from-progress`.** Tests of `getSessionDays`, `getDaySessions` and `getExerciseHistory`, the day screen's "In progress" card, and KB-3 are written against SPEC-LLM as it stands when they are written. If that change lands first, these tests follow its rules and KB-3 is dropped. If this change lands first, that change's apply updates them, and its spec deltas already describe the new expectations.
+### D13. Related changes
+- **`enforce-nonempty-plan-in-service`** fixes KB-1. Whichever change lands second turns SV-05 and SM-11 into normal tests and drops KB-1 from the register; B-08's wording follows the service message.
+- **`day-screen-replace-and-pop-on-blur`** implements R-DAY-5 (already in SPEC-LLM-v2 §4.7). UI-DY03–05 test it. If the suite lands first, those tests fail until that change is applied, so they start as `test.failing` with a pointer to the change, not a KB id.
 - **`add-debug-logging`.** D5 and D6 keep tests independent of the wrappers. When the logger exists, `test/setup` sets its level env var so test output stays quiet.
-- **`close-view-chain-button`.** View-screen tests don't depend on header actions, so it can add its own tests.
+- **Simplified reactivation** (in `guidelines/fixme`). All R-PLAN-REACTIVATE service tests live in `__tests__/services/workout-reactivate.test.ts`, and UI-V03/V04 are the only screen tests that depend on it.
 
 ### D14. Layout and naming
 ```
 jest.config.js
 test/
-  setup/global-setup.js     TZ, LANG
-  setup/after-env.ts        library jest setups, mocks, resetDb/afterEach checks, drainDialogs
-  sqlite/expo-sqlite.ts     node:sqlite adapter (D2)
-  db.ts                     resetDb, snapshotDb, expectRejectedUnchanged, failOn, recordWrites, sql()
-  invariants.ts             assertDbConsistent, allowInconsistentDb
-  factories.ts              planInput(), createChain(), trackSession(), at()
+  setup/global-setup.js     TZ, LANG, locale guard
+  setup/after-env.ts        library jest setups, mocks, resetDb, afterEach checks, drainDialogs
+  sqlite/expo-sqlite.ts     strict node:sqlite adapter (D2)
+  db.ts                     resetDb, snapshotDb, expectRejectedUnchanged, failOn, recordWrites, sql(), allowNaNBind
+  invariants.ts             assertDbConsistent, allowInconsistentDb(...checks)
+  time.ts                   at(), withTimeZone(), ZONES
+  factories.ts              planInput(), createChain(), trackSession()
   random.ts                 seeded PRNG
-  render.tsx                renderApp, dialog helpers (expectDialog, pressDialogButton, dismissDialog)
+  render.tsx                renderApp, dialog helpers, doubleTap()
   mocks/                    slider, symbols, svg, volume-key, app-state
 __tests__/
-  db/        adapter-contract, client, repositories, schema
-  services/  chain, workout-*, tracking-*, session-interactions, deletion-safety,
-             atomicity, sanitization, random-sequences, spec-gaps
-  utils/     array, date, weight, routes, tracking-timers
-  hooks/     use-in-progress-session
-  components/ dialog, plan-form, tracking-set-row, tracking-exercise, rest-timer, replay-view,
-             graphs-view, progress-graph, month-calendar, month-year-picker, resume-card, presentational
-  screens/   home, create, edit, view, tracking, progress-calendar, day, session-detail, navigation
+  meta/        known-bugs, rule-coverage, layering (SL-01/02)
+  db/          adapter-contract, client, repositories, schema, async-contract
+  services/    workout-create, workout-modify, name-resolution, workout-reactivate, workout-reads,
+               deletion-safety, chain-attacks, tracking-lifecycle, tracking-history,
+               time-locality, atomicity, random-sequences
+  boundary/    plan-form-input, weight-input, replay-input, route-params
+  utils/       array, date, weight, routes, tracking-timers, chain-helpers
+  components/  helpers, dialog, plan-form, tracking-set-row, tracking-exercise, rest-timer,
+               replay-view, progress-graph, graphs-view, swipe-pager, month-calendar,
+               month-year-picker, resume-card, presentational
+  screens/     home, create, edit, view, tracking-values, tracking-timers, progress, day,
+               session-detail, navigation
 ```
-`useTrackingSession` is tested through the tracking screen, because its focus and blur behaviour needs the router. Test titles carry rule ids, for example `R-PLAN-DEFERRED: stops at the first ancestor with a session`.
+`useTrackingSession` and `useInProgressSession` are tested through the screens, because their focus and blur behaviour needs the router. Test titles start with the catalogue id, then the rule ids, for example `SD-05 R-PLAN-DEFERRED: stops at the first ancestor with a session`.
 
-Dialogs: the dialog queue is module state, so `drainDialogs()` in `afterEach` renders a `DialogHost` and presses "Dismiss" until no `alert` role remains. It *fails the test* if an alert the test didn't consume was still showing. An unexpected error dialog therefore never passes silently.
+Dialogs: the dialog queue is module state, so `drainDialogs()` in `afterEach` renders a `DialogHost` and presses "Dismiss" until no `alert` role remains. It *fails the test* if an alert the test didn't consume was still showing, so an unexpected error dialog never passes silently.
 
 ### D15. Lint, typecheck and coverage
 - `eslint.config.js` gets an override for `__tests__/**` and `test/**` with Jest globals.
 - `tsconfig.json` keeps automatic `@types` inclusion, so `@types/jest` and the existing `@types/node` both apply. If the docs' `"types": ["jest"]` is adopted, it must also list `"node"`, so the app's typecheck doesn't change.
 - Tests are typechecked by the existing `npx tsc --noEmit`.
-- Coverage: `collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.web.*"]`. `coverageThreshold` applies to `src/db/`, `src/services/` and `src/utils/`, starting at 90 % lines and 85 % branches. After the suite is written, raise both to the measured value rounded down to the nearest 5. UI files have no threshold, since their coverage is reported only.
+- Coverage: `collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.web.*"]`. `coverageThreshold` applies to `src/db/`, `src/services/` and `src/utils/`, starting at 90 % lines and 85 % branches. After the suite is written, both are raised to the measured value rounded down to the nearest 5. UI files have no threshold; their coverage is only reported.
+
+### D16. Async-ready data tests
+The service layer will become async. The tests are written so that the rewrite changes the code under test, not the tests:
+- Every DB and service test is an `async` function that `await`s each call. `await` of a plain value works today.
+- `expectRejectedUnchanged` accepts a function returning a value or a Promise.
+- `__tests__/db/async-contract.test.ts` (catalogue §2.5) issues operations through `Promise.all` and asserts the invariants that interleaving could break:
+  - one in-progress session
+  - one child per plan
+  - a failing transaction never takes an unrelated operation's writes with it
+  - `foreign_keys = 1` on every connection
+
+  Today these pass trivially, because sync calls cannot interleave. After the rewrite they are the regression guard, and in particular they catch the module-level `transactionDepth` letting an unrelated call join someone else's transaction.
+- Screen assertions after an action use `findBy*` / `waitFor` (D9).
+
+*Alternative:* write sync tests now and convert them later. That means rewriting several hundred tests in the same change that rewrites the code they should be guarding.
+
+### D17. The test catalogue is the source of test cases
+`test-catalog.md` lists every case with an id, rule ids, a description and the reason it exists. `tasks.md` implements it section by section, and test titles start with the catalogue id.
+- On archive, the catalogue moves to `guidelines/test catalog` (no extension, like the other guidelines files), so it stays next to `known bugs`.
+- New tests added later get a catalogue entry in the same change.
+
+### D18. Rapid repeated input
+`test/render.tsx#doubleTap(element)` fires two `press` events inside one `act()`, with no timer advance between them. That is the closest Jest gets to a real double tap landing before a navigation transition unmounts the screen. KB-7, -8 and -9 use it; DV-07 confirms them on a device.
 
 ## Risks / Trade-offs
 
-- **The adapter may diverge from native expo-sqlite.** → Both run the same SQLite engine family, and the SQL used (recursive CTE, `UNION`, `substr`, `MAX`) is long-stable. The adapter contract tests (D2) pin the binding and return-value semantics the services depend on. Native-only differences are listed in the adapter file's header.
-- **`renderRouter` over the real `src/app` may be slow or brittle** (tab transitions, nested stacks). → The splash overlay is stubbed, fake timers are advanced past transitions in `renderApp`, and the inline-map fallback is ready (D9). Screen tests stay focused, and rule permutations are tested at the service level.
-- **Library Jest setups move between versions** (Reanimated 4/worklets, gesture-handler 3, RNTL 14 query API). → Setup is verified against the installed packages' docs during the first apply tasks, before any test is written. The helpers hide the differences (for example, how SVG props are read).
+- **The adapter may diverge from native expo-sqlite.** → Both use the SQLite engine, and the SQL used (recursive CTE, `UNION`, `substr`, `MAX`) has been stable for a long time. The adapter contract tests (catalogue §2.1) pin the binding and return-value semantics the services depend on. Native-only differences are listed in the adapter file's header.
+- **Strict binding may flag legitimate code paths.** → Only `NaN` is soft, behind `allowNaNBind()`. Any other hit is either a real bug or an adapter mistake, and both should be seen.
+- **`renderRouter` over the real `src/app` may be slow or brittle** (tab transitions, nested stacks, the day screen's blur pop). → The splash overlay is stubbed, fake timers are advanced past transitions in `renderApp`, and the inline-map fallback is ready (D9). Screen tests stay focused, and rule permutations are tested at the service level.
+- **Library Jest setups move between versions** (Reanimated 4/worklets, gesture-handler 3, RNTL 14 query API). → Setup is verified against the installed packages' docs during the first apply tasks, before any test is written. The helpers hide the differences.
 - **Fake timers combined with async rendering can deadlock or leak.** → Advance only through `advanceTimersByTimeAsync` inside `act`. `afterEach` runs pending timers and restores real timers.
+- **`TZ` switching inside a worker may not reach ICU on every platform.** → `withTimeZone` asserts the offset actually changed, and global setup verifies the locale.
 - **`test.failing` hides how a known bug fails.** → Each failing test asserts the *correct* behaviour precisely, with a single expectation where possible, so it can only flip when the bug is fixed.
+- ***Probable* KBs may not reproduce under Jest.** → D12 turns them into normal tests plus a device check instead of leaving false entries.
 - **Test-only exports widen the module surface (D11).** → They are limited to pure functions in `src/components/`, with no behaviour change, and listed in the proposal.
-- **Locale through `LANG` may not reach Node's ICU** on every platform. → `global-setup` verifies it (`new Date(0).toLocaleDateString()` must be day-first) and fails fast with a clear message. The npm script can also set it inline.
 
 ## Migration Plan
 
-Dev tooling only: no app data, build or runtime change. Rollback removes the dev dependencies, `jest.config.js`, `test/`, `__tests__/` and the `AGENTS.md` lines, and drops the `export` keywords from D11.
+Dev tooling only: no app data, build or runtime change. Rollback removes:
+- the dev dependencies
+- `jest.config.js`, `test/` and `__tests__/`
+- `guidelines/known bugs` and the catalogue
+- the `AGENTS.md` lines
+- the `export` keywords from D11

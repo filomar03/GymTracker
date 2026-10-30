@@ -264,7 +264,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   with the empty state) and separated from it by a divider. It is a single
   element shared by every screen inside the tabs: Workouts home, the
   Progress calendar (R-PROG-3) and nested tab screens (the Progress day
-  screen, R-DAY-4). Like the tab bar, it stays still while the tab content
+  screen, R-DAY-4, which a tab switch dismisses, R-DAY-5). Like the tab bar, it stays still while the tab content
   transitions on a tab switch. It is not shown on screens pushed over the
   tabs.
   It is a distinct card (accent stripe and label, single detail line), not
@@ -396,12 +396,17 @@ Only completed sessions count and are listed (R-PROG-2).
 
 - R-DAY-1: Exactly one session that day → open its session screen directly.
 - R-DAY-2: Two or more → one card each with workout title, start time and
-  duration; tap → its session screen.
+  duration; tap → its session screen, which takes the day screen's place:
+  Back from it returns to the Progress calendar.
 - R-DAY-3: Long-press a card → confirm dialog → `deleteSession` (R-SES-DELETE);
   the list reloads in place (an empty day shows "No sessions on this day").
 - R-DAY-4: While a session is in progress, the shared Resume card (R-HOME-8)
   is shown above the tab bar. After Complete/Discard from its hold dialog,
   the list reloads in place (completing adds the session to today's list).
+- R-DAY-5: Whenever the day screen loses focus (a session opened, a tab
+  switch, a screen opened over the tabs such as tracking from the Resume
+  card) it is removed from the stack, so returning to Progress shows the
+  calendar. The long-press delete keeps focus, so the screen stays (R-DAY-3).
 
 ### 8.8 Session detail — `progress/session/[sessionId]` [built]
 

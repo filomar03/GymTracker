@@ -1,12 +1,42 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 
+import { DateField } from "@/components/date-field";
 import { ProgressGraph, type GraphPoint } from "@/components/progress-graph";
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { getExerciseHistory } from "@/services/tracking";
+import { getExerciseHistory, getLatestChainSessionStart, hasExerciseHistory } from "@/services/tracking";
 import type { ExerciseProgressPoint, SessionReplay } from "@/services/types";
+import { addMonths, localDaysRange, startOfLocalDay } from "@/utils/date";
+
+/** Width of the default range, in calendar months. */
+const RANGE_MONTHS = 6;
+/** How far after the opened session, in calendar months, the default range may end. */
+const LOOKAHEAD_MONTHS = 3;
+
+/** A range of local calendar days, both included, as their local midnights. */
+interface DayRange {
+  from: Date;
+  to: Date;
+}
+
+/**
+ * The range a Graphs view opens with: `RANGE_MONTHS` ending on the day of
+ * the chain's latest completed session started after the opened one and at
+ * most `LOOKAHEAD_MONTHS` later, or on the opened session's own day (today
+ * when unknown).
+ */
+function defaultRange(planId: number, startedAt?: string): DayRange {
+  const start = startedAt ? new Date(startedAt) : new Date();
+  const latest = getLatestChainSessionStart(
+    planId,
+    startedAt ?? start.toISOString(),
+    addMonths(start, LOOKAHEAD_MONTHS).toISOString(),
+  );
+  const to = startOfLocalDay(latest ? new Date(latest) : start);
+  return { from: addMonths(to, -RANGE_MONTHS), to };
+}
 
 /**
  * One point per session (average and heaviest recorded weight), oldest
@@ -45,39 +75,67 @@ export interface GraphsViewProps {
  * Graphs tab: one progress graph per exercise, in a vertical list. Each graph
  * has at most one session's tooltips open, and several graphs can at once;
  * tapping a card outside its plot area closes its graph's, tapping between the
- * cards closes every graph's. The "Include other versions" switch above the
- * list (on whenever the screen opens) plots the whole plan chain; off, each
- * graph plots only the sessions of the viewed session's own plan version.
+ * cards closes every graph's. Above the list, the From / To days (the default
+ * range whenever the view mounts) limit every graph to the sessions started
+ * on those days or between them, and the "Include other versions" switch (on
+ * whenever the view mounts) plots the whole plan chain; off, each graph plots
+ * only the sessions of the viewed session's own plan version.
  */
 export function GraphsView({ replay, startedAt }: GraphsViewProps) {
   // The selected session of each graph, by graph index; missing or null when closed.
   const [selected, setSelected] = useState<Record<number, number | null>>({});
   const [includeOther, setIncludeOther] = useState(true);
-  const graphs = useMemo(
-    () =>
-      replay.exercises.map((ex) => ({
-        name: ex.name,
-        points: aggregateHistory(getExerciseHistory(replay.planId, ex.exerciseId), replay.planId),
-      })),
+  const [range, setRange] = useState(() => defaultRange(replay.planId, startedAt));
+  // Whatever the range: tells "nothing in this range" from "nothing yet".
+  const hasHistory = useMemo(
+    () => replay.exercises.map((ex) => hasExerciseHistory(replay.planId, ex.exerciseId)),
     [replay],
   );
+  const graphs = useMemo(() => {
+    const bounds = localDaysRange(range.from, range.to);
+    return replay.exercises.map((ex) => ({
+      name: ex.name,
+      points: aggregateHistory(getExerciseHistory(replay.planId, ex.exerciseId, bounds), replay.planId),
+    }));
+  }, [replay, range]);
+  const changeRange = (next: DayRange) => {
+    setRange(next);
+    // Point indices change with the plotted sessions.
+    setSelected({});
+  };
 
   return (
     <View style={styles.view}>
-      <View style={styles.toggle}>
-        <ThemedText themeColor="textSecondary" style={styles.toggleLabel}>
-          Include other versions
-        </ThemedText>
-        <Switch
-          value={includeOther}
-          onValueChange={(on) => {
-            setIncludeOther(on);
-            // Point indices differ between the two modes.
-            setSelected({});
-          }}
-          trackColor={{ true: Accent }}
-          accessibilityLabel="Include other versions"
-        />
+      <View style={styles.controls}>
+        <View style={styles.range}>
+          <DateField
+            label="From"
+            value={range.from}
+            maximumDate={range.to}
+            onChange={(from) => changeRange({ ...range, from })}
+          />
+          <DateField
+            label="To"
+            value={range.to}
+            minimumDate={range.from}
+            onChange={(to) => changeRange({ ...range, to })}
+          />
+        </View>
+        <View style={styles.toggle}>
+          <ThemedText themeColor="textSecondary" style={styles.toggleLabel}>
+            Include other versions
+          </ThemedText>
+          <Switch
+            value={includeOther}
+            onValueChange={(on) => {
+              setIncludeOther(on);
+              // Point indices differ between the two modes.
+              setSelected({});
+            }}
+            trackColor={{ true: Accent }}
+            accessibilityLabel="Include other versions"
+          />
+        </View>
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Not accessible itself, so screen readers still reach the cards. */}
@@ -91,7 +149,11 @@ export function GraphsView({ replay, startedAt }: GraphsViewProps) {
                   <ThemedText style={styles.name}>{graph.name}</ThemedText>
                   {points.length === 0 ? (
                     <ThemedText themeColor="textSecondary" style={styles.empty}>
-                      {graph.points.length === 0 ? "No recorded weights yet" : "No recorded weights on this version"}
+                      {!hasHistory[i]
+                        ? "No recorded weights yet"
+                        : includeOther
+                          ? "No recorded weights in this range"
+                          : "No recorded weights on this version in this range"}
                     </ThemedText>
                   ) : (
                     <ProgressGraph
@@ -115,12 +177,21 @@ const styles = StyleSheet.create({
   view: {
     flex: 1,
   },
+  controls: {
+    paddingHorizontal: Spacing.three,
+    paddingTop: Spacing.three,
+    gap: Spacing.two,
+  },
+  range: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    gap: Spacing.two,
+  },
   toggle: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
   },
   toggleLabel: {
     fontSize: 14,

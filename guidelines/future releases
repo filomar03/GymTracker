@@ -2,7 +2,3 @@
 - smoother navbar transition
 - rir col aggiunta a PlanEx table
 - haptic working on locked screen or non focused app
-- redesign ui
-- card showing currently tracked session at bottom of workout index, instead of dialog poping up when focusing the screen, maintain dialog when trying to start a new sessions
-- write tests (especially cohherency checks on current session)
-- simplify code

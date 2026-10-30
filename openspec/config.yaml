@@ -5,17 +5,23 @@ schema: spec-driven
 # Include constraints an agent cannot infer by reading the code.
 # Keep general project documentation and discoverable codebase facts out.
 context: |
-  Product specification lives outside openspec/, in guidelines/:
-  - guidelines/SPEC-LLM.md: the normative spec, written for agents. Always read it 
-    before proposing or designing a change, and cite its rule ids (R-...).
-  - guidelines/SPEC.md: the human-oriented version. DO NOT read this file. However, 
-    if a change alters product behaviour, you MUST update both SPEC-LLM.md and 
-    SPEC.md in the same change (add tasks for it).
-  Precedence: SPEC-LLM.md is the ultimate source of truth over openspec/specs/.
-  The guidelines/ directory also contains useful reference files like screen_map 
-  (route tree), db_schema (tables), fixme, and "future releases". Generally avoid 
-  reading these files to save context unless strictly necessary for your specific task.
-  Screens marked [not built] in SPEC-LLM.md are still placeholders.
+  Sources of truth (read them when relevant to the task, cite rule ids R-...):
+  - guidelines/SPEC-LLM-v2.md: the normative behaviour spec, written for agents.
+    Read it before proposing or designing a change and cite its rule ids (R-...).
+  - guidelines/db_schema: the database schema (tables, columns, relations, in
+    DBML). Read it whenever a change touches data, persistence or queries.
+  - openspec/specs/**: capability specs of implemented, archived changes.
+  Precedence: SPEC-LLM-v2.md wins over openspec/specs/** on any conflict; fix the
+  other document. db_schema is authoritative for data structure.
+  Keep them current: if a change alters product behaviour, you MUST update
+  SPEC-LLM-v2.md in the same change; if it alters the database (tables, columns,
+  relations, constraints), you MUST update guidelines/db_schema too. Add tasks
+  for these updates. (guidelines/db_schema.png is a rendered copy; do not edit.)
+  Legacy, superseded by SPEC-LLM-v2.md: guidelines/SPEC-LLM.md and
+  guidelines/SPEC.md. DO NOT read or update them.
+  Other guidelines/ files (screen_map = route tree, fixme, "future releases",
+  "seeded plans.txt") are reference only; avoid reading them unless strictly
+  necessary for your task.
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
