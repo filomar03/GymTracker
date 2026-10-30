@@ -6,10 +6,12 @@
 
 const DAY_MS = 86_400_000;
 
-/** A gap is cut only when longer than this many days… */
+/** A gap is cut only when longer than this many days (the default minimum cut)… */
 export const CUT_MIN_DAYS = 14;
 /** …and longer than this many typical gaps. */
 export const CUT_FACTOR = 4;
+/** The minimum cuts the user can choose, in days. */
+export const CUT_MIN_OPTIONS = [7, 14, 30, 60];
 
 export interface Timeline {
   /** Each session's horizontal position, as a fraction 0..1 of the plot width. */
@@ -27,16 +29,19 @@ function median(values: number[]): number {
 
 /**
  * Positions of sessions started at `times` (ms, oldest first), linear in time.
- * The typical gap is the median gap in days, at least 1; with `cut`, a gap
- * longer than `max(CUT_MIN_DAYS, CUT_FACTOR × typical)` is cut: it is laid
- * out one typical gap wide and listed in `cuts`. With two gaps or fewer
- * nothing can be cut. A single session, or sessions that all started at the
- * same instant, are placed at 0.5.
+ * The typical gap is the median gap in days; with `cut`, a gap longer than
+ * `max(cutMinDays, CUT_FACTOR × typical)` is cut: it is laid out one typical
+ * gap wide and listed in `cuts`. With two gaps or fewer nothing can be cut. A
+ * single session, or sessions that all started at the same instant, are placed
+ * at 0.5.
  */
-export function layoutTimeline(times: number[], { cut }: { cut: boolean }): Timeline {
+export function layoutTimeline(
+  times: number[],
+  { cut, cutMinDays = CUT_MIN_DAYS }: { cut: boolean; cutMinDays?: number },
+): Timeline {
   const gaps = times.slice(1).map((t, i) => (t - times[i]) / DAY_MS);
-  const typical = gaps.length > 0 ? Math.max(median(gaps), 1) : 1;
-  const limit = Math.max(CUT_MIN_DAYS, CUT_FACTOR * typical);
+  const typical = gaps.length > 0 ? median(gaps) : 0;
+  const limit = Math.max(cutMinDays, CUT_FACTOR * typical);
   const isCut = gaps.map((gap) => cut && gap > limit);
   const offsets = [0];
   gaps.forEach((gap, i) => offsets.push(offsets[i] + (isCut[i] ? typical : gap)));

@@ -14,10 +14,6 @@ read the entire codebase, determine which files do not respect separation of con
 
 test suite : PROPPOSAL DONE (UPDATE IT SINCE GRAPH HAS CHANGED)
 
-graph data on x should be placed based on chrono dist : DONE (need to test)
-
 graph colors in theme
 
-update, apply, sync, archive graph change: drag works, but just a few corrections to update the change with: deny data ranges that do not include selected
-  session. the selected session date should be shown always in the middle, not overriding the data ranges. How did
-  you test graphs with data on the emulator, on my phone it seemed like typical had some problems
+sticky save edit, create and complete buttons, for edit, crete and track screens

@@ -35,23 +35,27 @@ For an exercise of a plan, the service layer SHALL resolve history across the pl
 
 ## ADDED Requirements
 
-### Requirement: Latest chain session in a window
-For a plan, the service layer SHALL return the start time of the most recent completed session of any version of the plan's chain that started after a given instant and no later than a second given instant, or nothing when there is none. Sessions in progress and sessions of other chains SHALL NOT count.
+### Requirement: Latest exercise session in a window
+For an exercise of a plan, the service layer SHALL return the start time of the most recent completed session of any version of the plan's chain in which the exercise has at least one recorded set, that started after a given instant and no later than a second given instant, or nothing when there is none. Sessions in progress, sessions of other chains and sessions without a recorded set of the exercise SHALL NOT count.
 
 #### Scenario: Latest session in the window
-- **WHEN** the chain has completed sessions 10, 40 and 100 days after the given instant and the window ends 60 days after it
+- **WHEN** the chain has completed sessions with sets of the exercise 10, 40 and 100 days after the given instant and the window ends 60 days after it
 - **THEN** the session 40 days after the instant is returned
 
 #### Scenario: Any version counts
-- **WHEN** the latest completed session in the window belongs to an archived version of the chain
+- **WHEN** the latest qualifying session in the window belongs to an archived version of the chain
 - **THEN** it is returned
 
+#### Scenario: Sessions without the exercise do not count
+- **WHEN** the latest completed session of the chain in the window recorded no set of the exercise, and an earlier one in the window did
+- **THEN** the earlier session is returned
+
 #### Scenario: Nothing in the window
-- **WHEN** the chain has no completed session in the window, or only a session in progress
+- **WHEN** the chain has no qualifying completed session in the window, or only a session in progress
 - **THEN** nothing is returned
 
 #### Scenario: The instant itself is excluded
-- **WHEN** the only completed session of the chain started exactly at the given instant
+- **WHEN** the only qualifying completed session of the chain started exactly at the given instant
 - **THEN** nothing is returned
 
 ### Requirement: Presence of exercise history

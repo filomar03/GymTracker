@@ -6,7 +6,7 @@ import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
-import { formatShortDate } from "@/utils/date";
+import { weightAxis } from "@/utils/graph-axis";
 import { layoutTimeline, nearestIndex } from "@/utils/graph-time";
 import { formatWeight } from "@/utils/weight";
 
@@ -21,10 +21,12 @@ export interface GraphPoint {
 }
 
 export interface ProgressGraphProps {
-  /** Oldest first. */
+  /** Oldest first, at least two. */
   points: GraphPoint[];
   /** Index of the viewed session in `points`, or -1 when it has none. */
   currentIndex: number;
+  /** Shortest pause that can be cut, in days (`CUT_MIN_DAYS` by default). */
+  cutMinDays?: number;
   /** Index of the session whose tooltips are open, or null. A dense graph ignores it. */
   selected?: number | null;
   /** Called with the next selection: a session's index, or null to close the tooltips. */
@@ -41,12 +43,10 @@ const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
 /** Baseline of the date labels, in the bottom padding. */
 const DATE_Y = HEIGHT - 8;
 /**
- * Estimated widths (px) of the selected session's "dd/mm/yy" date and of an
- * edge date label ("28 Jun"): `react-native-svg` cannot measure text, so they
- * are generous constants for the fixed formats.
+ * Estimated width (px) of a date label ("28 Jun"): `react-native-svg` cannot
+ * measure text, so it is a generous constant.
  */
-const DATE_LABEL_WIDTH = 50;
-const EDGE_LABEL_WIDTH = 56;
+const DATE_LABEL_WIDTH = 56;
 /** Heaviest-weight line; the average line is the app accent. */
 const RED = "#e5484d";
 /** Dot radius, and the bigger one for the viewed session. */
@@ -143,50 +143,61 @@ const overlaps = ([a0, a1]: [number, number], [b0, b1]: [number, number]) => a0 
  * Presentational line graph (x: session start time; y: weight in kg) with two
  * lines, red for the heaviest weight and blue for the average, and a legend.
  * Sessions sit at their chronological position (`layoutTimeline`), labelled
- * with the first and last dates; a long pause is cut to one typical gap and
- * marked by a vertical dotted gray line. The y axis starts at 0 kg, drawn as
- * the baseline (the only guide line), and tops out at the next multiple of 5
- * above the heaviest weight, labelled at 0, half and top; a session's red
- * point is drawn `RED_OFFSET` px high only when it is less than `RED_OFFSET`
- * px from its blue one, so it never hides under blue. On both lines a segment
- * is solid when both its ends are `own`, dotted otherwise. Only the viewed
- * session is drawn as dots, bigger, in their line's colour; the `selected`
- * session's dots (and a lone session's) are drawn too.
+ * with the first and last dates; a pause longer than `cutMinDays` and four
+ * typical gaps is cut to one typical gap and marked by a vertical dotted gray
+ * line. The y axis (`weightAxis`) starts at the multiple of 5 below the lowest
+ * average, never below 0 kg, drawn as the baseline (the only guide line), and
+ * tops out at the next multiple of 5 above the heaviest weight, labelled at its
+ * start, half and top; a session's red point is drawn `RED_OFFSET` px high only
+ * when it is less than `RED_OFFSET` px from its blue one, so it never hides
+ * under blue. On both lines a segment is solid when both its ends are `own`,
+ * dotted otherwise. Only the viewed session is drawn as dots, bigger, in their
+ * line's colour; the `selected` session's dots are drawn too.
  *
  * Only the plot area takes touches, by horizontal position alone: a tap
  * selects the nearest session, or closes when that is the `selected` one; a
- * horizontal drag that starts nearest to the `selected` session moves the
- * selection with the finger (`DRAG`), and any horizontal drag there keeps the
- * parent's tab pager still. Changes go through `onSelectedChange`. The
+ * horizontal drag selects the session nearest to where the finger came down,
+ * opening its tooltips whatever was selected, then moves the selection with the
+ * finger (`DRAG`) and keeps the parent's tab pager still. Changes go through
+ * `onSelectedChange`. The
  * `selected` session shows both tooltips with its exact weights, Heaviest
  * above its red point and Average below its blue one, each placed as for a
  * lone dot, or stacked (Heaviest above Average) when its points are within
  * `BOTH_WITHIN` px or the two boxes would overlap or cover the other dot.
  * Tooltips are kept inside the plot area (`placeTooltips`). The selected
- * session's date ("dd/mm/yy") sits on the axis under it, kept inside the plot
- * area's width and joined to its higher point by a vertical line under the
- * tooltips; an edge date label it would overlap is hidden meanwhile.
+ * session's date, in the format of the edge labels, sits on the axis under it,
+ * kept inside the plot area's width and joined to its higher point by a
+ * vertical line under the tooltips; an edge date label it would overlap is
+ * hidden meanwhile.
  *
  * With more than `DENSE_SESSIONS` points the graph is dense: no cuts, no
  * touch handling (so the pager takes horizontal swipes), no selection, only
- * the viewed session's dots, and a caption asking to narrow the range.
+ * the viewed session's dots, and a caption asking to choose a shorter period.
  */
-export function ProgressGraph({ points, currentIndex, selected: selectedProp, onSelectedChange }: ProgressGraphProps) {
+export function ProgressGraph({
+  points,
+  currentIndex,
+  cutMinDays,
+  selected: selectedProp,
+  onSelectedChange,
+}: ProgressGraphProps) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const dense = points.length > DENSE_SESSIONS;
   const selected = dense ? null : (selectedProp ?? null);
 
-  // The next multiple of 5 strictly above the heaviest weight (0 kg → 5).
-  const yMax = (Math.floor(points.reduce((top, p) => Math.max(top, p.max), 0) / 5) + 1) * 5;
+  const { min: yMin, max: yMax } = weightAxis(
+    Math.min(...points.map((p) => p.average)),
+    Math.max(...points.map((p) => p.max)),
+  );
   const plotW = Math.max(0, width - PAD.left - PAD.right);
   const plotH = HEIGHT - PAD.top - PAD.bottom;
-  const timeline = layoutTimeline(points.map((p) => Date.parse(p.date)), { cut: !dense });
+  const timeline = layoutTimeline(points.map((p) => Date.parse(p.date)), { cut: !dense, cutMinDays });
   const x = (i: number) => PAD.left + timeline.x[i] * plotW;
-  const y = (w: number) => PAD.top + (1 - w / yMax) * plotH;
-  const ticks = [0, yMax / 2, yMax];
+  const y = (w: number) => PAD.top + (1 - (w - yMin) / (yMax - yMin)) * plotH;
+  const ticks = [yMin, (yMin + yMax) / 2, yMax];
   const dotR = (i: number) => (i === currentIndex ? CURRENT_DOT_R : DOT_R);
-  const hasDots = (i: number) => i === currentIndex || i === selected || points.length === 1;
+  const hasDots = (i: number) => i === currentIndex || i === selected;
 
   // `max >= average`, so the gap is never negative.
   const redOffset = (p: GraphPoint) => (y(p.average) - y(p.max) < RED_OFFSET ? RED_OFFSET : 0);
@@ -201,18 +212,24 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
   useEffect(() => {
     latest.current = { selected, nearest, onSelectedChange };
   });
-  // The session under the dragging finger, or -1 when the drag does not move the selection.
+  // The session under the dragging finger.
   const dragAt = useRef(-1);
+  // Where the finger came down: by activation it has moved past `DRAG.activeOffsetX`,
+  // and on Android the translation restarts there, so the event no longer tells.
+  const dragStartX = useRef(0);
   const drag = usePanGesture(
     useMemo<PanGestureConfig>(
       () => ({
         ...DRAG,
-        onActivate: (e) => {
-          const start = latest.current.nearest(e.x - e.translationX);
-          dragAt.current = start === latest.current.selected ? start : -1;
+        onBegin: (e) => {
+          dragStartX.current = e.x;
+        },
+        onActivate: () => {
+          const start = latest.current.nearest(dragStartX.current);
+          dragAt.current = start;
+          if (start !== latest.current.selected) latest.current.onSelectedChange?.(start);
         },
         onUpdate: (e) => {
-          if (dragAt.current === -1) return;
           const next = latest.current.nearest(e.x);
           if (next === dragAt.current) return;
           dragAt.current = next;
@@ -256,7 +273,7 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
     const half = DATE_LABEL_WIDTH / 2;
     const center = Math.max(PAD.left + half, Math.min(x(selected), width - PAD.right - half));
     return {
-      text: formatShortDate(selectedPoint.date),
+      text: shortDate(selectedPoint.date),
       center,
       span: [center - half, center + half] as [number, number],
       lineX: x(selected),
@@ -264,13 +281,12 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
     };
   })();
   const lastIndex = points.length - 1;
-  // Edge labels as anchored below: a lone session's is centred, otherwise
-  // the first starts at the left end and the last ends at the right end.
-  const firstSpan: [number, number] =
-    lastIndex === 0 ? [x(0) - EDGE_LABEL_WIDTH / 2, x(0) + EDGE_LABEL_WIDTH / 2] : [x(0), x(0) + EDGE_LABEL_WIDTH];
-  const lastSpan: [number, number] = [x(lastIndex) - EDGE_LABEL_WIDTH, x(lastIndex)];
+  // Edge labels as anchored below: the first starts at the left end and the
+  // last ends at the right end.
+  const firstSpan: [number, number] = [x(0), x(0) + DATE_LABEL_WIDTH];
+  const lastSpan: [number, number] = [x(lastIndex) - DATE_LABEL_WIDTH, x(lastIndex)];
   const showFirst = !date || !overlaps(firstSpan, date.span);
-  const showLast = lastIndex > 0 && (!date || !overlaps(lastSpan, date.span));
+  const showLast = !date || !overlaps(lastSpan, date.span);
 
   return (
     <View style={styles.graph}>
@@ -291,8 +307,8 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
             <Line
               x1={PAD.left}
               x2={width - PAD.right}
-              y1={y(0)}
-              y2={y(0)}
+              y1={y(yMin)}
+              y2={y(yMin)}
               stroke={theme.textSecondary}
               strokeWidth={1}
             />
@@ -310,7 +326,7 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
                   x1={cx}
                   x2={cx}
                   y1={PAD.top}
-                  y2={y(0)}
+                  y2={y(yMin)}
                   stroke={theme.textSecondary}
                   strokeOpacity={0.5}
                   strokeWidth={1}
@@ -358,7 +374,7 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
               );
             })}
             {showFirst && (
-              <SvgText x={x(0)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor={lastIndex === 0 ? "middle" : "start"}>
+              <SvgText x={x(0)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor="start">
                 {shortDate(points[0].date)}
               </SvgText>
             )}
@@ -415,7 +431,7 @@ export function ProgressGraph({ points, currentIndex, selected: selectedProp, on
       </View>
       {dense && (
         <ThemedText themeColor="textSecondary" style={styles.caption}>
-          {`More than ${DENSE_SESSIONS} sessions: narrow the range for details`}
+          {`More than ${DENSE_SESSIONS} sessions: choose a shorter period for details`}
         </ThemedText>
       )}
     </View>

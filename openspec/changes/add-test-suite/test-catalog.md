@@ -246,19 +246,20 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SH-20** `getExerciseHistory` with a range built by `localDaysRange(from, to)`, over the ST time-zone table:
   - completed sessions on 31 Dec, 1 Jan, 31 Mar and 1 Apr with the range 1 Jan–31 Mar → only the 1 Jan and 31 Mar sets, oldest first
   - Rome: a session at 00:30 local on 1 Jan (31 Dec in the UTC text) is inside a range starting 1 Jan, and outside one ending 31 Dec
-  - a session at 23:30 local on the To day is inside
+  - a session at 23:30 local on the range's last day is inside
   - without a range the result equals SH-17's, set for set
 
   *Why:* R-SES-HISTORY (optional range, local days, both included) and R-SES-DAY.
-- **SH-21** `getLatestChainSessionStart(plan, A, B)`:
-  - completed sessions 10, 40 and 100 days after A with B = A + 60 days → the day-40 start
+- **SH-21** `getLatestExerciseSessionStart(plan, exercise, A, B)`:
+  - completed sessions with sets of the exercise 10, 40 and 100 days after A with B = A + 60 days → the day-40 start
   - the latest one in the window on an archived version is returned
+  - a later session in the window with no set of the exercise is ignored → the earlier one
   - none in the window, or only a session in progress → null
   - the only session starting exactly at A → null; one starting exactly at B → returned
-  - a session of another chain inside the window is ignored
+  - a session of another chain inside the window is ignored, even using the same `Exercise` row
 
-  *Why:* R-SES-LATEST-IN-WINDOW, which drives the default range of R-SESS-3.
-- **SH-22** `hasExerciseHistory`: true for sets on any version of the chain, whatever their date; false when the only sets are in a session in progress, only in another chain using the same `Exercise` row, or the plan does not exist. *Why:* R-SES-HAS-HISTORY separates "No recorded weights yet" from "… in this range" (R-SESS-3).
+  *Why:* R-SES-LATEST-IN-WINDOW, which ends each graph's window in R-SESS-3.
+- **SH-22** `hasExerciseHistory`: true for sets on any version of the chain, whatever their date; false when the only sets are in a session in progress, only in another chain using the same `Exercise` row, or the plan does not exist. *Why:* R-SES-HAS-HISTORY separates "No recorded weights yet" from "… in this period" (R-SESS-3).
 
 ### 3.10 Date and time locality (ST) — R-DB-TIME, R-SES-DAY, R-SES-PROGRESS-READS
 Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30), Asia/Kathmandu (+5:45) and Pacific/Kiritimati (+14), unless the entry names one.
@@ -406,12 +407,14 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - an unchanged null feedback is not reported
 
   *Why:* R-SESS-4.
-- **U-19** `layoutTimeline(times, { cut })`:
+- **U-19** `layoutTimeline(times, { cut, cutMinDays })` (`cutMinDays` defaults to `CUT_MIN_DAYS`):
   - days 0, 1, 2 and 10 → x = 0, 0.1, 0.2, 1, no cut
   - weekly sessions with one 90-day gap → that gap is cut and as wide as a weekly gap; the other gaps keep their spacing
   - a 21-day gap in a weekly rhythm is not cut (limit max(14, 28))
   - a 2-day rhythm: a 10-day gap is not cut (≤ 14), a 40-day gap is cut to 2 days
-  - gaps of a few hours → typical 1 day: a 5-day gap is not cut, a 20-day gap is cut to 1 day
+  - a 2-day rhythm with `cutMinDays: 7`: the 10-day gap is cut to 2 days (> max(7, 8)); a 7-day gap is not, as `CUT_FACTOR` still applies
+  - every value of `CUT_MIN_OPTIONS` (7, 14, 30, 60) gives no cut with three sessions or fewer
+  - gaps of a few hours → the typical gap is that median, with no floor: a 5-day gap is not cut (≤ 14), a 20-day gap is cut to one median gap, as wide as its neighbours
   - a ~40-day rhythm has no cut
   - three sessions or fewer never cut, whatever the gaps (e.g. 1 and 365 days)
   - an even number of gaps uses the mean of the two middle ones
@@ -421,13 +424,13 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
   *Why:* R-CMP-GRAPH-10 and R-CMP-GRAPH-11 (cut rule, constants `CUT_MIN_DAYS` and `CUT_FACTOR`).
 - **U-20** `nearestIndex(x, fraction)`: the nearest position on uneven spacing; an exact tie → the later index; several sessions at the same x → the last; one position → 0; a fraction below 0 → 0 and above 1 → the last. *Why:* R-CMP-GRAPH-7 (horizontally nearest, the more recent on a tie) and R-CMP-GRAPH-9 (drag uses the same lookup).
-- **U-21** Range and short-date helpers, over the ST time-zone table:
+- **U-21** Range helpers, over the ST time-zone table:
   - `addMonths`: 31 Aug 2026 − 6 → 28 Feb 2026; 31 Aug 2028 − 6 → 29 Feb 2028; 15 Oct 2026 − 6 → 15 Apr 2026; 15 Jun 2026 − 6 → 15 Dec 2025; 30 Nov 2026 + 3 → 28 Feb 2027; the time of day is kept
+  - `lookaheadEnd(date, months)` is exactly the midpoint of `date` and `addMonths(date, months)`, and so lands mid-day when the span is an odd number of days: 15 Jun 2026 12:00 in UTC + 6 → 15 Sep 00:00, + 2 → 16 Jul 00:00, + 1 → 30 Jun 12:00
   - `startOfLocalDay` returns local midnight of the same local day
   - `localDaysRange(from, to)` runs from local midnight of `from` to the local midnight after `to`, also across a DST change
-  - `formatShortDate`: Rome, `2026-03-03T10:00:00.000Z` → `"03/03/26"` and `2026-03-03T23:30:00.000Z` → `"04/03/26"` (local day), the same in every locale
 
-  *Why:* R-SESS-3 (default range: six calendar months, day of month clamped) and R-CMP-GRAPH-12 (`"dd/mm/yy"`, local day, any locale).
+  *Why:* R-SESS-3 (each graph's window: as wide as the budget, day of month clamped, looking half the budget ahead).
 
 ## 6. Components (C)
 
@@ -477,13 +480,13 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-G01** One x step per session, oldest first, equally spaced; only the first and last dates are labelled; a single point is centred. *Why:* R-CMP-GRAPH-1.
 - **C-G02** The legend names only "Average" and "Heaviest". *Why:* R-CMP-GRAPH-1.
 - **C-G03** A segment is solid only between two points of the opened session's own version, otherwise dotted. *Why:* R-CMP-GRAPH-2.
-- **C-G04** The axis starts at 0 with labels at 0, half and top, and the top is the smallest multiple of 5 strictly above the max: 53.75 → 55, 50 → 55, all zero → 5, 4.99 → 5. An all-zero exercise draws on the baseline. *Why:* R-CMP-GRAPH-3.
+- **C-G04** The axis starts at the largest multiple of 5 strictly below the lowest average, never below 0 (62 → 60, 61.25 → 60, 60 → 55, 59.9999999 → 55, 5, 3 or 0 → 0), with labels at its start, half and top, and the top is the smallest multiple of 5 strictly above the max: 53.75 → 55, 50 → 55, all zero → 5, 4.99 → 5. An all-zero exercise draws on the baseline. *Why:* R-CMP-GRAPH-3.
 - **C-G05** Only the opened session has dots (bigger, in their line's colour); a graph with one session always has dots; there are no dots when the opened session has no sets of that exercise. *Why:* R-CMP-GRAPH-4.
 - **C-G06** The red point is lifted only when it would visually coincide with the blue one; otherwise it sits at its true position. *Why:* R-CMP-GRAPH-5.
 - **C-G07** Only the plot area takes touches; a tap on the axis labels selects nothing. *Why:* R-CMP-GRAPH-6.
 - **C-G08** A tap selects the horizontally nearest session, whatever the height; both tooltips open with the exact kg values, Heaviest above red and Average below blue, and they are stacked when the points are close or the boxes would overlap or cover a dot. *Why:* R-CMP-GRAPH-7.
 - **C-G09** Tapping nearest to the selected session again closes the tooltips; tapping nearest to another session moves them. *Why:* R-CMP-GRAPH-8.
-- **C-G10** With tooltips open, a horizontal drag that starts nearest to the selected session moves the selection to the nearest session and leaves it where the drag ends; a drag starting elsewhere changes nothing (driven through the gesture callbacks). *Why:* R-CMP-GRAPH-9.
+- **C-G10** A horizontal drag that starts anywhere in the plot area selects the session nearest to where the finger came down, with or without tooltips open and wherever the selection was, moves the selection to the nearest session as the finger moves and leaves it where the drag ends; a drag that ends on the session it selected does not close it (driven through the gesture callbacks). *Why:* R-CMP-GRAPH-9.
 
 ### Graphs view (C-GV) — R-SESS-3
 - **C-GV01** One card per exercise in plan order. *Why:* R-SESS-3.

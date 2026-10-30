@@ -193,11 +193,12 @@ export function hasExerciseHistory(planId: number, exerciseId: number): boolean 
 
 /**
  * `started_at` of the most recent completed session of any version of
- * `planId`'s chain that started after `afterIso` and no later than
- * `untilIso`, or null when there is none.
+ * `planId`'s chain with a recorded set of `exerciseId` that started after
+ * `afterIso` and no later than `untilIso`, or null when there is none.
  */
-export function getLatestChainSessionStart(
+export function getLatestExerciseSessionStart(
   planId: number,
+  exerciseId: number,
   afterIso: string,
   untilIso: string,
 ): string | null {
@@ -205,12 +206,16 @@ export function getLatestChainSessionStart(
   if (chainIds.length === 0) return null;
   return (
     get<{ latest: string | null }>(
-      `SELECT MAX(started_at) AS latest
-       FROM Session
-       WHERE workout_id IN (${placeholders(chainIds.length)})
-         AND ended_at IS NOT NULL
-         AND started_at > ? AND started_at <= ?`,
-      [...chainIds, afterIso, untilIso],
+      `SELECT MAX(s.started_at) AS latest
+       FROM SessionSet ss
+       JOIN SessionExercise se ON se.id = ss.sess_ex_id
+       JOIN WorkoutExercise we ON we.id = se.wk_ex_id
+       JOIN Session s ON s.id = se.session_id
+       WHERE s.workout_id IN (${placeholders(chainIds.length)})
+         AND we.exercise_id = ?
+         AND s.ended_at IS NOT NULL
+         AND s.started_at > ? AND s.started_at <= ?`,
+      [...chainIds, exerciseId, afterIso, untilIso],
     )?.latest ?? null
   );
 }

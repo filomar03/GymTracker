@@ -80,10 +80,13 @@ export function addMonths(date: Date, n: number): Date {
   return result;
 }
 
-/** Local calendar day of a stored UTC instant as `dd/mm/yy`, whatever the locale. */
-export function formatShortDate(iso: string): string {
-  const date = new Date(iso);
-  return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${pad2(date.getFullYear() % 100)}`;
+/**
+ * Half of `months` calendar months after `date`: the midpoint of `date` and
+ * `addMonths(date, months)`, since an odd count has no whole half
+ * (15 Jun + half of 1 month → 30 Jun).
+ */
+export function lookaheadEnd(date: Date, months: number): Date {
+  return new Date((date.getTime() + addMonths(date, months).getTime()) / 2);
 }
 
 /** Localized long date (e.g. "Tue 27 Oct 2026"), or "" for an invalid date. */

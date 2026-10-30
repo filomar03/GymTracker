@@ -1,41 +1,45 @@
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
 
-import { DateField } from "@/components/date-field";
+import { ChoiceChips } from "@/components/choice-chips";
 import { ProgressGraph, type GraphPoint } from "@/components/progress-graph";
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { getExerciseHistory, getLatestChainSessionStart, hasExerciseHistory } from "@/services/tracking";
+import { getExerciseHistory, getLatestExerciseSessionStart, hasExerciseHistory } from "@/services/tracking";
 import type { ExerciseProgressPoint, SessionReplay } from "@/services/types";
-import { addMonths, localDaysRange, startOfLocalDay } from "@/utils/date";
+import { addMonths, localDaysRange, lookaheadEnd, startOfLocalDay, type UtcRange } from "@/utils/date";
+import { CUT_MIN_DAYS, CUT_MIN_OPTIONS } from "@/utils/graph-time";
 
-/** Width of the default range, in calendar months. */
-const RANGE_MONTHS = 6;
-/** How far after the opened session, in calendar months, the default range may end. */
-const LOOKAHEAD_MONTHS = 3;
-
-/** A range of local calendar days, both included, as their local midnights. */
-interface DayRange {
-  from: Date;
-  to: Date;
-}
+/** The widths a graph's window can have, in calendar months. */
+const BUDGET_OPTIONS = [1, 2, 3, 6, 12];
+const DEFAULT_BUDGET = 6;
 
 /**
- * The range a Graphs view opens with: `RANGE_MONTHS` ending on the day of
- * the chain's latest completed session started after the opened one and at
- * most `LOOKAHEAD_MONTHS` later, or on the opened session's own day (today
- * when unknown).
+ * The window of an exercise's graph, `budget` calendar months wide: it ends
+ * on the day of the exercise's latest completed session started after the
+ * opened one and at most half the budget later, or on the opened session's
+ * own day (today when unknown).
  */
-function defaultRange(planId: number, startedAt?: string): DayRange {
+function graphWindow(planId: number, exerciseId: number, budget: number, startedAt?: string): UtcRange {
   const start = startedAt ? new Date(startedAt) : new Date();
-  const latest = getLatestChainSessionStart(
+  const latest = getLatestExerciseSessionStart(
     planId,
+    exerciseId,
     startedAt ?? start.toISOString(),
-    addMonths(start, LOOKAHEAD_MONTHS).toISOString(),
+    lookaheadEnd(start, budget).toISOString(),
   );
   const to = startOfLocalDay(latest ? new Date(latest) : start);
-  return { from: addMonths(to, -RANGE_MONTHS), to };
+  return localDaysRange(addMonths(to, -budget), to);
+}
+
+/** What an exercise's entry shows instead of a graph, or null when it has a graph. */
+function entryMessage(hasHistory: boolean, plotted: number, includeOther: boolean): string | null {
+  if (!hasHistory) return "No recorded weights yet";
+  if (plotted === 0) {
+    return includeOther ? "No recorded weights in this period" : "No recorded weights on this version in this period";
+  }
+  return plotted === 1 ? "Not enough data" : null;
 }
 
 /**
@@ -75,52 +79,42 @@ export interface GraphsViewProps {
  * Graphs tab: one progress graph per exercise, in a vertical list. Each graph
  * has at most one session's tooltips open, and several graphs can at once;
  * tapping a card outside its plot area closes its graph's, tapping between the
- * cards closes every graph's. Above the list, the From / To days (the default
- * range whenever the view mounts) limit every graph to the sessions started
- * on those days or between them, and the "Include other versions" switch (on
- * whenever the view mounts) plots the whole plan chain; off, each graph plots
- * only the sessions of the viewed session's own plan version.
+ * cards closes every graph's. Above the list, all reset whenever the view
+ * mounts: the "Include other versions" switch (on) plots the whole plan chain,
+ * and off, each graph plots only the sessions of the viewed session's own plan
+ * version; the period (the budget) is the width of each graph's own window
+ * (`graphWindow`); the minimum cut is the shortest pause a graph can cut.
  */
 export function GraphsView({ replay, startedAt }: GraphsViewProps) {
   // The selected session of each graph, by graph index; missing or null when closed.
   const [selected, setSelected] = useState<Record<number, number | null>>({});
   const [includeOther, setIncludeOther] = useState(true);
-  const [range, setRange] = useState(() => defaultRange(replay.planId, startedAt));
-  // Whatever the range: tells "nothing in this range" from "nothing yet".
+  const [budget, setBudget] = useState(DEFAULT_BUDGET);
+  const [cutMinDays, setCutMinDays] = useState(CUT_MIN_DAYS);
+  // Whatever the window: tells "nothing in this period" from "nothing yet".
   const hasHistory = useMemo(
     () => replay.exercises.map((ex) => hasExerciseHistory(replay.planId, ex.exerciseId)),
     [replay],
   );
-  const graphs = useMemo(() => {
-    const bounds = localDaysRange(range.from, range.to);
-    return replay.exercises.map((ex) => ({
-      name: ex.name,
-      points: aggregateHistory(getExerciseHistory(replay.planId, ex.exerciseId, bounds), replay.planId),
-    }));
-  }, [replay, range]);
-  const changeRange = (next: DayRange) => {
-    setRange(next);
-    // Point indices change with the plotted sessions.
-    setSelected({});
-  };
+  const graphs = useMemo(
+    () =>
+      replay.exercises.map((ex) => ({
+        name: ex.name,
+        points: aggregateHistory(
+          getExerciseHistory(
+            replay.planId,
+            ex.exerciseId,
+            graphWindow(replay.planId, ex.exerciseId, budget, startedAt),
+          ),
+          replay.planId,
+        ),
+      })),
+    [replay, budget, startedAt],
+  );
 
   return (
     <View style={styles.view}>
       <View style={styles.controls}>
-        <View style={styles.range}>
-          <DateField
-            label="From"
-            value={range.from}
-            maximumDate={range.to}
-            onChange={(from) => changeRange({ ...range, from })}
-          />
-          <DateField
-            label="To"
-            value={range.to}
-            minimumDate={range.from}
-            onChange={(to) => changeRange({ ...range, to })}
-          />
-        </View>
         <View style={styles.toggle}>
           <ThemedText themeColor="textSecondary" style={styles.toggleLabel}>
             Include other versions
@@ -136,29 +130,48 @@ export function GraphsView({ replay, startedAt }: GraphsViewProps) {
             accessibilityLabel="Include other versions"
           />
         </View>
+        <ChoiceChips
+          label="Period"
+          options={BUDGET_OPTIONS}
+          value={budget}
+          format={(months) => `${months} mo`}
+          onChange={(months) => {
+            setBudget(months);
+            // Point indices change with the plotted sessions.
+            setSelected({});
+          }}
+        />
+        <ChoiceChips
+          label="Minimum cut"
+          options={CUT_MIN_OPTIONS}
+          value={cutMinDays}
+          format={(days) => `${days} d`}
+          onChange={(days) => {
+            setCutMinDays(days);
+            setSelected({});
+          }}
+        />
       </View>
       <ScrollView contentContainerStyle={styles.scroll}>
         {/* Not accessible itself, so screen readers still reach the cards. */}
         <Pressable accessible={false} onPress={() => setSelected({})} style={styles.content}>
           {graphs.map((graph, i) => {
             const points = includeOther ? graph.points : graph.points.filter((p) => p.own);
+            const message = entryMessage(hasHistory[i], points.length, includeOther);
             return (
               // Taps on the card outside the plot area close only this graph's tooltips.
               <Pressable key={i} accessible={false} onPress={() => setSelected((cur) => ({ ...cur, [i]: null }))}>
                 <ThemedView type="backgroundElement" style={styles.card}>
                   <ThemedText style={styles.name}>{graph.name}</ThemedText>
-                  {points.length === 0 ? (
+                  {message !== null ? (
                     <ThemedText themeColor="textSecondary" style={styles.empty}>
-                      {!hasHistory[i]
-                        ? "No recorded weights yet"
-                        : includeOther
-                          ? "No recorded weights in this range"
-                          : "No recorded weights on this version in this range"}
+                      {message}
                     </ThemedText>
                   ) : (
                     <ProgressGraph
                       points={points}
                       currentIndex={startedAt ? points.findIndex((p) => p.own && p.date === startedAt) : -1}
+                      cutMinDays={cutMinDays}
                       selected={selected[i] ?? null}
                       onSelectedChange={(point) => setSelected((cur) => ({ ...cur, [i]: point }))}
                     />
@@ -180,12 +193,7 @@ const styles = StyleSheet.create({
   controls: {
     paddingHorizontal: Spacing.three,
     paddingTop: Spacing.three,
-    gap: Spacing.two,
-  },
-  range: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
+    paddingBottom: Spacing.two,
     gap: Spacing.two,
   },
   toggle: {
