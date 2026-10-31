@@ -42,10 +42,12 @@ Today all of it is checked only by hand. Reading the code for this proposal turn
   - KB-10: a deep link to a one-session day replaces the tabs (probable).
   - KB-11: the session detail opens an in-progress session by deep link.
   - KB-12: `ended_at` can precede `started_at` after the clock moves back.
-  - KB-13: a timer can vibrate during the exit after Complete (probable).
+  - KB-13: retired, did not reproduce under Jest; DV-07 checks it on a device.
   - KB-14: the December 9999 query is empty.
+  - KB-15: reactivating on a corrupt chain binds `undefined` (found while writing SR-06).
+  - KB-16: a second quick press on a dialog button acts on the next dialog (probable, found while writing C-D10).
 
-  Spec gaps (SG-2…SG-15) are pinned by characterization tests. SG-1 and SG-5 are retired: the spec and code now agree on them.
+  Spec gaps (SG-2…SG-15) are pinned by characterization tests. SG-1 and SG-5 are retired: the spec and code now agree on them. SG-12 is retired too: SQLite's REAL affinity turns a `-0` weight into 0.
 - Make `npm test` part of the "before declaring done" gate in `AGENTS.md`, alongside lint and typecheck.
 - No product behaviour changes. Production code changes only by adding `export` to a few pure helpers inside `src/components/`. Route files are not touched. Bugs are not fixed here, and `SPEC-LLM-v2.md` is unchanged.
 
@@ -65,11 +67,13 @@ Today all of it is checked only by hand. Reading the code for this proposal turn
 - **New files**:
   - `jest.config.js`
   - `test/`: setup, the SQLite adapter, DB helpers, the consistency checker, factories, render helpers and native-module fakes
-  - `__tests__/`: db, services, boundary, utils, hooks, components, screens and meta
+  - `__tests__/`: db, services, boundary, utils, components, screens and meta
   - `guidelines/known bugs`
 - **Edited files**:
   - `package.json`: scripts and dev dependencies.
   - `eslint.config.js`: Jest globals for test files.
+  - `tsconfig.json`: `"types": ["jest", "node"]`, as TypeScript 6 no longer includes `@types` automatically.
+  - `.gitignore`: the coverage reports.
   - `AGENTS.md`: the test command and the done gate.
   - Pure helpers in `src/components/{plan-form,progress-graph,graphs-view,month-calendar,replay-view}.tsx` gain an `export`.
 - **Related changes**:

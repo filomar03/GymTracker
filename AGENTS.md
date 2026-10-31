@@ -15,13 +15,21 @@ Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
 ```bash
 npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
 npx expo start              # start the dev server
-npx expo lint               # lint
+npm run lint                # lint src, __tests__ and test (a bare `npx expo lint` skips the tests)
 npx tsc --noEmit            # typecheck
+npm test                    # the whole test suite: headless, no device or network
+npm run test:coverage       # the suite plus coverage, with thresholds on src/db, src/services, src/utils
 npx expo-doctor             # diagnose dependency and config issues
 npx expo install --fix      # fix incompatible package versions
 ```
 
-Run lint and typecheck before declaring any task done.
+Run lint, typecheck and `npm test` before declaring any task done, and report any failure.
+
+## Tests
+
+- Tests live in `__tests__/`, helpers in `test/`. Never put a test in `src/app/`: every file there is a route.
+- Every test has an entry in the test catalogue (`openspec/changes/add-test-suite/test-catalog.md`, `guidelines/test catalog` once archived), and its title starts with that id, then the rule ids.
+- A test that encodes spec behaviour the code breaks is a `test.failing` with a `KB-n` id; a spec gap is a normal test with an `SG-n` id. Both have an entry in `guidelines/known bugs`.
 
 ## Navigation & Routing
 

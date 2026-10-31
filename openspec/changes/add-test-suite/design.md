@@ -44,7 +44,7 @@ See proposal.md (Why) for motivation, `specs/automated-testing/spec.md` for the 
 ## Decisions
 
 ### D1. Runner: `jest-expo` preset on Jest 30
-`jest-expo` uses the app's own Babel preset (React Compiler included) and ships React Native module mocks. It is the documented path for SDK 58.
+`jest-expo` uses the app's own Babel preset (React Compiler included) and ships React Native module mocks. It is the documented path for SDK 58. `jest.config.js` also sets Reanimated's own `resolver` (`react-native-reanimated/jest/resolver`), which its mock needs.
 
 *Alternatives:* Vitest has no first-class React Native or Expo transform, and a bare `react-native` Jest preset misses the Expo module mocks.
 
@@ -57,6 +57,8 @@ Config goes in `jest.config.js`, not `package.json`, so it can carry comments, `
 - `getAllSync` → rows copied into plain objects (`node:sqlite` returns null-prototype objects, which break `toEqual`)
 - `getFirstSync` → first row or `null`
 - `withTransactionSync(fn)` → `BEGIN` / `COMMIT`, with `ROLLBACK` and rethrow on error, matching expo-sqlite.
+
+`node:sqlite` errors are rethrown as errors of Jest's sandbox: they come from outside it, where `instanceof Error` is false, and `attempt` tells errors apart by exactly that. Foreign keys start off, as on a native connection (`node:sqlite` would default them on).
 
 **Strict binding.** Before binding, the adapter checks every parameter:
 - a string, a finite number or null passes
@@ -113,6 +115,7 @@ Opting out of everything is not possible.
 ### D5. "Nothing persisted" by snapshot, failures injected by trigger
 - `snapshotDb()` reads all six tables ordered by id. `expectRejectedUnchanged(fn, message?)` takes a snapshot, expects `fn` to throw (optionally matching `message`), then expects an identical snapshot.
 - `failOn(table, 'INSERT' | 'UPDATE' | 'DELETE', whenSql?)` creates a `TEMP TRIGGER … BEGIN SELECT RAISE(ABORT, 'injected'); END`. It makes the *n*-th write of a real operation fail inside the real transaction (catalogue SA-01).
+- `failReads(pattern)` makes matching reads throw in the adapter, as a trigger cannot see a read (catalogue UI-H11).
 
 *Alternative:* `jest.spyOn` on repository functions so that they throw. That is tied to the module structure, does not survive the logging wrappers or an async rewrite, and would not prove the SQL transaction rolls back.
 
@@ -126,8 +129,9 @@ Opting out of everything is not possible.
 These tests stay independent of how services are wrapped or imported.
 
 ### D7. Time, time zone and locale
-- `test/setup/global-setup.js` sets `TZ=UTC` and `LANG=en_GB.UTF-8` before the workers start, so `toLocale*String(undefined, …)` produces day-first, 24 h strings (`"21 Oct"`, `"14:32"`). It verifies the result and fails fast if ICU ignores `LANG`.
-- `test/time.ts#withTimeZone(tz, fn)` sets `process.env.TZ` (Node re-reads it), runs `fn` and restores it. `describe.each(ZONES)` runs the locality tests (catalogue §3.10) over these zones:
+- `test/setup/global-setup.js` sets `TZ=UTC` and `LANG=en_GB.UTF-8` before the workers start, so `toLocale*String(undefined, …)` produces day-first, 24 h strings (`"21 Oct"`, `"14:32"`). ICU reads the locale once, at process start, so it checks the result in a fresh process and fails fast if ICU ignores `LANG`.
+- `test/setup/environment.js` extends the preset's environment for what tests cannot do from inside Jest's sandbox. A run in band keeps the shell's locale, so it also pins `undefined` locales on the sandbox's `Date`.
+- `test/time.ts#withTimeZone(tz, fn)` sets the real `process.env.TZ` through that environment (Jest gives tests a copy of `process`; Node re-reads the real one), runs `fn` and restores it. `describe.each(ZONES)` runs the locality tests (catalogue §3.10) over these zones:
   - `UTC`
   - `Europe/Rome` (DST)
   - `America/Los_Angeles` (negative offset)
@@ -163,14 +167,14 @@ The default run is 6 seeds × 250 steps, and `TEST_SEEDS=…` runs other seeds l
 ### D9. Screens render through the real router and layouts
 `test/render.tsx#renderApp(initialUrl)` calls `renderRouter` on the real `src/app` directory (the fixture-path form). The real root layout (`DialogHost`), the tabs layout (`InProgressSessionProvider`, `ResumeTabBar`) and the nested stacks are therefore mounted.
 - Navigation is asserted with `toHavePathname` and `toHaveSearchParams`, and pushed and popped with an awaited `testRouter`.
-- If the fixture form can't load `src/app` under Jest, the fallback is the inline-map form with the real route modules imported by path; the helper API stays the same.
+- The fixture form loads `src/app` under Jest, so the inline-map fallback considered here was not needed.
 - Leaf components are rendered directly with `render`.
 - Queries prefer `getByRole`, `getByLabelText` and `getByText`, using the `accessibilityLabel`s the code already exposes. After an action, assertions use `findBy*` / `waitFor` rather than an immediate `getBy*`, so they keep working once service calls are async.
 
 ### D10. Native fakes in `test/mocks/`, all controllable
 - **`@react-native-community/slider`**: a host View with `accessibilityRole="adjustable"` that carries `minimumValue`, `maximumValue`, `value` and `step`. Tests fire `slidingComplete` and `valueChange`.
 - **`expo-symbols`**: `SymbolView` becomes a plain View.
-- **`react-native-svg`**: `jest-expo`'s mock if one exists; otherwise each element becomes a host component that keeps its props, so `strokeDasharray`, `r` and `fill` can be read.
+- **`react-native-svg`**: `jest-expo` has no mock, so each element becomes a host component that keeps its props, so `strokeDasharray`, `r` and `fill` can be read. `Text` is the host `RCTText`, because the renderer lets only text hosts hold strings.
 - **`@/modules/volume-key`**: `captureVolumeDown` records the armed callback. `pressVolumeDown()` fires it, and `isVolumeArmed()` reports whether it is armed.
 - **`Vibration`**: `jest.spyOn(Vibration, 'vibrate' | 'cancel')`.
 - **`AppState`**: a fake `addEventListener` that records listeners, plus `setAppState('background' | 'inactive' | 'active')`.
@@ -178,9 +182,9 @@ The default run is 6 seeds × 250 steps, and `TEST_SEEDS=…` runs other seeds l
 - **Reanimated, worklets and gesture-handler**: their official Jest setups, checked against the installed versions' docs at apply time.
 
 Gestures are driven through JavaScript callbacks:
-- the plan-form drag: `ExerciseRow`'s `onDragStart` / `onDragMove` / `onDragEnd` plus `onLayout` heights
-- the swipe pager: its `onIndexChange`
-- the graph's plot-area tap and drag: the gesture-handler 3 `jest-utils` where they support hook gestures, otherwise the handler props on the rendered element
+- the plan-form drag: `ExerciseRow`'s `onDragStart` / `onDragMove` / `onDragEnd` plus `onLayout` heights (a pass-through mock of the row captures its props)
+- the swipe pager: its `onIndexChange`, through the gesture's real callbacks, captured from `usePanGesture`
+- the graph's plot-area tap and drag: the press handler on the rendered plot area, and gesture-handler 3's `createGestureController` on its detector's JS callbacks
 
 The worklet bodies are not tested (Non-Goals).
 
@@ -192,7 +196,7 @@ These module-private pure functions gain `export` with no other change:
 - `month-calendar.tsx`: `monthGrid`
 - `replay-view.tsx`: `diff`, `toDraft`
 
-The graph's axis top, nearest-session selection and red-point lift are inline in the component today. They are tested through rendered labels and props (catalogue C-G04–C-G10), not extracted.
+The graph's nearest-session selection, red-point lift, cut lines, selected date and dense mode are inline in the component today. They are tested through rendered labels and props (catalogue C-G01–C-G13), not extracted. The time layout (`layoutTimeline`, `nearestIndex`) and the weight axis (`weightAxis`) are already exported pure modules, so their rules, the cut rule above all, are tested as units (U-19, U-20, U-22) and the component tests only check that the rendered graph uses them.
 
 Route files keep only their default export, because expo-router reads route-module exports. Their local helpers (`formatLastTracked`, `formatTitle`) are tested through the rendered screen.
 
@@ -204,9 +208,9 @@ Jest 30's built-in `test.failing(name, fn)` passes while `fn` throws and fails o
 The file `guidelines/known bugs` has no extension, like `fixme` and `future releases`.
 - It has two sections, *Known bugs* and *Spec gaps*, seeded from catalogue §9.
 - Each entry gives the id, title, rule ids, symptom, a minimal reproduction, the code location and the tests that pin it.
-- Retired ids (KB-3, SG-1, SG-5) are listed with the reason and no test.
+- Retired ids (KB-3, KB-13, SG-1, SG-5, SG-12) are listed with the reason and no test.
 
-Entries marked *probable* (KB-7, -8, -9, -10, -13) come from reading the code. If their `test.failing` passes on the first run, the bug isn't real under Jest: the test becomes a normal test, and the entry moves to the device checklist (catalogue DV-07) until checked by hand.
+Entries marked *probable* (KB-7, -8, -9, -10, -16) come from reading the code; KB-13 was one too, and is retired because it did not reproduce. If their `test.failing` passes on the first run, the bug isn't real under Jest: the test becomes a normal test, and the entry moves to the device checklist (catalogue DV-07) until checked by hand.
 
 Apply may add entries it finds while writing tests, using the same format and the next free number.
 
@@ -221,6 +225,8 @@ Apply may add entries it finds while writing tests, using the same format and th
 jest.config.js
 test/
   setup/global-setup.js     TZ, LANG, locale guard
+  setup/environment.js      the real TZ, and the locale of a run in band
+  setup/locale.js           the locale probe
   setup/after-env.ts        library jest setups, mocks, resetDb, afterEach checks, drainDialogs
   sqlite/expo-sqlite.ts     strict node:sqlite adapter (D2)
   db.ts                     resetDb, snapshotDb, expectRejectedUnchanged, failOn, recordWrites, sql(), allowNaNBind
@@ -229,9 +235,11 @@ test/
   factories.ts              planInput(), createChain(), trackSession()
   random.ts                 seeded PRNG
   render.tsx                renderApp, dialog helpers, doubleTap()
+  graph.tsx                 reading and driving rendered graphs
+  meta.ts                   static reads of the suite and its registers
   mocks/                    slider, symbols, svg, volume-key, app-state
 __tests__/
-  meta/        known-bugs, rule-coverage, layering (SL-01/02)
+  meta/        harness, known-bugs, rule-coverage, catalogue, layering (SL-01/02)
   db/          adapter-contract, client, repositories, schema, async-contract
   services/    workout-create, workout-modify, name-resolution, workout-reactivate, workout-reads,
                deletion-safety, chain-attacks, tracking-lifecycle, tracking-history,
@@ -240,7 +248,7 @@ __tests__/
   utils/       array, date, weight, routes, tracking-timers, chain-helpers
   components/  helpers, dialog, plan-form, tracking-set-row, tracking-exercise, rest-timer,
                replay-view, progress-graph, graphs-view, swipe-pager, month-calendar,
-               month-year-picker, resume-card, presentational
+               month-year-picker, resume-card, presentational, choice-chips
   screens/     home, create, edit, view, tracking-values, tracking-timers, progress, day,
                session-detail, navigation
 ```
@@ -249,10 +257,10 @@ __tests__/
 Dialogs: the dialog queue is module state, so `drainDialogs()` in `afterEach` renders a `DialogHost` and presses "Dismiss" until no `alert` role remains. It *fails the test* if an alert the test didn't consume was still showing, so an unexpected error dialog never passes silently.
 
 ### D15. Lint, typecheck and coverage
-- `eslint.config.js` gets an override for `__tests__/**` and `test/**` with Jest globals.
-- `tsconfig.json` keeps automatic `@types` inclusion, so `@types/jest` and the existing `@types/node` both apply. If the docs' `"types": ["jest"]` is adopted, it must also list `"node"`, so the app's typecheck doesn't change.
+- `eslint.config.js` gets an override for `__tests__/**` and `test/**` with Jest globals. A bare `npx expo lint` only reads its default directories, so `npm run lint` names `src`, `__tests__` and `test`.
+- `tsconfig.json` lists `"types": ["jest", "node"]`: TypeScript 6 no longer includes `@types` automatically.
 - Tests are typechecked by the existing `npx tsc --noEmit`.
-- Coverage: `collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.web.*"]`. `coverageThreshold` applies to `src/db/`, `src/services/` and `src/utils/`, starting at 90 % lines and 85 % branches. After the suite is written, both are raised to the measured value rounded down to the nearest 5. UI files have no threshold; their coverage is only reported.
+- Coverage: `collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.web.*"]`. `coverageThreshold` applies to `src/db/`, `src/services/` and `src/utils/`, starting at 90 % lines and 85 % branches. After the suite is written, both are raised to the measured value rounded down to the nearest 5. UI files have no threshold; their coverage is only reported. `roots` includes `src`, or a source file no test imports would be invisible to the thresholds.
 
 ### D16. Async-ready data tests
 The service layer will become async. The tests are written so that the rewrite changes the code under test, not the tests:

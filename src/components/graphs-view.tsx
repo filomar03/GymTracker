@@ -46,7 +46,7 @@ function entryMessage(hasHistory: boolean, plotted: number, includeOther: boolea
  * One point per session (average and heaviest recorded weight), oldest
  * first. Points of the same plan version and start time are one session.
  */
-function aggregateHistory(
+export function aggregateHistory(
   history: ExerciseProgressPoint[],
   ownPlanId: number,
 ): GraphPoint[] {

@@ -26,7 +26,7 @@ function weekdayNames(): string[] {
 }
 
 /** Weeks of the month as rows of 7 cells; `null` cells fall outside it. */
-function monthGrid(year: number, month: number): (number | null)[][] {
+export function monthGrid(year: number, month: number): (number | null)[][] {
   // getDay() is Sunday-first (0 = Sunday); shift so Monday is column 0.
   const leading = (new Date(year, month - 1, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month, 0).getDate();

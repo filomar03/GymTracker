@@ -29,6 +29,9 @@ Writing rules that apply to every entry:
 - **H-08** The PRNG gives the same sequence for the same seed. *Why:* randomized failures must be reproducible.
 - **H-09** `createChain(3)` gives a 3-version chain with only the tail active; `trackSession` stores exactly the given values and timestamps. *Why:* every chain and history test builds on these factories.
 - **H-10** Meta test: every `KB-n` has one register entry and at least one `test.failing`; every `SG-n` has an entry and a test; retired ids have neither. *Why:* keeps `guidelines/known bugs` and the suite in step.
+- **H-14** Meta test: every catalogue entry (except `DV-*`) has a test whose title starts with its id; every test title starts with a catalogue id; no title uses an unknown id. *Why:* a failing test's title must lead to the reason it exists.
+- **H-12** Every native fake imports and renders; `captureVolumeDown` arms and disarms the volume-key fake; `setAppState` reaches the listeners. *Why:* the UI tests drive the native-only behaviour through these.
+- **H-13** Changing the time zone really changes the local offset, is restored afterwards, and an unknown zone fails loudly. *Why:* a platform that ignored `TZ` would make every locality test pass vacuously.
 - **H-11** Meta test: every `R-DB-*`, `R-INV-*`, `R-PLAN-*` and `R-SES-*` id of SPEC-LLM-v2 §1–§2 appears in some test title; removing one makes it fail naming the id. *Why:* data rules are the riskiest, so none may go untested.
 
 ## 2. DB layer
@@ -43,7 +46,7 @@ Pins the expo-sqlite semantics the services rely on, so the `node:sqlite` adapte
 - **DB-A05** A REAL column round-trips 62.123 exactly; an INTEGER column returns a JS number. *Why:* weights and counts are compared exactly.
 - **DB-A06** `withTransactionSync` commits on return, and rolls back and rethrows on throw. *Why:* the base of all atomicity.
 - **DB-A07** A `NaN` bind is stored as NULL (as in expo-sqlite): a NOT NULL insert fails, a nullable column gets NULL. *Why:* explains the strict-bind guard (H-07) and pins the native behaviour.
-- **DB-A08** `-0` bound into a REAL column reads back as `-0`. *Why:* explains SG-12 and warns test writers that `toEqual(0)` fails on it.
+- **DB-A08** `-0` bound into a REAL column reads back as `0`: REAL affinity stores a zero as an integer (`sqlite3RealSameAsInt`, the same in the SQLite that expo-sqlite bundles). *Why:* a `-0` weight cannot reach the database, which retires SG-12.
 
 ### 2.2 Client (DB-C)
 - **DB-C01** `getDb()` opens one handle, runs the migration once and has `foreign_keys = 1`. *Why:* foreign keys are per connection and off by default.
@@ -140,7 +143,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SR-03** A tail already archived by a delete stays hidden. *Why:* a second hide must not toggle it.
 - **SR-04** Reactivate the root of a 3-version chain, then reactivate again from the new chain. *Why:* repeated clones keep R-INV-1/2.
 - **SR-05** An active, missing or `NaN` id is rejected unchanged. *Why:* only archived plans can be reactivated.
-- **SR-06** On a corrupt cycle (with `allowInconsistentDb`), the call fails with "chain is corrupt" and changes nothing. *Why:* `chain[chain.length - 1]` is `undefined` there.
+- **SR-06** On a corrupt cycle (with `allowInconsistentDb`), the call is rejected and changes nothing; its message should be "chain is corrupt", but `undefined` reaches SQL first [KB-15]. *Why:* `chain[chain.length - 1]` is `undefined` there.
 - **SR-07** The reactivated clone shows the *current* shared tips, not those at P's time. *Why:* tips are not versioned.
 - **SR-08** The clone's first session seeds from the whole chain, P's sessions and T's included. *Why:* history stays chain-wide after reactivation.
 
@@ -198,7 +201,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-02** A start is rejected while any session is in progress (same plan or another), and for an archived, missing or `NaN` plan. *Why:* R-INV-4 and active-only.
 - **SS-03** `updateSet` with reps only, weight only, both, and `{}` (no write). *Why:* partial patches must not overwrite the other field.
 - **SS-04** Weights are rounded to 3 decimals: 62.12345 → 62.123 and 0.0005 → 0.001. Expectations are computed with the same `Math.round` formula, never literal decimals near a tie. *Why:* R-DB-WEIGHT; binary floats make ties like 1.0005 unreliable.
-- **SS-05** Weight 0 is accepted; `-0` is accepted and stored as `-0` [SG-12]. *Why:* 0 is a real recorded weight.
+- **SS-05** Weight 0 is accepted; `-0` is accepted and reads back as 0 (DB-A08). *Why:* 0 is a real recorded weight.
 - **SS-06** Rejected unchanged, each with its message:
   - reps of `-1`, `1.5`, `NaN` or `null`
   - weights of `-0.1`, `NaN`, `Infinity` or `null`
@@ -418,6 +421,10 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - a ~40-day rhythm has no cut
   - three sessions or fewer never cut, whatever the gaps (e.g. 1 and 365 days)
   - an even number of gaps uses the mean of the two middle ones
+  - the limit is strict: weekly sessions with a 28-day gap are not cut, with a 29-day gap the gap is cut (limit max(14, 28)); with `cutMinDays: 30` the 29-day gap is not cut
+  - four sessions (three gaps) is the smallest timeline that can cut: gaps of 7, 90 and 7 days → `cuts` = `[1]`
+  - the first gap and the last gap can be cut (`cuts` = `[0]`, and the last index), not only inner ones
+  - several long gaps are all cut, `cuts` ascending: weekly gaps with two 90-day pauses → both listed, each as wide as a weekly gap
   - `cut: false` lays every gap at its true width and returns no cut
   - one session, or every session at the same instant → every x = 0.5; no sessions → `[]`
   - x is non-decreasing, starts at exactly 0 and ends at exactly 1 otherwise
@@ -431,6 +438,12 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `localDaysRange(from, to)` runs from local midnight of `from` to the local midnight after `to`, also across a DST change
 
   *Why:* R-SESS-3 (each graph's window: as wide as the budget, day of month clamped, looking half the budget ahead).
+- **U-22** `weightAxis(lowestAverage, heaviest)`:
+  - `min`: 62 → 60, 61.25 → 60, 60 → 55, 59.9999999 → 55 (rounded to 3 decimals first, so it counts as 60), 5 → 0, 3 → 0, 0 → 0
+  - `max`: 53.75 → 55, 50 → 55, 4.99 → 5, 0 → 5, 5 → 10
+  - `min < max` for every pair, including an all-zero exercise (0, 0 → 0 and 5)
+
+  *Why:* R-CMP-GRAPH-3. The component test C-G04 then only has to show the axis labels.
 
 ## 6. Components (C)
 
@@ -444,7 +457,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-D07** Destructive buttons use the destructive colour in light and dark. *Why:* R-NAV-4.
 - **C-D08** `showConfirm` puts Cancel first. *Why:* consistent placement prevents mis-taps.
 - **C-D09** `attempt` returns true or false and shows the error message under the given title; a thrown non-`Error` value (a string) still shows a readable message (characterization). *Why:* every screen routes errors through it.
-- **C-D10** Pressing a dialog button twice quickly runs its action once. *Why:* a double-tapped Delete or Discard must not act twice.
+- **C-D10** Pressing a dialog button twice quickly runs its action once; with another dialog queued, the second press must not run it again or close that dialog [KB-16, probable]. *Why:* a double-tapped Delete or Discard must not act twice.
 
 ### Plan form (C-F) — R-CREATE-1/2, R-CMP-FORM
 - **C-F01** The form starts with one blank row; "Add exercise" and "Delete exercise" add and remove rows. *Why:* R-CREATE-1.
@@ -476,23 +489,33 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-R05** Cancel discards the draft. *Why:* R-SESS-4.
 - **C-R06** "Delete" sits left of Edit in the destructive colour, only while read-only; it is hidden in edit mode. *Why:* R-SESS-6.
 
-### Progress graph (C-G) — R-CMP-GRAPH-1..9
-- **C-G01** One x step per session, oldest first, equally spaced; only the first and last dates are labelled; a single point is centred. *Why:* R-CMP-GRAPH-1.
+### Progress graph (C-G) — R-CMP-GRAPH-1..13
+
+The graph measures its width from `onLayout`, so each test fires it with a fixed width before looking at the SVG. Cut lines, series paths and date labels are read from the rendered `react-native-svg` elements (the dotted gray `Line`s are told apart by their `strokeDasharray`).
+
+- **C-G01** Sessions sit at their chronological position, oldest at the left end of the plot area and newest at the right end: starts on days 0, 1, 2 and 10 give x positions in the ratio 0 : 1 : 2 : 10, read from the series path, not equally spaced; only the first and last dates are labelled; sessions that all started at the same instant sit in the middle. *Why:* R-CMP-GRAPH-1 and R-CMP-GRAPH-10.
 - **C-G02** The legend names only "Average" and "Heaviest". *Why:* R-CMP-GRAPH-1.
 - **C-G03** A segment is solid only between two points of the opened session's own version, otherwise dotted. *Why:* R-CMP-GRAPH-2.
-- **C-G04** The axis starts at the largest multiple of 5 strictly below the lowest average, never below 0 (62 → 60, 61.25 → 60, 60 → 55, 59.9999999 → 55, 5, 3 or 0 → 0), with labels at its start, half and top, and the top is the smallest multiple of 5 strictly above the max: 53.75 → 55, 50 → 55, all zero → 5, 4.99 → 5. An all-zero exercise draws on the baseline. *Why:* R-CMP-GRAPH-3.
-- **C-G05** Only the opened session has dots (bigger, in their line's colour); a graph with one session always has dots; there are no dots when the opened session has no sets of that exercise. *Why:* R-CMP-GRAPH-4.
+- **C-G04** The axis is labelled at its start, half and top, with no guide line besides the baseline, and follows `weightAxis` (the rounding table is U-22): averages 62 and 66 with a max of 68 → labels 60, 65 and 70 kg. An all-zero exercise draws on the baseline, labelled 0, 2.5 and 5 kg. *Why:* R-CMP-GRAPH-3.
+- **C-G05** Only the opened session has dots (bigger, in their line's colour); there are no dots when `currentIndex` is -1 (the opened session has no sets of that exercise). The selected session's two dots are drawn while its tooltips are open and go when they close. *Why:* R-CMP-GRAPH-4.
 - **C-G06** The red point is lifted only when it would visually coincide with the blue one; otherwise it sits at its true position. *Why:* R-CMP-GRAPH-5.
 - **C-G07** Only the plot area takes touches; a tap on the axis labels selects nothing. *Why:* R-CMP-GRAPH-6.
-- **C-G08** A tap selects the horizontally nearest session, whatever the height; both tooltips open with the exact kg values, Heaviest above red and Average below blue, and they are stacked when the points are close or the boxes would overlap or cover a dot. *Why:* R-CMP-GRAPH-7.
+- **C-G08** A tap selects the horizontally nearest session, by x position and not by index (with uneven spacing a tap right of the midpoint between two sessions picks the later one, and on the exact midpoint also the later one), whatever the height; both tooltips open with the exact kg values, Heaviest above red and Average below blue, and they are stacked when the points are close or the boxes would overlap or cover a dot. *Why:* R-CMP-GRAPH-7.
 - **C-G09** Tapping nearest to the selected session again closes the tooltips; tapping nearest to another session moves them. *Why:* R-CMP-GRAPH-8.
 - **C-G10** A horizontal drag that starts anywhere in the plot area selects the session nearest to where the finger came down, with or without tooltips open and wherever the selection was, moves the selection to the nearest session as the finger moves and leaves it where the drag ends; a drag that ends on the session it selected does not close it (driven through the gesture callbacks). *Why:* R-CMP-GRAPH-9.
 
+- **C-G11** Cuts: for weekly sessions with one 90-day pause, exactly one vertical dotted gray line is drawn, midway between the x of the two sessions on either side of the pause, from the top of the plot area down to the baseline. It is drawn before the series paths, the dots and the tooltips, so it sits under them. Both series still have a segment across the pause, solid or dotted by R-CMP-GRAPH-2 from the two ends' `own` flags. Without a long gap no such line is drawn; two long gaps give two lines. With a 2-day rhythm and a 10-day gap, no line by default and one line with `cutMinDays` 7. A graph with three sessions or fewer never has one, whatever the gaps. *Why:* R-CMP-GRAPH-11.
+- **C-G12** Selected date: while a session is selected its start date, in the format of the edge labels, appears on the axis centred under the session but kept inside the plot area's width, joined by a vertical line to the higher of its two points and drawn under the tooltips. A session just after a cut shows its own real date. An edge date label that it would overlap is hidden meanwhile and comes back when the tooltips close; an edge label it does not overlap stays. *Why:* R-CMP-GRAPH-12.
+- **C-G13** Dense graph: with exactly 40 sessions the graph is normal (touch target, tooltips, cuts); with 41 it has no touch target (a press on the plot area does nothing and the parent receives it), draws no tooltips even when `selected` is set, draws no selected dots and no cut line even with a 90-day pause, and still draws the axis, the legend, both edge date labels, both lines at their chronological positions, the opened session's dots and the caption `"More than 40 sessions: choose a shorter period for details"`. A normal graph has no caption. *Why:* R-CMP-GRAPH-13, and R-CMP-GRAPH-7/9 ("a graph that is not dense").
+
 ### Graphs view (C-GV) — R-SESS-3
 - **C-GV01** One card per exercise in plan order. *Why:* R-SESS-3.
-- **C-GV02** "Include other versions" is on at mount; off plots only the own version; "No recorded weights on this version" and "No recorded weights yet" appear in their cases. *Why:* R-SESS-3.
+- **C-GV02** "Include other versions" is on at mount; off plots only the own version; "No recorded weights on this version in this period" and "No recorded weights yet" appear in their cases. *Why:* R-SESS-3.
 - **C-GV03** Several graphs can have tooltips open at once; tapping a card outside its plot area closes only that graph's; tapping the list outside every card closes all. *Why:* R-CMP-GRAPH-8 (replaces the original "one tooltip across graphs").
 - **C-GV04** Toggling the switch closes every graph's tooltips. *Why:* point indices differ between modes.
+- **C-GV05** "Period" shows 1, 2, 3, 6 and 12 mo with "6 mo" selected whenever the view mounts (a remount goes back to 6 mo). Choosing another period gives each graph a window exactly that many calendar months wide, ending on its own exercise's latest completed session started after the opened one and at most half the period later, or on the opened session's day: a session just outside the window is not plotted and one just inside is (both ends included, by local day), and two exercises of one plan can have different windows. The switch and the minimum cut do not move a window. Choosing a period closes every graph's tooltips; pressing the selected chip does nothing. *Why:* R-SESS-3 (budget and window), R-SES-LATEST-IN-WINDOW.
+- **C-GV06** "Minimum cut" shows 7, 14, 30 and 60 d with "14 d" selected whenever the view mounts. With a 2-day rhythm and one 10-day pause, the graph shows no cut line at 14 d, and one at 7 d; with a 40-day pause it has one at 14 d, 7 d and 30 d and none at 60 d (limit max(60, 8)). Choosing a chip closes every graph's tooltips and does not change the plotted sessions or the windows. *Why:* R-SESS-3 (minimum cut), R-CMP-GRAPH-11.
+- **C-GV07** Cuts are computed on the sessions actually plotted: own-version sessions on days 0, 2, 4, 6 and 26 plus another version's session on day 16: with "Include other versions" on the gaps are 2, 2, 2, 10 and 10 and there is no cut line; turned off, the 20-day gap is cut (limit max(14, 8)) and a cut line appears, and back on it goes again. Messages: one plotted session → "Not enough data"; none plotted while the chain has history → "No recorded weights in this period", or "No recorded weights on this version in this period" with the switch off; no history at all → "No recorded weights yet"; a graph appears again when the period is widened. *Why:* R-CMP-GRAPH-1 and R-CMP-GRAPH-11 ("computed on the sessions actually plotted"), R-SESS-3.
 
 ### Swipe pager, calendar, picker, Resume card, small components (C-M)
 - **C-M01** `SwipePager`: the `index` prop switches page; `onIndexChange` fires; both pages stay mounted. *Why:* R-CMP-PAGER, R-SESS-1.
@@ -500,6 +523,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-M03** Picker: Dec → Jan of the next year and back; the year steppers keep the month; "Today" is disabled when current. *Why:* R-CMP-CALENDAR.
 - **C-M04** `ResumeCard`: "Resume" and "`<title>` · Started today at 14:32"; press and long-press are delegated; `ResumeFooter` renders nothing without a session. *Why:* R-CMP-RESUME.
 - **C-M05** `SummaryCard`, `ExerciseBlock` ("3 × 8 · rest 90 s", tips only when present), `TopTabBar` selected state, `CenteredMessage`, `PrimaryButton` and `CloseButton` render and fire. *Why:* cheap guards for shared pieces.
+- **C-M06** `ChoiceChips`: a radio group named by its `label`, one radio chip per option with the `format` text, exactly the chip of `value` has the checked state, pressing another chip calls `onChange` once with its option, pressing the selected chip calls nothing. *Why:* the control behind R-SESS-3's "Period" and "Minimum cut".
 
 ## 7. Screens (UI)
 
@@ -516,7 +540,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-H08** A double tap on a card creates one session and shows no in-progress dialog over tracking [KB-9, probable]. *Why:* the second tap lands while the push is in flight.
 - **UI-H09** After Complete on the tracking screen, home shows the new MRU order, "Last tracked" today and the updated estimate. *Why:* refresh on focus after a data change.
 - **UI-H10** A plan archived between render and tap (changed directly through the service) shows "Cannot start tracking" with the service message and doesn't navigate. *Why:* a stale list must not corrupt data.
-- **UI-H11** If `getActivePlans` fails (`failOn`), the screen shows an alert and doesn't crash. *Why:* `attempt` guards every load.
+- **UI-H11** If `getActivePlans` fails (`failReads`), the screen shows an alert and doesn't crash. *Why:* `attempt` guards every load.
 - **UI-H12** The tracked plan's card stays listed, unchanged, while the Resume card shows (R-HOME-3/8); the choice dialog never appears on launch or focus (R-HOME-7). *Why:* spec.
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
@@ -576,7 +600,7 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-TT10** Complete with unfinished timers asks "Complete workout?" with "1 rest timer hasn't finished." or "N rest timers haven't finished."; Cancel changes nothing. *Why:* R-TRK-14.
 - **UI-TT11** Confirming writes the still-focused feedback, sets `ended_at`, writes no set values (`recordWrites`), stops any ringing and leaves the screen. Completing a session resumed from the Progress tab returns to Progress (formerly SG-5, now matches R-TRK-14). *Why:* R-TRK-13/14.
 - **UI-TT12** A double tap on "Complete workout" leaves the screen exactly once [KB-8, probable]. *Why:* two `router.back()` calls would pop past home.
-- **UI-TT13** A running timer that expires during the exit transition after Complete does not vibrate [KB-13, probable]. *Why:* the tick interval lives until unmount.
+- **UI-TT13** A running timer that expires during the exit transition after Complete does not vibrate (under Jest the screen unmounts at once; DV-07 checks a real transition). *Why:* the tick interval lives until unmount.
 
 ### Progress calendar (UI-P) — R-PROG-1..3, R-PROG-2b
 - **UI-P01** It opens on the current month with today ringed; days with completed sessions are highlighted; other days are inert. *Why:* R-PROG-1/2.
@@ -632,7 +656,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 - **DV-04** The day screen's pop-on-blur shows no flash and no skipped animation. *Why:* design risk of `day-screen-replace-and-pop-on-blur`.
 - **DV-05** Volume-down while ringing stops the alarm without changing the volume. *Why:* R-TRK-11; the native module is not exercised in Jest.
 - **DV-06** The power button stops the vibration. *Why:* the real AppState sequence differs from the fake.
-- **DV-07** KB-7, KB-8, KB-9, KB-10 and KB-13 are confirmed or ruled out with real taps. *Why:* Jest presses are synchronous; real timing differs.
+- **DV-07** KB-7, KB-8, KB-9, KB-10, KB-13 and KB-16 are confirmed or ruled out with real taps. *Why:* Jest presses are synchronous; real timing differs.
 
 ## 9. Register (feeds `guidelines/known bugs`)
 
@@ -651,8 +675,10 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-10 | Deep link to a one-session day replaces the tabs route (probable) | R-DAY-1/5 | `day/[date].tsx` first-load `replace` | UI-DY09 |
 | KB-11 | Session detail opens an in-progress session by deep link | R-PROG-2b | `getSessionReplay`, session screen | UI-SD10 |
 | KB-12 | `ended_at` can precede `started_at` when the clock moves back | R-SES-COMPLETE, R-DB-TIME | `tracking.ts` `completeSession` | SS-11, ST-14 |
-| KB-13 | A timer expiring during the exit transition after Complete vibrates (probable) | R-TRK-11/14 | `use-tracking-session.ts` | UI-TT13 |
+| KB-13 | *Retired:* a timer expiring during the exit transition after Complete did not reproduce under Jest; moved to DV-07 | — | — | — |
 | KB-14 | The December 9999 month query is empty | R-SES-PROGRESS-READS | `date.ts` `localMonthRange` | ST-13 |
+| KB-15 | Reactivating on a corrupt chain binds `undefined` before its "chain is corrupt" check | R-PLAN-REACTIVATE, R-LAYER-2 | `workout.ts` `reactivatePlan` | SR-06 |
+| KB-16 | A second quick press on a dialog button acts on the next dialog (probable) | R-NAV-4, R-CMP-DIALOG | `dialog.tsx` `closeCurrent` | C-D10 |
 
 ### Spec gaps
 | Id | Title | Tests |
@@ -668,7 +694,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | SG-9 | The session header date and current dots come from the `startedAt` URL parameter | B-20, UI-SD11 |
 | SG-10 | `Exercise` rows are never deleted; their tips come back when the name is reused | SD-19, UI-C07 |
 | SG-11 | Malformed or non-canonical route ids reach SQL (`NaN`, `" 7"`, `"0x7"`) | B-17, B-18 |
-| SG-12 | A `-0` weight is stored as `-0` | SS-05, DB-A08 |
+| SG-12 | *Retired:* a `-0` weight reads back as 0: REAL affinity normalizes it (DB-A08) | — |
 | SG-13 | Numbers are parsed with `Number()`: `"1e1"` and `"0x10"` are accepted in the form, Replay and typed weights | B-04, B-10, B-14, U-07 |
 | SG-14 | A rest-0 timer rings on the next tick | UI-TT09 |
 | SG-15 | "Today" labels and the calendar ring don't update across midnight until refocus | UI-P07, UI-N09 |

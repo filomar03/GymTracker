@@ -38,7 +38,7 @@ interface DraftExercise {
 /** One entry per exercise, in plan order. */
 type Draft = DraftExercise[];
 
-function toDraft(replay: SessionReplay): Draft {
+export function toDraft(replay: SessionReplay): Draft {
   return replay.exercises.map((ex) => ({
     feedback: ex.feedback ?? "",
     sets: ex.sets.map((set) => ({
@@ -50,7 +50,7 @@ function toDraft(replay: SessionReplay): Draft {
 }
 
 /** Parses and diffs the draft; returns an error message or the changes. */
-function diff(replay: SessionReplay, draft: Draft): ReplayChanges | string {
+export function diff(replay: SessionReplay, draft: Draft): ReplayChanges | string {
   const changes: ReplayChanges = { sets: [], feedback: [] };
   for (let e = 0; e < replay.exercises.length; e++) {
     const ex = replay.exercises[e];

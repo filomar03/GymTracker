@@ -94,7 +94,7 @@ interface PlotArea {
  * fits it is pinned to the edge of the side with more room (covering the
  * dots). It never leaves `area`, horizontally or vertically.
  */
-function placeTooltips(
+export function placeTooltips(
   cx: number,
   topY: number,
   bottomY: number,

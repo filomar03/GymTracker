@@ -33,7 +33,7 @@ function blankExercise(): DraftExercise {
 }
 
 /** The top of every row slot (relative to the list) for the given heights. */
-function slotTops(heights: number[]): number[] {
+export function slotTops(heights: number[]): number[] {
   const tops: number[] = [];
   let acc = 0;
   for (let i = 0; i < heights.length; i++) {
@@ -44,7 +44,7 @@ function slotTops(heights: number[]): number[] {
 }
 
 /** Total list height (every row plus the gaps between them). */
-function listHeight(heights: number[]): number {
+export function listHeight(heights: number[]): number {
   return heights.reduce((sum, h) => sum + h, 0) + Math.max(0, heights.length - 1) * LIST_GAP;
 }
 
@@ -52,7 +52,7 @@ function listHeight(heights: number[]): number {
  * The heights of the first `count` rows, or null while any of them has not
  * been measured yet (the slot math would otherwise produce NaN).
  */
-function measuredHeights(heights: number[], count: number): number[] | null {
+export function measuredHeights(heights: number[], count: number): number[] | null {
   const hs = Array.from({ length: count }, (_, i) => heights[i]);
   return hs.every((h) => typeof h === "number") ? hs : null;
 }
@@ -64,7 +64,7 @@ function measuredHeights(heights: number[], count: number): number[] | null {
  * top. Entry `from` is the dragged card's settle offset (the hole it springs
  * into); every other entry is that row's slide offset.
  */
-function reorderOffsets(heights: number[], from: number, to: number): number[] {
+export function reorderOffsets(heights: number[], from: number, to: number): number[] {
   const order = moveItem(heights.map((_, i) => i), from, to);
   const tops = slotTops(heights);
   const newTops = slotTops(order.map((i) => heights[i]));

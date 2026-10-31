@@ -1,0 +1,219 @@
+Known bugs and spec gaps
+
+The register behind the test suite (openspec add-test-suite, design D12).
+
+A known bug breaks guidelines/SPEC-LLM-v2.md. Its test asserts the correct
+behaviour and is a `test.failing`, so the suite stays green while the bug exists
+and the test reports "unexpectedly passing" once it is fixed. Then turn it into
+a normal test and remove the entry here.
+
+A spec gap follows the spec as written but looks unintended. A normal test pins
+today's behaviour, so changing it is a deliberate decision.
+
+Tests are named by catalogue id; their titles start with that id and carry the
+KB or SG id. __tests__/meta/known-bugs.test.ts keeps this file and the suite in
+step. New entries take the next free number.
+
+
+# Known bugs
+
+## KB-1: The service accepts an empty exercise list
+Rules: R-PLAN-VALIDATE, R-LAYER-2
+Symptom: createPlan and modifyPlan accept `exercises: []`; only the form's courtesy check stops it, and a plan with no exercises cannot be tracked usefully.
+Repro: createPlan({ title: "X", exercises: [] }) returns an id instead of throwing.
+Where: src/services/workout.ts, validatePlanInput
+Tests: SV-05 (__tests__/services/workout-create.test.ts), SM-11 (__tests__/services/workout-modify.test.ts)
+Note: fixed by the change enforce-nonempty-plan-in-service. Whichever change lands second turns these tests normal and removes this entry.
+
+## KB-2: Clearing tips in Edit is not saved
+Rules: R-PLAN-MODIFY, R-EDIT-1
+Symptom: the user clears an exercise's tips and saves; the old tips stay, with no message.
+Repro: edit a plan whose exercise has tips, empty the tips field, save, open the view.
+Where: src/components/plan-form.tsx, handleSave (`ex.tips.trim() || undefined`; the service reads `undefined` as "keep")
+Tests: UI-E05 (__tests__/screens/edit.test.tsx), B-06 (__tests__/boundary/plan-form-input.test.tsx)
+
+## KB-3: Retired
+The stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there.
+
+## KB-4: A timer that expires in the background rings on return
+Rules: R-TRK-11
+Symptom: a running timer reaches zero while the app is in the background; on return it rings instead of finishing as done.
+Repro: start a timer, send the app to the background past its end, return to the app.
+Where: src/hooks/use-tracking-session.ts (the AppState listener only ends ringing; the next live tick calls finishExpired(false))
+Tests: UI-TT07 (__tests__/screens/tracking-timers.test.tsx)
+
+## KB-5: An empty rest field is saved as 0 s
+Rules: R-PLAN-VALIDATE, R-CREATE-3
+Symptom: a plan saved with an empty rest field gets 0 seconds of rest and no message.
+Repro: create a plan with sets and reps filled in and rest left empty, then save.
+Where: src/components/plan-form.tsx, handleSave (`Number("") === 0`, a valid rest)
+Tests: B-02 (__tests__/boundary/plan-form-input.test.tsx), UI-C02 (__tests__/screens/create.test.tsx)
+
+## KB-6: A huge weight is stored as Infinity
+Rules: R-DB-WEIGHT, R-SES-RECORD
+Symptom: a finite weight of about 1.8e305 or more passes validation and reaches SQL as Infinity, and is stored as such on a device. Under the strict-bind adapter it stops at the bind.
+Repro: updateSet(session, 1, 1, { weight: 1e306 }), or type 1e306 as a weight.
+Where: src/services/tracking.ts, roundWeight (multiplies by 1000 and overflows)
+Tests: SS-07 (__tests__/services/tracking-lifecycle.test.ts), B-10 (__tests__/boundary/weight-input.test.tsx)
+
+## KB-7: Double tap on Save creates two plans (probable)
+Rules: R-CREATE-3
+Symptom: two presses before the screen unmounts run onSubmit twice.
+Repro: double-tap "Save plan" on the create screen.
+Where: src/components/plan-form.tsx, src/app/workouts/create.tsx, src/app/workouts/edit/[planId].tsx
+Tests: UI-C05 (__tests__/screens/create.test.tsx)
+
+## KB-8: Double tap on Complete leaves twice (probable)
+Rules: R-TRK-14
+Symptom: two presses of "Complete workout" call router.back() twice and pop past the screen below.
+Repro: double-tap "Complete workout" with every timer finished.
+Where: src/hooks/use-tracking-session.ts, finish
+Tests: UI-TT12 (__tests__/screens/tracking-timers.test.tsx)
+
+## KB-9: Double tap on a plan card shows the in-progress dialog over tracking (probable)
+Rules: R-HOME-5, R-HOME-7
+Symptom: the first press starts a session and pushes tracking; the second finds a session in progress and shows the choice dialog on top.
+Repro: double-tap a plan card with no session in progress.
+Where: src/app/(tabs)/workouts/index.tsx, handleCardTap
+Tests: UI-H08 (__tests__/screens/home.test.tsx)
+
+## KB-10: A deep link to a one-session day replaces the tabs (probable)
+Rules: R-DAY-1, R-DAY-5
+Symptom: the day screen's first-load forward uses router.replace, which swaps out the whole tabs route, so Back has no calendar to land on.
+Repro: open /progress/day/<date> by deep link for a day with one session, then go back.
+Where: src/app/(tabs)/progress/day/[date].tsx, load
+Tests: UI-DY09 (__tests__/screens/day.test.tsx)
+
+## KB-11: Session detail opens an in-progress session by deep link
+Rules: R-PROG-2b
+Symptom: the in-progress session opens with Edit and Delete; session detail is reachable only for completed sessions.
+Repro: open /progress/session/<id of the session in progress>.
+Where: src/services/tracking.ts getSessionReplay (does not check ended_at), src/app/progress/session/[sessionId].tsx
+Tests: UI-SD10 (__tests__/screens/session-detail.test.tsx)
+
+## KB-12: ended_at can precede started_at when the clock moves back
+Rules: R-SES-COMPLETE, R-DB-TIME
+Symptom: completing after the device clock moved back stores an end before the start, a negative duration.
+Repro: start a session, set the clock back, complete it.
+Where: src/services/tracking.ts, completeSession
+Tests: SS-11 (__tests__/services/tracking-lifecycle.test.ts), ST-14 (__tests__/services/time-locality.test.ts, characterizes the stored data)
+
+## KB-13: Retired
+A timer expiring during the exit transition after Complete vibrating did not reproduce under Jest, where the screen unmounts at once, so UI-TT13 is a normal test. The device checklist (DV-07) checks it with a real transition.
+
+## KB-14: The December 9999 month query is empty
+Rules: R-SES-PROGRESS-READS
+Symptom: getSessionDays(9999, 12) finds nothing, because its end bound serializes as "+010000-…", which sorts before every "9999-…" value.
+Repro: complete a session in December 9999, then read that month.
+Where: src/utils/date.ts, localMonthRange
+Tests: ST-13 (__tests__/services/time-locality.test.ts)
+
+## KB-15: Reactivating on a corrupt chain binds undefined
+Rules: R-PLAN-REACTIVATE, R-LAYER-2
+Symptom: on a chain with a parent cycle, getChainIds returns [] and getRow is called with `chain[chain.length - 1]`, which is undefined; the value reaches SQL before the "its chain is corrupt" check. The strict-bind adapter stops it there; on a device expo-sqlite binds it as NULL (`value ?? null`), so the check below still runs and only the binding is wrong.
+Repro: make plans 1 and 2 each other's parent, both hidden, then reactivatePlan(1).
+Where: src/services/workout.ts, reactivatePlan
+Tests: SR-06 (__tests__/services/workout-reactivate.test.ts)
+
+## KB-16: A second quick press on a dialog button acts on the next dialog (probable)
+Rules: R-NAV-4, R-CMP-DIALOG
+Symptom: when another dialog is queued, a second press before the re-render runs the first button's action again and closes the queued dialog, unseen.
+Repro: with two dialogs queued, press the first dialog's button twice before it re-renders.
+Where: src/components/dialog.tsx, closeCurrent (it closes whatever is at the head, not the dialog the button belongs to)
+Tests: C-D10 (__tests__/components/dialog.test.tsx)
+
+
+# Spec gaps
+
+## SG-1: Retired
+Session day is now the local day (change utc-storage-local-time).
+
+## SG-2: Name identity is the exact trimmed text
+Rules: R-DB-EXERCISE, R-PLAN-MODIFY
+Symptom: case, internal spaces and Unicode form all make a different exercise; a rename restarts history, and renaming back restores it.
+Repro: rename "Squat" to "squat" in Edit.
+Where: src/services/workout.ts, resolveExerciseId
+Tests: SN-01, SN-03, SN-04 (__tests__/services/name-resolution.test.ts), SH-15 (__tests__/services/tracking-history.test.ts)
+
+## SG-3: The same exercise twice in one plan shares one identity
+Rules: R-DB-EXERCISE, R-SES-SEED
+Symptom: the two positions share tips, seeds and history; the last tips win.
+Repro: create a plan listing "Squat" twice with different tips.
+Where: src/services/workout.ts, resolveExerciseId
+Tests: SV-14 (__tests__/services/workout-create.test.ts), SN-11 (__tests__/services/name-resolution.test.ts), SH-16 (__tests__/services/tracking-history.test.ts)
+
+## SG-4: Date and time strings follow the device locale
+Rules: R-HOME-2, R-CMP-RESUME
+Symptom: "21 Oct, 14:32" is only the shape under a day-first, 24 h locale.
+Repro: run the app under en-US.
+Where: toLocale*String(undefined, …) calls in src/utils/date.ts and the screens
+Tests: U-05 (__tests__/utils/date.test.ts), UI-H02 (__tests__/screens/home.test.tsx), both under the fixed test locale
+
+## SG-5: Retired
+"Complete returns to the previous screen" now matches R-TRK-14.
+
+## SG-6: The Replay save is not atomic
+Rules: R-SESS-4
+Symptom: when a later write of a Replay save fails, the earlier ones stay written.
+Repro: save two changes in Replay with the second write failing.
+Where: src/app/progress/session/[sessionId].tsx, save
+Tests: UI-SD09 (__tests__/screens/session-detail.test.tsx)
+
+## SG-7: No upper bound on sets, reps or rest
+Rules: R-PLAN-VALIDATE
+Symptom: sets of 1000 are accepted, and starting the plan creates 1000 set rows; a typo like 1000000 would freeze the start.
+Repro: create a plan with 1000 sets and start it.
+Where: src/services/workout.ts, validatePlanInput
+Tests: SV-11 (__tests__/services/workout-create.test.ts)
+
+## SG-8: Names made of invisible characters pass validation
+Rules: R-PLAN-VALIDATE
+Symptom: a name of only a zero-width space looks blank but is stored, because trim() does not remove it.
+Repro: type U+200B as an exercise name.
+Where: src/services/workout.ts, validatePlanInput
+Tests: SV-12 (__tests__/services/workout-create.test.ts), B-07 (__tests__/boundary/plan-form-input.test.tsx)
+
+## SG-9: The session header date and current dots come from the startedAt URL parameter
+Rules: R-SESS-1, R-CMP-GRAPH-4
+Symptom: without the parameter there is no date and no dots; a wrong value shows the wrong date.
+Repro: open /progress/session/<id> without startedAt.
+Where: src/app/progress/session/[sessionId].tsx
+Tests: B-20 (__tests__/boundary/route-params.test.tsx), UI-SD11 (__tests__/screens/session-detail.test.tsx)
+
+## SG-10: Exercise rows are never deleted
+Rules: R-DB-EXERCISE
+Symptom: an exercise's tips come back when its name is reused after every plan using it was deleted.
+Repro: delete the only plan using "Squat", then create a plan with "Squat" and blank tips.
+Where: src/services/workout.ts, removePlanRows and resolveExerciseId
+Tests: SD-19 (__tests__/services/deletion-safety.test.ts), UI-C07 (__tests__/screens/create.test.tsx)
+
+## SG-11: Malformed or non-canonical route ids reach SQL
+Rules: R-VIEW-2, R-EDIT-2, R-TRK-1
+Symptom: `Number("abc")` binds NaN, and " 7", "7.0", "0x7" and "7e0" all open plan 7.
+Repro: open /workouts/view/abc, or /workouts/view/0x7.
+Where: the route screens, Number(params...)
+Tests: B-17, B-18 (__tests__/boundary/route-params.test.tsx)
+
+## SG-12: Retired
+A -0 weight reads back as 0: SQLite's REAL affinity stores a zero as an integer (DB-A08).
+
+## SG-13: Numbers are parsed with Number()
+Rules: R-PLAN-VALIDATE, R-TRK-6, R-SESS-4
+Symptom: "1e1" and "0x10" are accepted in the form, in Replay and as typed weights.
+Repro: type 0x10 as a set count, or 1e3 as a weight.
+Where: src/components/plan-form.tsx, src/components/replay-view.tsx, src/utils/weight.ts
+Tests: B-04, B-10, B-14 (__tests__/boundary/), U-07 (__tests__/utils/weight.test.ts)
+
+## SG-14: A rest-0 timer rings on the next tick
+Rules: R-TRK-7, R-TRK-11
+Symptom: a plan may have 0 seconds of rest; pressing Rest moves to ringing on the next tick.
+Repro: press Rest on an exercise with rest 0.
+Where: src/hooks/use-tracking-session.ts
+Tests: UI-TT09 (__tests__/screens/tracking-timers.test.tsx)
+
+## SG-15: "Today" labels and the calendar ring don't update across midnight until refocus
+Rules: R-PROG-1, R-CMP-RESUME
+Symptom: "today" is computed at render, so an open screen keeps yesterday until something re-renders it.
+Repro: leave the Progress tab open across midnight.
+Where: src/app/(tabs)/progress/index.tsx, src/utils/date.ts formatStartedAt
+Tests: UI-P07 (__tests__/screens/progress.test.tsx), UI-N09 (__tests__/screens/navigation.test.tsx)

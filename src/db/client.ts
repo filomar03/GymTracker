@@ -22,7 +22,8 @@ type Params = Value[];
 
 /**
  * Execute a write statement (INSERT/UPDATE/DELETE/PRAGMA) with optional
- * positional parameters. Returns the last inserted row ID (0 for non-INSERT).
+ * positional parameters. Returns the connection's last inserted row ID (after
+ * an UPDATE or DELETE, that of the previous INSERT).
  */
 export function run(sql: string, params: Params = []): number {
   const result = getDb().runSync(sql, params);
