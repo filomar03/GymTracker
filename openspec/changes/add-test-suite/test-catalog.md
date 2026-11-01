@@ -444,6 +444,22 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `min < max` for every pair, including an all-zero exercise (0, 0 → 0 and 5)
 
   *Why:* R-CMP-GRAPH-3. The component test C-G04 then only has to show the axis labels.
+- **U-23** `expireTimers(timers, at, silent)`:
+  - a running timer with `endsAt <= at` expires, the boundary included; a later one stays running
+  - on a live tick it rings, with `silent` it goes straight to done
+  - `expired` lists `[e, i]` in screen order across exercises
+  - idle, ringing, done and skipped timers never expire, and the input is not mutated
+
+  *Why:* R-TRK-10/11: which timers finish at a tick, and whether they ring.
+- **U-24** `weightChange(data, e, i, weight)`:
+  - the first change of set 1 without history cascades the value to the sets without history below it, skipping those with history, and sets `cascaded`
+  - `writes` always holds the entered set, and a cascaded set only when its weight changes
+  - a second change of set 1 touches only set 1; so does set 1 with history, and any set below it
+  - only the exercise changed is touched, each exercise cascading on its own
+  - outside the slider range the centre moves to the weight (bounds inclusive: inside keeps it), and a cascade carries the centre with it
+  - the input is not mutated
+
+  *Why:* R-TRK-4/5/6. The screen tests (UI-T) drive these through the UI; this covers every combination directly.
 
 ## 6. Components (C)
 
@@ -664,10 +680,10 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | Id | Title | Rules | Where | Tests |
 |---|---|---|---|---|
 | KB-1 | The service accepts an empty exercise list (fixed by `enforce-nonempty-plan-in-service`) | R-PLAN-VALIDATE | `workout.ts` `validatePlanInput` | SV-05, SM-11 |
-| KB-2 | Clearing tips in Edit is not saved (blank tips sent as `undefined`) | R-PLAN-MODIFY, R-EDIT-1 | `plan-form.tsx` `handleSave` | UI-E05, B-06 |
+| KB-2 | Clearing tips in Edit is not saved (blank tips sent as `undefined`) | R-PLAN-MODIFY, R-EDIT-1 | `plan-draft.ts` `draftToPlanInput` | UI-E05, B-06 |
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
 | KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |
-| KB-5 | An empty rest field is saved as 0 s | R-PLAN-VALIDATE, R-CREATE-3 | `plan-form.tsx` (`Number("")`) | B-02, UI-C02 |
+| KB-5 | An empty rest field is saved as 0 s | R-PLAN-VALIDATE, R-CREATE-3 | `plan-draft.ts` (`Number("")`) | B-02, UI-C02 |
 | KB-6 | A weight ≥ ~1.8e305 is stored as `Infinity` | R-DB-WEIGHT, R-SES-RECORD | `tracking.ts` `roundWeight` | SS-07, B-10 |
 | KB-7 | Double tap on Save creates two plans (probable) | R-CREATE-3 | `plan-form.tsx`, create/edit screens | UI-C05 |
 | KB-8 | Double tap on Complete leaves twice (probable) | R-TRK-14 | `use-tracking-session.ts` `finish` | UI-TT12 |

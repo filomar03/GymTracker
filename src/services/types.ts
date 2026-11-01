@@ -157,6 +157,12 @@ export interface SessionReplay {
   exercises: SessionReplayExercise[];
 }
 
+/** What changed in a replay edit; `exercise` is the 0-based index in plan order. */
+export interface ReplayChanges {
+  sets: { exercise: number; setIdx: number; reps?: number; weight?: number }[];
+  feedback: { exercise: number; text: string | null }[];
+}
+
 /**
  * One recorded set of an exercise, for the graph tab. The screen draws a solid
  * line for points whose `planVersionId` is the session's own plan version and

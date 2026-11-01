@@ -1,11 +1,11 @@
-import { aggregateHistory } from "@/components/graphs-view";
 import { monthGrid } from "@/components/month-calendar";
-import { listHeight, measuredHeights, reorderOffsets, slotTops } from "@/components/plan-form";
-import { placeTooltips } from "@/components/progress-graph";
-import { diff, toDraft } from "@/components/replay-view";
 import { Spacing } from "@/constants/theme";
 import type { ExerciseProgressPoint, SessionReplay } from "@/services/types";
 import { moveItem } from "@/utils/array";
+import { placeTooltips } from "@/utils/graph-layout";
+import { aggregateHistory } from "@/utils/graph-points";
+import { listHeight, measuredHeights, reorderOffsets, slotTops } from "@/utils/reorder";
+import { diff, toDraft } from "@/utils/replay-draft";
 
 const GAP = Spacing.two;
 

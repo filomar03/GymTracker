@@ -1,8 +1,8 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
-import { ReplayView, type ReplayChanges } from "@/components/replay-view";
+import { ReplayView } from "@/components/replay-view";
 import { Colors } from "@/constants/theme";
-import type { SessionReplay } from "@/services/types";
+import type { ReplayChanges, SessionReplay } from "@/services/types";
 
 import { expectDialog, pressDialogButton, renderWithDialogs } from "../../test/render";
 

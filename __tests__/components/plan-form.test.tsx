@@ -1,8 +1,9 @@
 import { act, fireEvent, screen } from "@testing-library/react-native";
 
-import type { ExerciseRowProps, DraftExercise } from "@/components/exercise-row";
+import type { ExerciseRowProps } from "@/components/exercise-row";
 import { PlanForm } from "@/components/plan-form";
 import { Spacing } from "@/constants/theme";
+import type { DraftExercise } from "@/utils/plan-draft";
 
 import { expectDialog, fillPlanForm, findHosts, formRow, numberFields, pressDialogButton, renderWithDialogs } from "../../test/render";
 

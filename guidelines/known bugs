@@ -29,7 +29,7 @@ Note: fixed by the change enforce-nonempty-plan-in-service. Whichever change lan
 Rules: R-PLAN-MODIFY, R-EDIT-1
 Symptom: the user clears an exercise's tips and saves; the old tips stay, with no message.
 Repro: edit a plan whose exercise has tips, empty the tips field, save, open the view.
-Where: src/components/plan-form.tsx, handleSave (`ex.tips.trim() || undefined`; the service reads `undefined` as "keep")
+Where: src/utils/plan-draft.ts, draftToPlanInput (`ex.tips.trim() || undefined`; the service reads `undefined` as "keep")
 Tests: UI-E05 (__tests__/screens/edit.test.tsx), B-06 (__tests__/boundary/plan-form-input.test.tsx)
 
 ## KB-3: Retired
@@ -46,7 +46,7 @@ Tests: UI-TT07 (__tests__/screens/tracking-timers.test.tsx)
 Rules: R-PLAN-VALIDATE, R-CREATE-3
 Symptom: a plan saved with an empty rest field gets 0 seconds of rest and no message.
 Repro: create a plan with sets and reps filled in and rest left empty, then save.
-Where: src/components/plan-form.tsx, handleSave (`Number("") === 0`, a valid rest)
+Where: src/utils/plan-draft.ts, draftToPlanInput (`Number("") === 0`, a valid rest)
 Tests: B-02 (__tests__/boundary/plan-form-input.test.tsx), UI-C02 (__tests__/screens/create.test.tsx)
 
 ## KB-6: A huge weight is stored as Infinity
@@ -156,7 +156,7 @@ Tests: U-05 (__tests__/utils/date.test.ts), UI-H02 (__tests__/screens/home.test.
 Rules: R-SESS-4
 Symptom: when a later write of a Replay save fails, the earlier ones stay written.
 Repro: save two changes in Replay with the second write failing.
-Where: src/app/progress/session/[sessionId].tsx, save
+Where: src/services/tracking.ts, applyReplayChanges (called by save in src/app/progress/session/[sessionId].tsx)
 Tests: UI-SD09 (__tests__/screens/session-detail.test.tsx)
 
 ## SG-7: No upper bound on sets, reps or rest
@@ -201,7 +201,7 @@ A -0 weight reads back as 0: SQLite's REAL affinity stores a zero as an integer 
 Rules: R-PLAN-VALIDATE, R-TRK-6, R-SESS-4
 Symptom: "1e1" and "0x10" are accepted in the form, in Replay and as typed weights.
 Repro: type 0x10 as a set count, or 1e3 as a weight.
-Where: src/components/plan-form.tsx, src/components/replay-view.tsx, src/utils/weight.ts
+Where: src/utils/plan-draft.ts, src/utils/replay-draft.ts, src/utils/weight.ts
 Tests: B-04, B-10, B-14 (__tests__/boundary/), U-07 (__tests__/utils/weight.test.ts)
 
 ## SG-14: A rest-0 timer rings on the next tick

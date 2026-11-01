@@ -2,10 +2,10 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { CenteredMessage } from "@/components/centered-message";
-import type { DraftExercise } from "@/components/exercise-row";
 import { PlanForm } from "@/components/plan-form";
 import { getPlanDetail, modifyPlan } from "@/services/workout";
 import type { ExerciseBlock } from "@/services/types";
+import type { DraftExercise } from "@/utils/plan-draft";
 
 function toDraft(ex: ExerciseBlock): DraftExercise {
   return {

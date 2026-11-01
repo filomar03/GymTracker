@@ -38,6 +38,15 @@ Files judged fine and left alone unless a cheap win appears: `services/workout.t
 6. **Tracking hook slimming.** Pure parts go to `utils/tracking-timers.ts` (renamed concerns kept in that file): `weightChange(data, e, i, weight)` returning `{ next, writes }` and `expireTimers(timers, at, silent)` returning `{ next, expired }`. `sliderRange` moves to `utils/slider.ts` and `services/tracking.ts` imports it from there (re-exported for compatibility), removing the utils → services edge.
 7. **Move, don't rewrite.** Each extraction is done in its own step with the full suite run between steps; any step that changes a test's outcome is reverted and reconsidered.
 
+## Implementation notes
+
+Where the code ended up differing from the decisions above; no behaviour differs.
+
+- Decision 2: `lastFeedbackIn` reads `SessionExercise` without joining `SessionSet`, and joining it would hide feedback on an exercise with no sets. So there are two fragments over one shared `chainScope`: `chainSetsFrom` and `chainExercisesFrom`.
+- Decision 3: `usePlotDrag` is in `hooks/use-plot-drag.ts`. Besides the three named subcomponents the graph has `GraphLegend` and `GraphDates`: the date labels draw above the series and the axes below, so they cannot share one. `GraphPoint` moved to `utils/graph-points.ts`, so `utils` imports no component.
+- Decision 5: `ReplayChanges` moved to `services/types.ts`, as it is now a service input. `GraphsView` also gained a file-local `GraphControls`.
+- Goals: `utils` still has `import type` from `@/services/types`, which decision 5 needs. There is no runtime `utils` → `services` import.
+
 ## Risks / Trade-offs
 
 - [Behaviour drift in gesture/animation code (worklets cannot be tested headlessly)] → keep worklet bodies verbatim in `ExerciseRow`; only the JS-thread state machine in `PlanForm` moves, and its existing tests (`plan-form.test.tsx`) cover slot maths and reorder commit.

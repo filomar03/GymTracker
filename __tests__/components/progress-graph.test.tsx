@@ -2,8 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 
-import { DENSE_SESSIONS, ProgressGraph, type GraphPoint } from "@/components/progress-graph";
+import { DENSE_SESSIONS, ProgressGraph } from "@/components/progress-graph";
 import { Colors } from "@/constants/theme";
+import type { GraphPoint } from "@/utils/graph-points";
 
 import {
   BLUE,

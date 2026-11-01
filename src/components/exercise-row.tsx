@@ -15,18 +15,7 @@ import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
-
-/**
- * One draft exercise of a plan being created (later edited). Every field is
- * a string: the number fields are text until the screen parses them on save.
- */
-export interface DraftExercise {
-  name: string;
-  tips: string;
-  sets: string;
-  reps: string;
-  rest: string;
-}
+import type { DraftExercise } from "@/utils/plan-draft";
 
 /** Vertical finger travel, in points, before the drag gesture activates. */
 const DRAG_ACTIVATION_OFFSET = 10;

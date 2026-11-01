@@ -196,6 +196,8 @@ These module-private pure functions gain `export` with no other change:
 - `month-calendar.tsx`: `monthGrid`
 - `replay-view.tsx`: `diff`, `toDraft`
 
+The `refactor-separation-of-concerns` change later moved all of these except `monthGrid` to `src/utils`, where they are ordinary exports: `reorder.ts`, `graph-layout.ts`, `graph-points.ts` and `replay-draft.ts`.
+
 The graph's nearest-session selection, red-point lift, cut lines, selected date and dense mode are inline in the component today. They are tested through rendered labels and props (catalogue C-G01–C-G13), not extracted. The time layout (`layoutTimeline`, `nearestIndex`) and the weight axis (`weightAxis`) are already exported pure modules, so their rules, the cut rule above all, are tested as units (U-19, U-20, U-22) and the component tests only check that the rendered graph uses them.
 
 Route files keep only their default export, because expo-router reads route-module exports. Their local helpers (`formatLastTracked`, `formatTitle`) are tested through the rendered screen.

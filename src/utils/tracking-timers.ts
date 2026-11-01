@@ -1,6 +1,6 @@
-import { sliderRange } from "@/services/tracking";
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { updateAt } from "@/utils/array";
+import { sliderRange } from "@/utils/slider";
 
 /**
  * `ringing`, `done` and `skipped` are all finished: the set is recorded and
@@ -106,6 +106,29 @@ export function silenced(timers: Timers): Timers {
   return timers.map((row) => row.map((t): TimerState => (t.status === "ringing" ? { status: "done" } : t)));
 }
 
+/**
+ * Finishes every running timer whose end has passed at `at`: in `next` it rings
+ * on a live tick, and goes straight to done when `silent` (it expired while the
+ * screen was away). `expired` lists those timers as `[e, i]`, in screen order.
+ */
+export function expireTimers(
+  timers: Timers,
+  at: number,
+  silent: boolean,
+): { next: Timers; expired: [number, number][] } {
+  const expired: [number, number][] = [];
+  const next = timers.map((row, e) =>
+    row.map((t, i): TimerState => {
+      if (t.status === "running" && t.endsAt <= at) {
+        expired.push([e, i]);
+        return { status: silent ? "done" : "ringing" };
+      }
+      return t;
+    }),
+  );
+  return { next, expired };
+}
+
 /** Whether a cached entry still has the shape of the plan's sets. */
 export function timersFit(timers: Timers, state: TrackingState): boolean {
   return (
@@ -128,4 +151,32 @@ export function outsideRange(seed: number, weight: number): boolean {
 export function initialSeed(set: TrackingSet): number {
   const seed = set.seed ?? 0;
   return outsideRange(seed, set.weight) ? set.weight : seed;
+}
+
+/**
+ * `weight` entered on set `i` of exercise `e`: `next` is the data with it
+ * applied, `writes` the `setIdx` of each set to record it on. A weight outside
+ * the slider's range re-centres it. The first change of set 1 without history
+ * during this screen visit cascades the value and the centre to every set
+ * without history below it; any other change touches only its own set. The
+ * entered set is always written, a cascaded one only when its weight changes.
+ */
+export function weightChange(
+  data: Loaded,
+  e: number,
+  i: number,
+  weight: number,
+): { next: Loaded; writes: number[] } {
+  const sets = data.state.exercises[e].sets;
+  const centre = outsideRange(data.seeds[e][i], weight) ? weight : data.seeds[e][i];
+  const cascades = i === 0 && !sets[0].hasHistory && !data.cascaded[e];
+  const touched = (j: number) => j === i || (cascades && j > i && !sets[j].hasHistory);
+  return {
+    next: {
+      ...withSets(data, e, () => sets.map((s, j) => (touched(j) ? { ...s, weight } : s))),
+      seeds: updateAt(data.seeds, e, (row) => row.map((sd, j) => (touched(j) ? centre : sd))),
+      cascaded: cascades ? updateAt(data.cascaded, e, () => true) : data.cascaded,
+    },
+    writes: sets.filter((s, j) => j === i || (touched(j) && s.weight !== weight)).map((s) => s.setIdx),
+  };
 }

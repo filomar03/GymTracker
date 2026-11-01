@@ -3,6 +3,7 @@ import type { TrackingSet, TrackingState } from "@/services/types";
 import {
   anyTimer,
   canActOn,
+  expireTimers,
   idleTimers,
   initialSeed,
   isFinished,
@@ -10,6 +11,7 @@ import {
   silenced,
   timerKeyFor,
   timersFit,
+  weightChange,
   withSets,
   withTimer,
   type Loaded,
@@ -153,5 +155,116 @@ describe("seeds and keys", () => {
     [0.001, 0.0005, 0.0015],
   ])("U-12 R-TRK-4: sliderRange(%d) is %d..%d", (seed, min, max) => {
     expect(sliderRange(seed)).toEqual({ min, max });
+  });
+});
+
+describe("expireTimers", () => {
+  const AT = 1000;
+  const after: TimerState = { status: "running", endsAt: AT + 1 };
+
+  test("U-23 R-TRK-11: on a live tick a timer that has reached its end rings, the boundary included", () => {
+    const { next, expired } = expireTimers([[{ status: "running", endsAt: AT }, { status: "running", endsAt: AT - 1 }, after]], AT, false);
+    expect(next).toEqual([[ringing, ringing, after]]);
+    expect(expired).toEqual([[0, 0], [0, 1]]);
+  });
+
+  test("U-23 R-TRK-11: a timer that expired while the screen was away goes straight to done", () => {
+    const { next, expired } = expireTimers([[running], [after]], AT, true);
+    expect(next).toEqual([[done], [after]]);
+    expect(expired).toEqual([[0, 0]]);
+  });
+
+  test("U-23 R-TRK-10: expired timers are listed in screen order across exercises", () => {
+    const { expired } = expireTimers([[done, running], [running], [idle, running]], AT, false);
+    expect(expired).toEqual([[0, 1], [1, 0], [2, 1]]);
+  });
+
+  test("U-23 R-TRK-10: only running timers expire, and the input is left alone", () => {
+    const timers: Timers = [[idle, ringing, done, skipped, after]];
+    const copy = JSON.parse(JSON.stringify(timers));
+    const { next, expired } = expireTimers(timers, AT, false);
+    expect(expired).toEqual([]);
+    expect(next).toEqual(copy);
+    expect(timers).toEqual(copy);
+  });
+});
+
+describe("weightChange", () => {
+  /** One exercise per entry; each set is `[weight, hasHistory]`, its centre the weight. */
+  const loaded = (...exercises: [number, boolean][][]): Loaded => ({
+    sessionId: 7,
+    timerKey: "7@t",
+    state: {
+      plan: { id: 1, title: "P" },
+      exercises: exercises.map((sets, e) => ({
+        name: `E${e}`,
+        feedback: null,
+        sets: sets.map(([weight, hasHistory], i) => set({ setIdx: i + 1, weight, hasHistory })),
+      })),
+    },
+    seeds: exercises.map((sets) => sets.map(([weight]) => weight)),
+    feedback: exercises.map(() => ""),
+    cascaded: exercises.map(() => false),
+  });
+  const weights = (data: Loaded, e = 0) => data.state.exercises[e].sets.map((s) => s.weight);
+
+  test("U-24 R-TRK-5: the first change of set 1 without history cascades to the sets without history below it", () => {
+    const { next, writes } = weightChange(loaded([[0, false], [0, false], [40, true], [0, false]]), 0, 0, 50);
+    expect(weights(next)).toEqual([50, 50, 40, 50]);
+    expect(writes).toEqual([1, 2, 4]);
+    expect(next.cascaded).toEqual([true]);
+  });
+
+  test("U-24 R-TRK-5: a cascaded set already holding the value is not written, the entered set always is", () => {
+    expect(weightChange(loaded([[50, false], [50, false], [10, false]]), 0, 0, 50).writes).toEqual([1, 3]);
+  });
+
+  test("U-24 R-TRK-5: set 1 cascades once per screen visit", () => {
+    const first = weightChange(loaded([[0, false], [0, false]]), 0, 0, 50).next;
+    const { next, writes } = weightChange(first, 0, 0, 60);
+    expect(weights(next)).toEqual([60, 50]);
+    expect(writes).toEqual([1]);
+    expect(next.cascaded).toBe(first.cascaded);
+  });
+
+  test("U-24 R-TRK-5: set 1 with history, and any set below it, touch only their own set", () => {
+    const withHistory = weightChange(loaded([[40, true], [0, false]]), 0, 0, 50);
+    expect(weights(withHistory.next)).toEqual([50, 0]);
+    expect(withHistory.writes).toEqual([1]);
+    expect(withHistory.next.cascaded).toEqual([false]);
+
+    const below = weightChange(loaded([[0, false], [0, false], [0, false]]), 0, 1, 50);
+    expect(weights(below.next)).toEqual([0, 50, 0]);
+    expect(below.writes).toEqual([2]);
+    expect(below.next.cascaded).toEqual([false]);
+  });
+
+  test("U-24 R-TRK-5: only the exercise changed is touched, each exercise cascading on its own", () => {
+    const { next, writes } = weightChange(loaded([[0, false], [0, false]], [[0, false], [0, false]]), 1, 0, 50);
+    expect(weights(next, 0)).toEqual([0, 0]);
+    expect(weights(next, 1)).toEqual([50, 50]);
+    expect(next.cascaded).toEqual([false, true]);
+    expect(writes).toEqual([1, 2]);
+  });
+
+  test("U-24 R-TRK-4 R-TRK-6: a weight outside the range re-centres its set, one inside keeps the centre", () => {
+    const data = loaded([[60, true], [60, true]]);
+    expect(weightChange(data, 0, 1, 90).next.seeds).toEqual([[60, 60]]);
+    expect(weightChange(data, 0, 1, 30).next.seeds).toEqual([[60, 60]]);
+    expect(weightChange(data, 0, 1, 90.5).next.seeds).toEqual([[60, 90.5]]);
+    expect(weightChange(data, 0, 1, 29.5).next.seeds).toEqual([[60, 29.5]]);
+  });
+
+  test("U-24 R-TRK-5 R-TRK-6: a cascade carries the centre to the sets it reaches", () => {
+    const { next } = weightChange(loaded([[0, false], [0, false], [40, true]]), 0, 0, 500);
+    expect(next.seeds).toEqual([[500, 500, 40]]);
+    expect(weightChange(loaded([[0, false], [0, false]]), 0, 0, 50).next.seeds).toEqual([[0, 0]]);
+  });
+
+  test("U-24 R-TRK-5: the input is left alone", () => {
+    const data = loaded([[0, false], [0, false]]);
+    const copy = JSON.parse(JSON.stringify(data));
+    weightChange(data, 0, 0, 50);
+    expect(data).toEqual(copy);
   });
 });

@@ -5,13 +5,13 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { CenteredMessage } from "@/components/centered-message";
 import { attempt, showConfirm } from "@/components/dialog";
 import { GraphsView } from "@/components/graphs-view";
-import { ReplayView, type ReplayChanges } from "@/components/replay-view";
+import { ReplayView } from "@/components/replay-view";
 import { SwipePager } from "@/components/swipe-pager";
 import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
 import { Accent, Spacing } from "@/constants/theme";
-import { deleteSession, getSessionReplay, setFeedback, updateSet } from "@/services/tracking";
-import type { SessionReplay } from "@/services/types";
+import { applyReplayChanges, deleteSession, getSessionReplay } from "@/services/tracking";
+import type { ReplayChanges, SessionReplay } from "@/services/types";
 import { formatFullDate } from "@/utils/date";
 
 type TabKey = "replay" | "graphs";
@@ -49,10 +49,7 @@ export default function SessionScreen() {
   const save = useCallback(
     (changes: ReplayChanges) => {
       try {
-        for (const c of changes.sets) {
-          updateSet(id, c.exercise + 1, c.setIdx, { reps: c.reps, weight: c.weight });
-        }
-        for (const f of changes.feedback) setFeedback(id, f.exercise + 1, f.text);
+        applyReplayChanges(id, changes);
       } finally {
         load();
       }

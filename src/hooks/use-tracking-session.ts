@@ -16,18 +16,18 @@ import { updateAt } from "@/utils/array";
 import {
   anyTimer,
   canActOn,
+  expireTimers,
   idleTimers,
   initialSeed,
   isFinished,
-  outsideRange,
   silenced,
   timerCache,
   timerKeyFor,
   timersFit,
+  weightChange,
   withSets,
   withTimer,
   type Loaded,
-  type TimerState,
   type Timers,
 } from "@/utils/tracking-timers";
 
@@ -40,6 +40,12 @@ const TICK_MS = 250;
  * the vibration motor is much stronger than a haptic tap.
  */
 const ALARM_PATTERN = [0, 800, 400];
+
+/** Record set `i` of exercise `e` with its displayed reps and weight. */
+function recordSet(data: Loaded, e: number, i: number) {
+  const set = data.state.exercises[e].sets[i];
+  updateSet(data.sessionId, e + 1, set.setIdx, { reps: set.reps, weight: set.weight });
+}
 
 /**
  * State and handlers of the tracking screen for the in-progress session of
@@ -76,12 +82,6 @@ export function useTrackingSession(planId: number) {
     setTimersState(next);
   }, []);
 
-  /** Record set `i` of exercise `e` with its displayed reps and weight. */
-  const recordSet = useCallback((data: Loaded, e: number, i: number) => {
-    const set = data.state.exercises[e].sets[i];
-    updateSet(data.sessionId, e + 1, set.setIdx, { reps: set.reps, weight: set.weight });
-  }, []);
-
   /**
    * Finish every running timer whose end has passed and record its set. On a
    * live tick (`silent` false) it starts ringing; timers that expired while
@@ -92,24 +92,14 @@ export function useTrackingSession(planId: number) {
     (silent: boolean): boolean => {
       const data = loadedRef.current;
       if (!data) return false;
-      const at = Date.now();
-      const expired: [number, number][] = [];
-      const next = timersRef.current.map((row, e) =>
-        row.map((t, i): TimerState => {
-          if (t.status === "running" && t.endsAt <= at) {
-            expired.push([e, i]);
-            return { status: silent ? "done" : "ringing" };
-          }
-          return t;
-        }),
-      );
+      const { next, expired } = expireTimers(timersRef.current, Date.now(), silent);
       if (expired.length === 0) return false;
       setTimers(next);
       return !attempt("Could not save set", () => {
         for (const [e, i] of expired) recordSet(data, e, i);
       });
     },
-    [recordSet, setTimers],
+    [setTimers],
   );
 
   /** End the alarm: every ringing timer becomes done. */
@@ -123,8 +113,7 @@ export function useTrackingSession(planId: number) {
       const state = session && session.planId === planId ? getTrackingState(planId) : null;
       if (!session || !state) {
         setLoaded(null);
-        timersRef.current = [];
-        setTimersState([]);
+        setTimers([]);
         return;
       }
       const timerKey = timerKeyFor(session);
@@ -228,26 +217,10 @@ export function useTrackingSession(planId: number) {
     (e: number, i: number, weight: number) => {
       const data = loadedRef.current;
       if (!data) return;
-      const sets = data.state.exercises[e].sets;
-      // A weight outside the slider's range re-centres it. The first change of
-      // set 1 without history during this screen visit cascades the value and
-      // the centre to every set without history below it; any other change
-      // touches only its own set.
-      const centre = outsideRange(data.seeds[e][i], weight) ? weight : data.seeds[e][i];
-      const cascades = i === 0 && !sets[0].hasHistory && !data.cascaded[e];
-      const touched = (j: number) => j === i || (cascades && j > i && !sets[j].hasHistory);
-      const next: Loaded = {
-        ...withSets(data, e, () => sets.map((s, j) => (touched(j) ? { ...s, weight } : s))),
-        seeds: updateAt(data.seeds, e, (row) => row.map((sd, j) => (touched(j) ? centre : sd))),
-        cascaded: cascades ? updateAt(data.cascaded, e, () => true) : data.cascaded,
-      };
+      const { next, writes } = weightChange(data, e, i, weight);
       setLoaded(next);
       write("Could not save weight", () =>
-        sets.forEach((s, j) => {
-          if (j === i || (touched(j) && s.weight !== weight)) {
-            updateSet(data.sessionId, e + 1, s.setIdx, { weight });
-          }
-        }),
+        writes.forEach((setIdx) => updateSet(data.sessionId, e + 1, setIdx, { weight })),
       );
     },
     [setLoaded, write],
@@ -275,7 +248,7 @@ export function useTrackingSession(planId: number) {
       setTimers(withTimer(timersRef.current, e, i, { status: "skipped" }));
       write("Could not save set", () => recordSet(data, e, i));
     },
-    [setTimers, recordSet, write],
+    [setTimers, write],
   );
 
   const setFeedbackText = useCallback(

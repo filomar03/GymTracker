@@ -75,7 +75,7 @@ Today all of it is checked only by hand. Reading the code for this proposal turn
   - `tsconfig.json`: `"types": ["jest", "node"]`, as TypeScript 6 no longer includes `@types` automatically.
   - `.gitignore`: the coverage reports.
   - `AGENTS.md`: the test command and the done gate.
-  - Pure helpers in `src/components/{plan-form,progress-graph,graphs-view,month-calendar,replay-view}.tsx` gain an `export`.
+  - Pure helpers in `src/components/{plan-form,progress-graph,graphs-view,month-calendar,replay-view}.tsx` gain an `export` (all but `monthGrid` since moved to `src/utils` by `refactor-separation-of-concerns`).
 - **Related changes**:
   - `enforce-nonempty-plan-in-service` fixes KB-1. Whichever change lands second turns the KB-1 `test.failing` tests into normal tests and removes the register entry.
   - `day-screen-replace-and-pop-on-blur` defines R-DAY-5, which UI-DY03–05 test. If the suite lands first, those tests are written against SPEC-LLM-v2 §4.7 as it stands, which already states R-DAY-5.
