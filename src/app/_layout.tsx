@@ -6,6 +6,7 @@ import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/splash-overlay';
 import { DialogHost } from '@/components/dialog';
+import { ToastHost } from '@/components/toast';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -28,6 +29,7 @@ export default function RootLayout() {
           <Stack.Screen name="progress/session/[sessionId]" options={{ title: "Session" }} />
         </Stack>
         <DialogHost />
+        <ToastHost />
         <StatusBar style="auto" />
       </ThemeProvider>
     </GestureHandlerRootView>

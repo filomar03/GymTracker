@@ -209,11 +209,52 @@ export function setFeedback(
   });
 }
 
+/** Whether `value` is an instant in the one form stored: `toISOString()`'s. */
+function isStoredInstant(value: string): boolean {
+  const time = Date.parse(value);
+  return !Number.isNaN(time) && new Date(time).toISOString() === value;
+}
+
 /**
- * Apply a replay edit to a session: every changed set, then every changed
- * feedback. Throws on the first error; what was written before it stays.
+ * Rewrite the start and/or end of a completed session; a date left out keeps
+ * its stored value and is what the given one is checked against. Moving the
+ * start moves the session to the local day of the new start in every read,
+ * as they all group on `started_at`. Throws, writing nothing, on an unknown
+ * or in-progress session, an instant not in the stored form (fixed-width UTC,
+ * which the range queries compare as text), an end before the start, or an
+ * end after the current time.
+ */
+export function setSessionDates(
+  sessionId: number,
+  dates: { startedAt?: string; endedAt?: string },
+): void {
+  const session = getRow("Session", sessionId);
+  if (!session) throw new Error(`Session ${sessionId} does not exist`);
+  if (session.ended_at === null) {
+    throw new Error(`Cannot change the dates of session ${sessionId}: it is still in progress`);
+  }
+  for (const value of [dates.startedAt, dates.endedAt]) {
+    if (value !== undefined && !isStoredInstant(value)) {
+      throw new Error(`Expected a UTC ISO-8601 instant, got "${value}"`);
+    }
+  }
+  const end = Date.parse(dates.endedAt ?? session.ended_at);
+  if (end < Date.parse(dates.startedAt ?? session.started_at)) {
+    throw new Error("A session cannot end before it started");
+  }
+  if (end > Date.now()) throw new Error("A session cannot end in the future");
+  updateRow("Session", sessionId, { started_at: dates.startedAt, ended_at: dates.endedAt });
+}
+
+/**
+ * Apply a replay edit to a session: its dates, validated before anything else
+ * is written, then every changed set and every changed feedback. Throws on the
+ * first error; what was written before it stays.
  */
 export function applyReplayChanges(sessionId: number, changes: ReplayChanges): void {
+  if (changes.startedAt !== undefined || changes.endedAt !== undefined) {
+    setSessionDates(sessionId, { startedAt: changes.startedAt, endedAt: changes.endedAt });
+  }
   for (const c of changes.sets) {
     updateSet(sessionId, c.exercise + 1, c.setIdx, { reps: c.reps, weight: c.weight });
   }
@@ -427,6 +468,8 @@ export function getSessionReplay(sessionId: number): SessionReplay | null {
   return {
     planId: plan.id,
     workoutTitle: plan.title,
+    startedAt: found.session.started_at,
+    endedAt: found.session.ended_at,
     exercises: found.exercises.map((exercise) => ({
       exerciseId: exercise.exercise_id,
       name: exercise.name,

@@ -138,7 +138,12 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SES-RECORD: Reps (integer ≥ 0) and weight (finite ≥ 0, 0 included) can be
   written to any set of an in-progress or completed session, any number of
   times. Feedback likewise; empty or whitespace-only text is stored as
-  empty. Invalid values are rejected and nothing is written.
+  empty. The start and end of a **completed** session can be rewritten too;
+  a session that does not exist or is in progress, a value that is not a
+  stored-form instant (R-DB-TIME), an end before the start and an end after
+  the current time are rejected. A new start moves the session to the local
+  day of that start in every date-based read (R-SES-DAY). Invalid values are
+  rejected and nothing is written.
 - R-SES-COMPLETE: Completing sets the end time to now. Completing a completed
   session keeps its original end time.
 - R-SES-DELETE: Deleting a session removes it with its exercises and sets,
@@ -374,8 +379,12 @@ Reachable only for completed sessions.
 - R-SESS-2 (Replay): exercises in plan order with the recorded reps and
   weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and, at the
   bottom of the card, the feedback (nothing when empty). Edit makes set reps,
-  set weight (labelled kg) and feedback editable; saving writes them
-  (R-SES-RECORD).
+  set weight (labelled kg), feedback and the session's start and end editable;
+  saving writes them (R-SES-RECORD). The start and end are two fields,
+  `"Started"` and `"Ended"`, prefilled in local time and changed only through
+  a date picker followed by a time picker (no typing); a session in progress
+  has neither. After saving, the header date, the Progress calendar, the day
+  screen and Graphs follow the new start, and the open session stays open.
 - R-SESS-3 (Graphs): one graph per exercise of the session (R-CMP-GRAPH) in a
   scrollable list, fed by R-SES-HISTORY. Above the list, one `"Include other
   versions"` switch and, below it, two choice controls apply to every graph:
@@ -410,7 +419,12 @@ Reachable only for completed sessions.
     outside every card closes every graph's tooltips.
 - R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
-  value blocks saving with a message; Cancel discards the draft.
+  value blocks saving with a message; Cancel discards the draft. An edited
+  end before the start, or after now, blocks saving: no date and no other edit
+  is written, Edit mode stays open, and a toast (R-CMP-TOAST) gives the reason:
+  `"A session cannot end before it started."` or `"The end cannot be in the
+  future."`. Completion state never changes, and a date the user did not change
+  stays exactly as stored.
 - R-SESS-5: The workout title is a link (accent colour) → the view screen of
   the session's own plan version, active or archived (where an archived one
   can be reactivated, R-VIEW-3). Back returns to the session.
@@ -457,6 +471,13 @@ Reachable only for completed sessions.
 
 - Behaviour defined by R-NAV-4; dialogs queue, and a dialog opened by a
   button replaces the current one.
+
+### 5.4a R-CMP-TOAST — Toast [built]
+
+- A short message over the screen in the theme's colours (light and dark),
+  with no backdrop: the screen stays usable. It disappears by itself after a
+  few seconds, and showing another replaces it. Used for the date reasons of
+  R-SESS-4; other validation errors stay dialogs.
 
 ### 5.5 R-CMP-FORM — Plan form [built]
 

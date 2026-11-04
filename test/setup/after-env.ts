@@ -6,12 +6,14 @@ import "expo-router/testing-library";
 
 import { Vibration } from "react-native";
 
+import { hideToast } from "@/components/toast";
 import { transaction } from "@/db/client";
 import { timerCache } from "@/utils/tracking-timers";
 
 import { assertNoUnexpectedNaNBind, resetDb, resetNaNBinds } from "../db";
 import { assertDbConsistent, resetInconsistencyAllowance } from "../invariants";
 import { installAppStateFake } from "../mocks/app-state";
+import { resetDateTimePicker } from "../mocks/datetimepicker";
 import { resetVolumeKey } from "../mocks/volume-key";
 import { drainDialogs } from "../render";
 
@@ -50,6 +52,7 @@ beforeEach(() => {
   assertTransactionsAreFresh();
   installAppStateFake();
   resetVolumeKey();
+  resetDateTimePicker();
   // The preset's Vibration is already a mock, which `restoreAllMocks` leaves as it is.
   jest.spyOn(Vibration, "vibrate").mockImplementation(() => {}).mockClear();
   jest.spyOn(Vibration, "cancel").mockImplementation(() => {}).mockClear();
@@ -58,6 +61,11 @@ beforeEach(() => {
 // Separate hooks, so one failing still lets the others run.
 afterEach(async () => {
   await drainDialogs();
+});
+
+// A toast is module state too, and has a timer of its own.
+afterEach(() => {
+  hideToast();
 });
 
 afterEach(() => {

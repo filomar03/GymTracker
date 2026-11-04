@@ -5,9 +5,14 @@ import { moveItem } from "@/utils/array";
 import { placeTooltips } from "@/utils/graph-layout";
 import { aggregateHistory } from "@/utils/graph-points";
 import { listHeight, measuredHeights, reorderOffsets, slotTops } from "@/utils/reorder";
-import { diff, toDraft } from "@/utils/replay-draft";
+import { dateProblem, diff, pickedInstant, toDraft } from "@/utils/replay-draft";
+
+import { at } from "../../test/time";
 
 const GAP = Spacing.two;
+const START = "2026-10-21T10:00:00.000Z";
+const END = "2026-10-21T11:02:33.456Z";
+const NOW = "2026-10-30T12:00:00.000Z";
 
 describe("plan form slot math", () => {
   test("U-14 R-CREATE-2: slotTops stacks variable heights with the list gap", () => {
@@ -183,6 +188,8 @@ describe("Replay draft", () => {
   const replay: SessionReplay = {
     planId: 1,
     workoutTitle: "Push",
+    startedAt: START,
+    endedAt: END,
     exercises: [
       {
         exerciseId: 1,
@@ -199,15 +206,15 @@ describe("Replay draft", () => {
   const editable = () => toDraft(replay);
 
   test("U-18 R-SESS-4: an unchanged draft has no changes, and the weight is unrounded", () => {
-    expect(editable()[0].sets[0].weight).toBe("62.123");
+    expect(editable().exercises[0].sets[0].weight).toBe("62.123");
     expect(diff(replay, editable())).toEqual({ sets: [], feedback: [] });
   });
 
   test("U-18 R-SESS-4: only changed fields are reported", () => {
     const draft = editable();
-    draft[0].sets[1].reps = "9";
-    draft[1].sets[0].weight = "105.5";
-    draft[0].feedback = "better";
+    draft.exercises[0].sets[1].reps = "9";
+    draft.exercises[1].sets[0].weight = "105.5";
+    draft.exercises[0].feedback = "better";
     expect(diff(replay, draft)).toEqual({
       sets: [
         { exercise: 0, setIdx: 2, reps: 9 },
@@ -227,14 +234,76 @@ describe("Replay draft", () => {
     ["weight", "-1", "Bench, set 1: weight must be a number of at least 0."],
   ] as const)("U-18 R-SESS-4: %s %j gives the exact message", (field, text, message) => {
     const draft = editable();
-    draft[0].sets[0][field] = text;
+    draft.exercises[0].sets[0][field] = text;
     expect(diff(replay, draft)).toBe(message);
   });
 
   test("U-18 R-SESS-4: whitespace feedback becomes null, and an unchanged null is not reported", () => {
     const draft = editable();
-    draft[0].feedback = "   ";
-    draft[1].feedback = "  ";
+    draft.exercises[0].feedback = "   ";
+    draft.exercises[1].feedback = "  ";
     expect(diff(replay, draft)).toEqual({ sets: [], feedback: [{ exercise: 0, text: null }] });
+  });
+
+  test("U-25 R-SESS-4: a picked moment is the new instant, in the stored form", () => {
+    expect(pickedInstant(START, new Date("2026-10-20T18:00:00.000+01:00"))).toBe("2026-10-20T17:00:00.000Z");
+  });
+
+  test("U-25 R-SESS-4: picking the minute already stored keeps the stored text, seconds included", () => {
+    expect(pickedInstant(END, new Date("2026-10-21T11:02:00.000Z"))).toBe(END);
+  });
+
+  test("U-26 R-SESS-4: changed dates are reported and untouched ones are not", () => {
+    expect(diff(replay, { ...editable(), startedAt: "2026-10-20T10:00:00.000Z" })).toEqual({
+      sets: [],
+      feedback: [],
+      startedAt: "2026-10-20T10:00:00.000Z",
+    });
+    expect(diff(replay, { ...editable(), endedAt: "2026-10-21T12:00:00.000Z" })).toEqual({
+      sets: [],
+      feedback: [],
+      endedAt: "2026-10-21T12:00:00.000Z",
+    });
+    expect(diff(replay, editable())).not.toHaveProperty("startedAt");
+    expect(diff(replay, editable())).not.toHaveProperty("endedAt");
+  });
+
+  test("U-26 R-SESS-4: a session in progress reports no end", () => {
+    const inProgress = { ...replay, endedAt: null };
+    expect(diff(inProgress, toDraft(inProgress))).toEqual({ sets: [], feedback: [] });
+  });
+
+  test("U-27 R-SESS-4: an end before the start gives the exact reason", () => {
+    at(NOW);
+    expect(dateProblem(replay, { ...editable(), endedAt: "2026-10-21T09:59:00.000Z" })).toBe(
+      "A session cannot end before it started.",
+    );
+    expect(dateProblem(replay, { ...editable(), startedAt: "2026-10-21T12:00:00.000Z" })).toBe(
+      "A session cannot end before it started.",
+    );
+  });
+
+  test("U-27 R-SESS-4: an end after now gives the exact reason, and an end at now is fine", () => {
+    at(NOW);
+    expect(dateProblem(replay, { ...editable(), endedAt: "2026-10-30T12:00:00.001Z" })).toBe(
+      "The end cannot be in the future.",
+    );
+    expect(dateProblem(replay, { ...editable(), endedAt: NOW })).toBeNull();
+  });
+
+  test("U-27 R-SESS-4: an end equal to the start is fine", () => {
+    at(NOW);
+    expect(dateProblem(replay, { ...editable(), endedAt: START })).toBeNull();
+  });
+
+  test("U-27 R-SESS-4: untouched dates are not checked, even when the clock is before them", () => {
+    at("2026-01-01T00:00:00.000Z");
+    expect(dateProblem(replay, editable())).toBeNull();
+  });
+
+  test("U-27 R-SESS-4: a session in progress has no end to check", () => {
+    at(NOW);
+    const inProgress = { ...replay, endedAt: null };
+    expect(dateProblem(inProgress, { ...toDraft(inProgress), startedAt: NOW })).toBeNull();
   });
 });

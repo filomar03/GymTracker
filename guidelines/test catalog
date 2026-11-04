@@ -1,6 +1,6 @@
 # Test catalogue
 
-Every test case of the `add-test-suite` change, in plain language, with the reason it exists. Rule ids refer to `guidelines/SPEC-LLM-v2.md`. `tasks.md` points at the sections below; apply turns each entry into one or more Jest tests whose title starts with the entry id and its rule ids (for example `SD-05 R-PLAN-DEFERRED: cascade stops at the first ancestor with a session`).
+Every test case of the suite, in plain language, with the reason it exists. Rule ids refer to `guidelines/SPEC-LLM-v2.md`. `tasks.md` points at the sections below; apply turns each entry into one or more Jest tests whose title starts with the entry id and its rule ids (for example `SD-05 R-PLAN-DEFERRED: cascade stops at the first ancestor with a session`).
 
 Tags:
 - **[KB-n]** known bug: the test asserts the *correct* behaviour and is a `test.failing` until fixed (register in §9).
@@ -226,6 +226,16 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
   *Why:* R-TRK-1 data.
 - **SS-13** `getTrackingState` for a clone whose chain's in-progress session sits on an older version gives the fresh state, not that session. *Why:* tracking is routed by plan id; the Resume card must target the session's own version.
 
+- **SS-14** `setSessionDates` writes a start and a later end, keeps a date left out exactly as stored, and accepts an end equal to the start or to the current time. *Why:* R-SES-RECORD.
+- **SS-15** A new start moves the session to its local day in the day and month reads, and only there. *Why:* R-SES-DAY.
+- **SS-16** An end before the start is rejected, also when one date is checked against the other as stored. *Why:* R-SES-RECORD.
+- **SS-17** An end after the current time is rejected. *Why:* R-SES-RECORD.
+- **SS-18** The session in progress is rejected and stays in progress. *Why:* R-SES-RECORD; only completing ends a session.
+- **SS-19** An unknown session is rejected. *Why:* R-SES-RECORD.
+- **SS-20** Anything but the stored form is rejected, as start and as end: not a date, blank, a day alone, a day that does not exist, no milliseconds, a local offset. *Why:* R-DB-TIME; the range queries compare the fixed-width text.
+- **SS-21** `applyReplayChanges` applies dates with the set and feedback changes, and leaves the session row alone without dates. *Why:* R-SES-RECORD.
+- **SS-22** Rejected dates, or a date write that fails, leave the sets and feedback unwritten too. *Why:* R-SESS-4, dates are validated and written first.
+
 ### 3.9 Data from previous sessions (SH) — R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY
 - **SH-01** Each set's seed comes from the most recent completed session that has that set index. *Why:* R-SES-SEED.
 - **SH-02** A set added later (set 4 of 4 after a 3-set history) starts at 0 with no history. *Why:* "no such set → no seed".
@@ -339,7 +349,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **B-17** `abc` as a plan or session id on view, edit, tracking and session detail shows each screen's not-found message and writes nothing (`allowNaNBind`, [SG-11]). *Why:* `Number("abc")` reaches SQL as `NaN`.
 - **B-18** `" 7"`, `"7.0"`, `"0x7"` and `"7e0"` all open plan 7 [SG-11]. *Why:* non-canonical ids resolve; deep links can't be trusted to be canonical.
 - **B-19** A malformed day (`/progress/day/abc`) shows "Could not load sessions" and the empty message; `/progress/day/2026-02-30` shows the empty message. *Why:* the service throws for the first and returns `[]` for the second.
-- **B-20** A session route without `startedAt` shows no date header and no current-session dots; a wrong `startedAt` shows the wrong date [SG-9]. *Why:* the header and the dots come from the URL, not the database.
+- **B-20** A session route needs no `startedAt`: the date header comes from the session, and a `startedAt` left in an old link is ignored. *Why:* the header must follow the stored start, which Replay can change (R-SESS-1).
 - **B-21** The strict-bind guard (H-07) is active for every UI test, so any `undefined` or non-finite value a screen sends fails the test. *Why:* one guard covers every path from UI to DB.
 
 ## 5. Pure units (U)
@@ -362,7 +372,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `"1e3"` → 1000 and `"0x10"` → 16 [SG-13]
 
   *Why:* shared by tracking and Replay.
-- **U-08** `sessionRoute` returns the pathname with `sessionId` and `startedAt` as strings. *Why:* the calendar and the day screen build links with it.
+- **U-08** `sessionRoute` returns the pathname with `sessionId` as a string. *Why:* the calendar and day screen open sessions through it.
 - **U-09** `canActOn` truth table:
   - only `idle` timers are actionable
   - any `running` or `ringing` timer blocks every timer
@@ -461,6 +471,12 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
   *Why:* R-TRK-4/5/6. The screen tests (UI-T) drive these through the UI; this covers every combination directly.
 
+- **U-25** `pickedInstant`: a picked moment becomes the new stored-form instant, and the minute already stored keeps the stored text. *Why:* R-SESS-4; pickers work to the minute.
+- **U-26** `diff` reports changed dates only, and no end for a session in progress. *Why:* R-SESS-4.
+- **U-27** `dateProblem`: the exact reasons for an end before the start and a future end; an end equal to the start or to now passes; untouched dates and a session in progress are not checked. *Why:* R-SESS-4.
+- **U-28** `formatDateTime` shows the local date and time of a stored instant. *Why:* R-DB-TIME.
+- **U-29** `atLocalDateTime` joins a local day and a local time, to the minute. *Why:* the date and the time come from two pickers.
+
 ## 6. Components (C)
 
 ### Dialog (C-D) — R-NAV-4, R-CMP-DIALOG
@@ -504,6 +520,26 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-R04** A valid edit calls `onSave` with only the changed values and returns to read-only; `onSave` throwing shows "Could not save session" and stays in edit mode. *Why:* R-SESS-4.
 - **C-R05** Cancel discards the draft. *Why:* R-SESS-4.
 - **C-R06** "Delete" sits left of Edit in the destructive colour, only while read-only; it is hidden in edit mode. *Why:* R-SESS-6.
+
+- **C-R07** The Started and Ended fields only show in edit mode, prefilled with the session's dates, and not at all for a session in progress. *Why:* R-SESS-2/4.
+- **C-R08** Picked dates are saved with the other changes, to the minute. *Why:* R-SESS-4.
+- **C-R09** A date problem shows a toast, not a dialog, and calls nothing; an invalid value is reported first, as a dialog, with the date kept in the draft. *Why:* R-SESS-4.
+- **C-R10** Cancel discards picked dates. *Why:* R-SESS-4.
+
+### Date and time field (C-DF) — R-SESS-4
+- **C-DF01** On Android the field shows the local date and time. *Why:* R-DB-TIME.
+- **C-DF02** On Android a tap opens the date picker on the shown value, and a chosen date opens the time picker. *Why:* R-SESS-4.
+- **C-DF03** The chosen date and time are reported together, to the minute, in local time across a UTC day. *Why:* R-SESS-4.
+- **C-DF04** The pickers do not limit the range. *Why:* a future end is reported on save, with its reason.
+- **C-DF05** An unanswered dialog reports nothing. *Why:* dismissing a picker changes nothing.
+- **C-DF06** On iOS a compact picker shows the value, follows the theme and reports a change to the minute. *Why:* R-SESS-4.
+
+### Toast (C-TO) — R-CMP-TOAST
+- **C-TO01** Nothing shows until a toast is asked for, and then its message does. *Why:* R-CMP-TOAST.
+- **C-TO02** It goes away by itself after a few seconds. *Why:* R-CMP-TOAST.
+- **C-TO03** A second toast replaces the first and gets its full time. *Why:* R-CMP-TOAST.
+- **C-TO04** It has no backdrop, lets touches through, and the screen stays usable. *Why:* R-CMP-TOAST, non-blocking.
+- **C-TO05** It uses the theme's colours in light and dark. *Why:* R-CMP-TOAST.
 
 ### Progress graph (C-G) — R-CMP-GRAPH-1..13
 
@@ -650,7 +686,13 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-SD08** A missing or `abc` id shows "Session not found". *Why:* B-17.
 - **UI-SD09** Saving two changes with `failOn` on the second write leaves the first written and shows the error [SG-6]. *Why:* the Replay save is not one transaction.
 - **UI-SD10** A deep link to the *in-progress* session must not show it (R-PROG-2b); today it opens with Edit and Delete [KB-11]. *Why:* `getSessionReplay` doesn't check `ended_at`.
-- **UI-SD11** A route without `startedAt` shows no date and no current dots [SG-9]. *Why:* see B-20.
+- **UI-SD11** The route alone gives the date and the opened session's dots. *Why:* see B-20.
+- **UI-SD12** Saved dates move the session: the header, the day reads, the calendar and a reopened session all show the new start and end. *Why:* R-SESS-4, R-SES-DAY.
+- **UI-SD13** After moving the start, the still-mounted Graphs tab keeps the opened session's dots. *Why:* they are matched on the start, which has just changed (R-CMP-GRAPH-4).
+- **UI-SD14** An end before the start, a start after the end and a future end write nothing, including the other edits, show the reason as a toast and stay in edit mode. *Why:* R-SESS-4, all or nothing.
+- **UI-SD15** Editing only reps, or re-picking the stored minute, leaves the stored start and end exactly as they were. *Why:* R-SESS-4, the stored seconds are not the user's to lose.
+- **UI-SD16** Cancel drops a picked date. *Why:* R-SESS-4.
+- **UI-SD17** A date write that fails shows the error, keeps the draft and writes no set. *Why:* dates are written first, so a failure leaves the rest unwritten.
 
 ### Navigation and Resume card (UI-N) — R-NAV-1..3, R-HOME-8, R-CMP-RESUME
 - **UI-N01** `/` redirects to `/workouts`. *Why:* R-NAV-1.
@@ -707,7 +749,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | SG-6 | The Replay save is not atomic | UI-SD09 |
 | SG-7 | No upper bound on sets, reps or rest | SV-11 |
 | SG-8 | Names made of invisible characters pass validation | SV-12, B-07 |
-| SG-9 | The session header date and current dots come from the `startedAt` URL parameter | B-20, UI-SD11 |
+| SG-9 | *Retired:* the session header date and current dots now come from the session (`edit-session-dates`) | — |
 | SG-10 | `Exercise` rows are never deleted; their tips come back when the name is reused | SD-19, UI-C07 |
 | SG-11 | Malformed or non-canonical route ids reach SQL (`NaN`, `" 7"`, `"0x7"`) | B-17, B-18 |
 | SG-12 | *Retired:* a `-0` weight reads back as 0: REAL affinity normalizes it (DB-A08) | — |

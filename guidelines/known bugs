@@ -156,7 +156,7 @@ Tests: U-05 (__tests__/utils/date.test.ts), UI-H02 (__tests__/screens/home.test.
 Rules: R-SESS-4
 Symptom: when a later write of a Replay save fails, the earlier ones stay written.
 Repro: save two changes in Replay with the second write failing.
-Where: src/services/tracking.ts, applyReplayChanges (called by save in src/app/progress/session/[sessionId].tsx)
+Where: src/services/tracking.ts, applyReplayChanges (called by save in src/app/progress/session/[sessionId].tsx). Dates are written first, so they stay written when a later set or feedback write fails.
 Tests: UI-SD09 (__tests__/screens/session-detail.test.tsx)
 
 ## SG-7: No upper bound on sets, reps or rest
@@ -173,12 +173,8 @@ Repro: type U+200B as an exercise name.
 Where: src/services/workout.ts, validatePlanInput
 Tests: SV-12 (__tests__/services/workout-create.test.ts), B-07 (__tests__/boundary/plan-form-input.test.tsx)
 
-## SG-9: The session header date and current dots come from the startedAt URL parameter
-Rules: R-SESS-1, R-CMP-GRAPH-4
-Symptom: without the parameter there is no date and no dots; a wrong value shows the wrong date.
-Repro: open /progress/session/<id> without startedAt.
-Where: src/app/progress/session/[sessionId].tsx
-Tests: B-20 (__tests__/boundary/route-params.test.tsx), UI-SD11 (__tests__/screens/session-detail.test.tsx)
+## SG-9: Retired
+The session header date and current dots now come from the session, not the startedAt URL parameter (change edit-session-dates).
 
 ## SG-10: Exercise rows are never deleted
 Rules: R-DB-EXERCISE

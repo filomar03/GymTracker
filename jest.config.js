@@ -15,6 +15,7 @@ module.exports = {
     // Listed before the preset's `@/*` mapping, which would look under src/.
     "^expo-sqlite$": "<rootDir>/test/sqlite/expo-sqlite.ts",
     "^@react-native-community/slider$": "<rootDir>/test/mocks/slider.tsx",
+    "^@react-native-community/datetimepicker$": "<rootDir>/test/mocks/datetimepicker.tsx",
     "^expo-symbols$": "<rootDir>/test/mocks/symbols.tsx",
     "^react-native-svg$": "<rootDir>/test/mocks/svg.tsx",
     "^@/modules/volume-key$": "<rootDir>/test/mocks/volume-key.ts",

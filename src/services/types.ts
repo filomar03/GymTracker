@@ -154,6 +154,10 @@ export interface SessionReplay {
    */
   planId: number;
   workoutTitle: string;
+  /** (additive) The session's start, as stored. */
+  startedAt: string;
+  /** (additive) The session's end, as stored; null while it is in progress. */
+  endedAt: string | null;
   exercises: SessionReplayExercise[];
 }
 
@@ -161,6 +165,10 @@ export interface SessionReplay {
 export interface ReplayChanges {
   sets: { exercise: number; setIdx: number; reps?: number; weight?: number }[];
   feedback: { exercise: number; text: string | null }[];
+  /** The new start, as a stored-form instant; absent when unchanged. */
+  startedAt?: string;
+  /** The new end, as a stored-form instant; absent when unchanged. */
+  endedAt?: string;
 }
 
 /**

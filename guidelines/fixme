@@ -7,13 +7,8 @@ NEW UI: coherent look (tracking less visual clutter, like buttons/inputs borders
     progress index graph toggle style coherent, clickable program title of the same them color in session detail and view (for the ancestor) + modern coherent look
 refactoring
 
-SIMPLIFY:
-read the entire codebase, determine which files do not respect separation of concern if any, contain function that
-  are too long to easily maintain or logic too complex. refactor those files/functinos/classes so that they are
-  cleaner, more idiomatic and simple (this doesn't mean that any behaviour or mechanism should change). after all that check consistency with the docs
-
-test suite : PROPPOSAL DONE (UPDATE IT SINCE GRAPH HAS CHANGED)
-
 graph colors in theme
 
 sticky save edit, create and complete buttons, for edit, crete and track screens
+
+check known bugs

@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { Accent } from "@/constants/theme";
+import { getDaySessions, getSessionDays, getSessionReplay } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
-import { allowNaNBind, failOn, recordWrites, sql } from "../../test/db";
+import { allowNaNBind, failOn, recordWrites, snapshotDb, sql } from "../../test/db";
 import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
 import { dots, graphs, layoutGraphs, plotArea, tapPlot, tooltipValues } from "../../test/graph";
 import {
@@ -14,6 +15,7 @@ import {
   pressDialogButton,
   renderApp,
   settle,
+  toastText,
 } from "../../test/render";
 import { at } from "../../test/time";
 
@@ -44,7 +46,7 @@ async function sessionWithHistory() {
   return { plan, session };
 }
 
-const route = (session: number) => `/progress/session/${session}?startedAt=${START}`;
+const route = (session: number) => `/progress/session/${session}`;
 const pressTab = (name: string) => fireEvent.press(screen.getByRole("tab", { name }));
 
 describe("the header", () => {
@@ -169,6 +171,141 @@ describe("Replay", () => {
   });
 });
 
+describe("editing the dates", () => {
+  /** The session's stored instants. */
+  const stored = (session: number) =>
+    sql<{ started_at: string; ended_at: string }>("SELECT started_at, ended_at FROM Session WHERE id = ?", [session])[0];
+
+  /** Picks `iso` in the "Started" or "Ended" field. */
+  const pick = (label: "Started" | "Ended", iso: string) =>
+    fireEvent(screen.getByLabelText(label), "valueChange", {}, new Date(iso));
+
+  const edit = () => fireEvent.press(screen.getByLabelText("Edit"));
+  const save = () => fireEvent.press(screen.getByLabelText("Save"));
+
+  test("UI-SD12 R-SESS-4 R-SES-DAY: saved dates move the session on the header, the calendar and the day reads", async () => {
+    const { session } = await sessionWithHistory();
+    await renderApp("/progress");
+    await pressButton("Wednesday 21 October");
+    expect(screen).toHavePathname(`/progress/session/${session}`);
+    await edit();
+    await pick("Started", "2026-10-20T18:00:00.000Z");
+    await pick("Ended", "2026-10-20T19:15:00.000Z");
+    await save();
+
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
+    expect(screen.getByText(/^Tue,? 20 Oct 2026$/)).toBeOnTheScreen();
+    expect(stored(session)).toEqual({ started_at: "2026-10-20T18:00:00.000Z", ended_at: "2026-10-20T19:15:00.000Z" });
+    expect(getDaySessions("2026-10-20").map((entry) => entry.id)).toEqual([session]);
+    expect(getDaySessions("2026-10-21")).toEqual([]);
+
+    await goBack();
+    expect(screen).toHavePathname("/progress");
+    expect(getSessionDays(2026, 10)).toEqual(["2026-10-14", "2026-10-20"]);
+    expect(screen.queryByLabelText("Wednesday 21 October")).not.toBeOnTheScreen();
+    await pressButton("Tuesday 20 October");
+    expect(screen).toHavePathname(`/progress/session/${session}`);
+    expect(screen.getByText(/^Tue,? 20 Oct 2026$/)).toBeOnTheScreen();
+    await edit();
+    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-20T18:00:00.000Z"));
+    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-20T19:15:00.000Z"));
+  });
+
+  test("UI-SD13 R-SESS-3 R-CMP-GRAPH-4: after moving the start, the still-mounted Graphs tab keeps the opened session's dots", async () => {
+    const { session } = await sessionWithHistory();
+    await renderApp(route(session));
+    await edit();
+    await pick("Started", "2026-10-16T09:00:00.000Z");
+    await pick("Ended", "2026-10-16T10:00:00.000Z");
+    await save();
+    expect(stored(session).started_at).toBe("2026-10-16T09:00:00.000Z");
+    await pressTab("Graphs");
+    await layoutGraphs();
+    expect(dots().length).toBeGreaterThan(0);
+  });
+
+  test.each([
+    ["an end before the start", "Ended", "2026-10-21T09:00:00.000Z", "A session cannot end before it started."],
+    ["a start after the end", "Started", "2026-10-21T12:00:00.000Z", "A session cannot end before it started."],
+    ["a future end", "Ended", "2026-10-30T13:00:00.000Z", "The end cannot be in the future."],
+  ] as const)("UI-SD14 R-SESS-4: %s writes nothing, shows the reason as a toast and stays in edit mode", async (_case, field, iso, reason) => {
+    const { session } = await sessionWithHistory();
+    await renderApp(route(session));
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "99");
+    await pick(field, iso);
+    const before = snapshotDb();
+    const log = recordWrites();
+    await save();
+    expect(log.writes()).toEqual([]);
+    expect(snapshotDb()).toEqual(before);
+    expect(toastText()).toBe(reason);
+    expect(screen.getByLabelText("Save")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Reps for set 1 of Bench").props.value).toBe("99");
+    expect(screen.getByLabelText(field).props.value).toEqual(new Date(iso));
+  });
+
+  test("UI-SD15 R-SESS-4: editing only reps leaves the stored start and end exactly as they were", async () => {
+    const plan = await createPlan(PLAN());
+    const session = await trackSession(plan, { at: "2026-10-21T10:00:12.345Z", end: "2026-10-21T11:02:33.456Z" });
+    at(NOW);
+    await renderApp(route(session));
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "9");
+    const log = recordWrites();
+    await save();
+    expect(log.writes()).toEqual([expect.objectContaining({ table: "SessionSet", operation: "UPDATE" })]);
+    expect(stored(session)).toEqual({ started_at: "2026-10-21T10:00:12.345Z", ended_at: "2026-10-21T11:02:33.456Z" });
+    expect(getSessionReplay(session)).toMatchObject({
+      startedAt: "2026-10-21T10:00:12.345Z",
+      endedAt: "2026-10-21T11:02:33.456Z",
+    });
+  });
+
+  test("UI-SD15 R-SESS-4: re-picking the stored minute, even after another one, writes nothing", async () => {
+    const plan = await createPlan(PLAN());
+    const session = await trackSession(plan, { at: "2026-10-21T10:00:12.345Z", end: "2026-10-21T11:02:33.456Z" });
+    at(NOW);
+    await renderApp(route(session));
+    await edit();
+    await pick("Ended", "2026-10-21T11:30:00.000Z");
+    await pick("Ended", "2026-10-21T11:02:00.000Z");
+    const log = recordWrites();
+    await save();
+    expect(log.writes()).toEqual([]);
+    expect(stored(session).ended_at).toBe("2026-10-21T11:02:33.456Z");
+  });
+
+  test("UI-SD16 R-SESS-4: Cancel drops a picked date", async () => {
+    const { session } = await sessionWithHistory();
+    const before = stored(session);
+    await renderApp(route(session));
+    await edit();
+    await pick("Started", "2026-10-20T10:00:00.000Z");
+    await fireEvent.press(screen.getByLabelText("Cancel"));
+    expect(stored(session)).toEqual(before);
+    expect(screen.getByText(/^Wed,? 21 Oct 2026$/)).toBeOnTheScreen();
+    await edit();
+    expect(screen.getByLabelText("Started").props.value).toEqual(new Date(START));
+  });
+
+  test("UI-SD17 R-SESS-4: a date write that fails shows the error, keeps the draft and writes no set", async () => {
+    const { session } = await sessionWithHistory();
+    await renderApp(route(session));
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "99");
+    await pick("Started", "2026-10-21T09:00:00.000Z");
+    const restore = failOn("Session", "UPDATE");
+    await save();
+    await expectDialog("Could not save session", "injected");
+    await pressDialogButton("OK");
+    restore();
+    expect(stored(session).started_at).toBe(START);
+    expect(sessionSets(session)[0][2]).toBe(8);
+    expect(screen.getByLabelText("Save")).toBeOnTheScreen();
+  });
+});
+
 describe("delete", () => {
   async function confirmDelete() {
     await pressButton("Delete");
@@ -267,21 +404,13 @@ describe("what the route opens", () => {
     expect(screen.queryByLabelText("Delete")).not.toBeOnTheScreen();
   });
 
-  test("UI-SD11 SG-9 R-SESS-1: a route without startedAt shows no date and no current dots", async () => {
+  test("UI-SD11 R-SESS-1 R-CMP-GRAPH-4: the route alone gives the date and the opened session's dots", async () => {
     const { session } = await sessionWithHistory();
     await renderApp(`/progress/session/${session}`);
     await pressTab("Graphs");
     await layoutGraphs();
     expect(plotArea()).toBeOnTheScreen();
-    expect(screen.queryByText(/21 Oct 2026/)).not.toBeOnTheScreen();
-    expect(dots()).toEqual([]);
-  });
-
-  test("UI-SD11 SG-9 R-CMP-GRAPH-4: with startedAt, the opened session's dots are drawn", async () => {
-    const { session } = await sessionWithHistory();
-    await renderApp(route(session));
-    await pressTab("Graphs");
-    await layoutGraphs();
+    expect(screen.getByText(/21 Oct 2026/)).toBeOnTheScreen();
     expect(dots().length).toBeGreaterThan(0);
   });
 });

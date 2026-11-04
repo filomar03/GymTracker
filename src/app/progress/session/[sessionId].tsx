@@ -30,7 +30,7 @@ const TABS: { key: TabKey; label: string }[] = [
  * screen.
  */
 export default function SessionScreen() {
-  const { sessionId, startedAt } = useLocalSearchParams<{ sessionId: string; startedAt?: string }>();
+  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const id = Number(sessionId);
   // undefined until the first load; null when the session does not exist.
   const [replay, setReplay] = useState<SessionReplay | null | undefined>(undefined);
@@ -61,8 +61,6 @@ export default function SessionScreen() {
 
   if (replay === null) return <CenteredMessage text="Session not found" />;
 
-  const date = startedAt ? formatFullDate(new Date(startedAt)) : "";
-
   // Confirm, delete, then back to the calendar: dismissTo also pops a day
   // screen below, so its list never changes under the user.
   const confirmDelete = () =>
@@ -84,14 +82,14 @@ export default function SessionScreen() {
             {replay.workoutTitle}
           </ThemedText>
         </Pressable>
-        {date !== "" && <ThemedText themeColor="textSecondary">{date}</ThemedText>}
+        <ThemedText themeColor="textSecondary">{formatFullDate(new Date(replay.startedAt))}</ThemedText>
       </View>
       <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
       <SwipePager
         index={TABS.findIndex((t) => t.key === tab)}
         onIndexChange={selectPage}>
         <ReplayView replay={replay} onSave={save} onDelete={confirmDelete} />
-        <GraphsView replay={replay} startedAt={startedAt} />
+        <GraphsView replay={replay} startedAt={replay.startedAt} />
       </SwipePager>
     </View>
   );

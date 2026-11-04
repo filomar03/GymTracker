@@ -10,6 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import type { TestInstance } from "test-renderer";
 
 import { DialogHost } from "@/components/dialog";
+import { ToastHost } from "@/components/toast";
 
 import { fakeClock } from "./time";
 
@@ -41,13 +42,14 @@ export async function renderApp(initialUrl = "/") {
   return result;
 }
 
-/** Renders a leaf component with what the root layout gives it: the gesture root and the dialog host. */
+/** Renders a leaf component with what the root layout gives it: the gesture root and the dialog and toast hosts. */
 export async function renderWithDialogs(ui: ReactElement) {
   fakeClock();
   return render(
     <GestureHandlerRootView style={{ flex: 1 }}>
       {ui}
       <DialogHost />
+      <ToastHost />
     </GestureHandlerRootView>,
   );
 }
@@ -65,6 +67,12 @@ export function currentAlert(): TestInstance | null {
 function alertTitle(alert: TestInstance): string {
   const texts = within(alert).queryAllByText(/.*/);
   return texts.length > 0 ? String(texts[0].children.join("")) : "(no title)";
+}
+
+/** The message of the toast on screen, or null. */
+export function toastText(): string | null {
+  const toast = screen.queryByTestId("toast");
+  return toast === null ? null : within(toast).queryAllByText(/.*/)[0].children.join("");
 }
 
 /** Waits for a dialog with this title (and message, when given) and returns it. */

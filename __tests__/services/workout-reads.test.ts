@@ -132,6 +132,8 @@ describe("plan reads", () => {
     expect(await getSessionReplay(session)).toEqual({
       planId: plan,
       workoutTitle: "P",
+      startedAt: "2026-10-01T10:00:00.000Z",
+      endedAt: "2026-10-01T11:00:00.000Z",
       exercises: [
         {
           exerciseId: 1,

@@ -1,6 +1,8 @@
 import {
   addMonths,
   dateKey,
+  atLocalDateTime,
+  formatDateTime,
   formatFullDate,
   formatMinutes,
   formatStartedAt,
@@ -181,6 +183,23 @@ describe("lookaheadEnd landing mid-day", () => {
       expect(lookaheadEnd(date, 6).toISOString()).toBe("2026-09-15T00:00:00.000Z");
       expect(lookaheadEnd(date, 2).toISOString()).toBe("2026-07-16T00:00:00.000Z");
       expect(lookaheadEnd(date, 1).toISOString()).toBe("2026-06-30T12:00:00.000Z");
+    });
+  });
+});
+
+describe("picked local dates and times", () => {
+  test("U-28 R-DB-TIME: formatDateTime shows the local date and time of a stored instant", async () => {
+    await withTimeZone("Europe/Rome", () => {
+      expect(formatDateTime("2026-10-28T23:30:00.000Z")).toBe("29 October 2026 at 00:30");
+    });
+    expect(formatDateTime("2026-10-28T23:30:00.000Z")).toBe("28 October 2026 at 23:30");
+  });
+
+  test("U-29 R-DB-TIME: atLocalDateTime joins the local day of one date and the local time of another, to the minute", async () => {
+    await withTimeZone("Asia/Kolkata", () => {
+      const day = new Date("2026-10-20T20:00:00.000Z"); // 21 Oct, 01:30 in Kolkata.
+      const time = new Date("2026-03-03T12:45:17.123Z"); // 18:15 in Kolkata.
+      expect(atLocalDateTime(day, time).toISOString()).toBe("2026-10-21T12:45:00.000Z");
     });
   });
 });

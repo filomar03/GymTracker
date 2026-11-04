@@ -100,6 +100,24 @@ export function formatFullDate(date: Date): string {
   });
 }
 
+/**
+ * The instant at the local calendar day of `day` and the local hour and minute
+ * of `time`, to the minute: what a date picker followed by a time picker chose.
+ */
+export function atLocalDateTime(day: Date, time: Date): Date {
+  const result = new Date(day.getTime());
+  result.setHours(time.getHours(), time.getMinutes(), 0, 0);
+  return result;
+}
+
+/** Localized local date and time of a stored instant (e.g. "29 October 2026 at 00:30"). */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  const day = date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return `${day} at ${time}`;
+}
+
 /** A duration as whole minutes, at least 1 (e.g. "≈ 12 min"). */
 export function formatMinutes(seconds: number): string {
   return `≈ ${Math.max(1, Math.round(seconds / 60))} min`;

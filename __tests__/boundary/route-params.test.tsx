@@ -4,11 +4,9 @@ import { createPlan } from "@/services/workout";
 
 import { allowNaNBind, assertNoUnexpectedNaNBind, resetNaNBinds, snapshotDb } from "../../test/db";
 import { planInput, trackSession } from "../../test/factories";
-import { expectDialog, findHosts, pressDialogButton, renderApp } from "../../test/render";
+import { expectDialog, pressDialogButton, renderApp } from "../../test/render";
 
 const START = "2026-10-21T10:00:00.000Z";
-
-const dots = () => findHosts((_props, node) => node.type === "Circle");
 
 describe("route parameters", () => {
   test.each([
@@ -50,19 +48,17 @@ describe("route parameters", () => {
     return trackSession(plan, { at: START, sets: [[60]] });
   }
 
-  test("B-20 SG-9: a session route without startedAt shows no date header and no current-session dots", async () => {
+  test("B-20 R-SESS-1: the session route needs no start time: the date header comes from the session", async () => {
     const session = await sessionWithGraph();
     await renderApp(`/progress/session/${session}`);
-    expect(await screen.findByText("Replay")).toBeOnTheScreen();
-    expect(screen.queryByText(/Oct 2026/)).not.toBeOnTheScreen();
-    expect(dots()).toEqual([]);
+    expect(await screen.findByText(/21 Oct 2026/)).toBeOnTheScreen();
   });
 
-  test("B-20 SG-9: a wrong startedAt shows the wrong date", async () => {
+  test("B-20 R-SESS-1: a startedAt left in an old link is ignored", async () => {
     const session = await sessionWithGraph();
     await renderApp(`/progress/session/${session}?startedAt=2020-01-02T10:00:00.000Z`);
-    expect(await screen.findByText(/2 Jan 2020/)).toBeOnTheScreen();
-    expect(screen.queryByText(/21 Oct 2026/)).not.toBeOnTheScreen();
+    expect(await screen.findByText(/21 Oct 2026/)).toBeOnTheScreen();
+    expect(screen.queryByText(/2 Jan 2020/)).not.toBeOnTheScreen();
   });
 
   test("B-21: the strict-bind guard is active for a UI test, naming what the screen sent", async () => {

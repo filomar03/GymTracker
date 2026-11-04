@@ -4,11 +4,14 @@ import { ReplayView } from "@/components/replay-view";
 import { Colors } from "@/constants/theme";
 import type { ReplayChanges, SessionReplay } from "@/services/types";
 
-import { expectDialog, pressDialogButton, renderWithDialogs } from "../../test/render";
+import { expectDialog, expectNoDialog, pressDialogButton, renderWithDialogs, toastText } from "../../test/render";
+import { at } from "../../test/time";
 
 const replay: SessionReplay = {
   planId: 1,
   workoutTitle: "Push",
+  startedAt: "2026-10-21T10:00:00.000Z",
+  endedAt: "2026-10-21T11:00:00.000Z",
   exercises: [
     {
       exerciseId: 1,
@@ -140,5 +143,74 @@ describe("ReplayView editing", () => {
     expect(screen.getByText("Set 1 · 8 reps · 62.5 kg")).toBeOnTheScreen();
     await edit();
     expect(reps(1).props.value).toBe("8");
+  });
+
+  const pick = (label: string, iso: string) => fireEvent(screen.getByLabelText(label), "valueChange", {}, new Date(iso));
+
+  test("C-R07 R-SESS-4: the Started and Ended fields only show in edit mode, prefilled with the session's dates", async () => {
+    await renderReplay();
+    expect(screen.queryByLabelText("Started")).not.toBeOnTheScreen();
+    await edit();
+    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-21T10:00:00.000Z"));
+    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-21T11:00:00.000Z"));
+  });
+
+  test("C-R07 R-SESS-4: a session in progress has no date fields", async () => {
+    await renderWithDialogs(<ReplayView replay={{ ...replay, endedAt: null }} onSave={jest.fn()} onDelete={jest.fn()} />);
+    await edit();
+    expect(screen.queryByLabelText("Started")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Ended")).not.toBeOnTheScreen();
+  });
+
+  test("C-R08 R-SESS-4: picked dates are saved with the other changes, to the minute", async () => {
+    const { onSave } = await renderReplay();
+    at("2026-10-30T12:00:00.000Z");
+    await edit();
+    await pick("Started", "2026-10-20T18:00:40.000Z");
+    await pick("Ended", "2026-10-20T19:15:00.000Z");
+    await fireEvent.changeText(reps(1), "9");
+    await save();
+    expect(onSave).toHaveBeenCalledWith({
+      sets: [{ exercise: 0, setIdx: 1, reps: 9 }],
+      feedback: [],
+      startedAt: "2026-10-20T18:00:00.000Z",
+      endedAt: "2026-10-20T19:15:00.000Z",
+    });
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
+  });
+
+  test("C-R09 R-SESS-4: a date problem shows a toast, not a dialog, and calls nothing", async () => {
+    const { onSave } = await renderReplay();
+    at("2026-10-30T12:00:00.000Z");
+    await edit();
+    await pick("Ended", "2026-10-21T09:00:00.000Z");
+    await save();
+    expect(toastText()).toBe("A session cannot end before it started.");
+    expectNoDialog();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Save")).toBeOnTheScreen();
+  });
+
+  test("C-R09 R-SESS-4: an invalid value is reported first, as a dialog, with the date kept in the draft", async () => {
+    await renderReplay();
+    at("2026-10-30T12:00:00.000Z");
+    await edit();
+    await pick("Ended", "2026-10-21T09:00:00.000Z");
+    await fireEvent.changeText(reps(1), "abc");
+    await save();
+    await expectDialog("Invalid value");
+    await pressDialogButton("OK");
+    expect(toastText()).toBeNull();
+    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-21T09:00:00.000Z"));
+  });
+
+  test("C-R10 R-SESS-4: Cancel discards picked dates", async () => {
+    const { onSave } = await renderReplay();
+    await edit();
+    await pick("Started", "2026-10-20T18:00:00.000Z");
+    await fireEvent.press(screen.getByLabelText("Cancel"));
+    await edit();
+    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-21T10:00:00.000Z"));
+    expect(onSave).not.toHaveBeenCalled();
   });
 });
