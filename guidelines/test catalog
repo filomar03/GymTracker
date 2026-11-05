@@ -692,6 +692,12 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-TT14** Auto-advance: skipping the shown set stores it, read-only, and moves on; a ringing set stays shown, read-only, until Stop, then moves on; the last set stays; viewing another set, the block stays there when the running timer ends (volume-down ends the alarm out of view); a timer that ended while the screen was away opens on the next set; a set left running keeps the values it showed and is stored with them. *Why:* R-TRK-2, R-TRK-10/11/12.
 - **UI-TT15** Early completion: Complete stores the rest with 0 reps, the shown set at the weight it shows and the others at their seeds; completing from home's in-progress choice stores every unrecorded set with 0 reps and its seed. *Why:* R-TRK-14, R-HOME-7, R-SES-COMPLETE.
 
+### Tracking: elapsed time (UI-TE) — R-TRK-1
+Fake timers; the session starts at a fixed instant and the screen opens a set time later.
+- **UI-TE01** The plan title is followed by the whole minutes since the session started ("12 min" for a start 12 minutes ago). *Why:* R-TRK-1.
+- **UI-TE02** With no rest timer running, the figure advances by itself when a minute passes ("12 min" → "13 min"). *Why:* R-TRK-1: its clock is not the rest-timer tick.
+- **UI-TE03** A session started a few seconds ago shows "1 min". *Why:* R-TRK-1: at least 1, like a recorded duration.
+
 ### Progress calendar (UI-P) — R-PROG-1..3, R-PROG-2b
 - **UI-P01** It opens on the current month with today ringed; days with completed sessions are highlighted; other days are inert. *Why:* R-PROG-1/2.
 - **UI-P02** A day with one session opens its detail; a day with several opens the day screen. *Why:* R-PROG-2.

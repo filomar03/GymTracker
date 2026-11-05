@@ -371,6 +371,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   session. No such session → `"No session in progress for this plan"`.
   Resuming shows the values already recorded, read-only, and opens each card
   on its first unstored set (R-TRK-12, R-TRK-15).
+  Beside the plan title it shows the time elapsed since the session started,
+  in whole minutes like a recorded duration (`"12 min"`, at least 1), refreshed
+  every second while the screen is open, with or without a running timer.
 - R-TRK-2: One card per exercise: name, tips once (when present), **one set
   at a time** (R-TRK-15), a feedback field below it.
 - R-TRK-3: Reps label starting at the stored reps (the target for a set not

@@ -25,6 +25,8 @@ export type Timers = TimerState[][];
  */
 export interface Loaded {
   sessionId: number;
+  /** When the session started, as stored (a UTC instant). */
+  startedAt: string;
   /** Key into `timerCache` for this session. */
   timerKey: string;
   state: TrackingState;

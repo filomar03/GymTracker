@@ -220,6 +220,7 @@ export function useTrackingSession(planId: number) {
       const state = withRunningValues(stored, opened, shownValuesCache.get(timerKey));
       setLoaded({
         sessionId: session.id,
+        startedAt: session.startedAt,
         timerKey,
         state,
         seeds: state.exercises.map((ex) => ex.sets.map((set) => initialSeed(set, ex.sliderStep))),

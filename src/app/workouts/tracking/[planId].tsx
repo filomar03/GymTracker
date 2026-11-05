@@ -3,7 +3,7 @@ import { ScrollView, StyleSheet } from "react-native";
 
 import { CenteredMessage } from "@/components/centered-message";
 import { PrimaryButton } from "@/components/primary-button";
-import { ThemedText } from "@/components/themed-text";
+import { TrackingHeader } from "@/components/tracking-header";
 import { TrackingExercise, type TrackingExerciseSet } from "@/components/tracking-exercise";
 import { Spacing } from "@/constants/theme";
 import { useTrackingSession } from "@/hooks/use-tracking-session";
@@ -46,7 +46,7 @@ export default function TrackingScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
-      <ThemedText type="title">{loaded.state.plan.title}</ThemedText>
+      <TrackingHeader title={loaded.state.plan.title} startedAt={loaded.startedAt} />
 
       {loaded.state.exercises.map((ex, e) => {
         const row = timers[e] ?? [];

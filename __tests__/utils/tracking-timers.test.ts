@@ -116,6 +116,7 @@ describe("timer state machine", () => {
 
     const data: Loaded = {
       sessionId: 1,
+      startedAt: "2026-10-30T12:00:00.000Z",
       timerKey: "k",
       state: state([1]),
       seeds: [[0]],
@@ -214,6 +215,7 @@ describe("weightChange", () => {
   /** One exercise per entry; each set is `[weight, hasHistory]`, its centre the weight. */
   const loaded = (...exercises: [number, boolean][][]): Loaded => ({
     sessionId: 7,
+    startedAt: "2026-10-30T12:00:00.000Z",
     timerKey: "7@t",
     state: {
       plan: { id: 1, title: "P" },
