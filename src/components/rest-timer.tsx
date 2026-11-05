@@ -1,14 +1,18 @@
+import { SymbolView } from "expo-symbols";
 import { useEffect, useRef } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
+  withSequence,
   withTiming,
 } from "react-native-reanimated";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, Alert, OnAccent, Radius, Size, Spacing, Success, Type } from "@/constants/theme";
+import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 
@@ -35,7 +39,7 @@ export interface RestTimerProps {
 }
 
 /** Fill and label colour of a finished (done or skipped) timer. */
-const FINISHED_COLOR = "#30a46c";
+const FINISHED_COLOR = Success;
 
 function formatClock(totalSeconds: number): string {
   const secs = Math.max(0, totalSeconds);
@@ -109,62 +113,90 @@ export function RestTimer({
 
       {status === "idle" && (
         <>
-          <Pressable
-            accessibilityLabel="Skip rest timer"
-            accessibilityState={{ disabled: !canAct }}
+          <IconButton
+            symbol={{ ios: "chevron.forward.2", android: "keyboard_double_arrow_right" }}
+            label="Skip rest timer"
+            variant="soft"
             disabled={!canAct}
             onPress={onSkip}
-            style={({ pressed }) => [
-              styles.button,
-              styles.outlined,
-              { borderColor: theme.textSecondary },
-              !canAct && styles.buttonDisabled,
-              pressed && { opacity: 0.6 },
-            ]}
-          >
-            <ThemedText themeColor="textSecondary" style={styles.outlinedLabel}>
-              Skip
-            </ThemedText>
-          </Pressable>
-          <Pressable
-            accessibilityLabel="Start rest timer"
-            accessibilityState={{ disabled: !canAct }}
+          />
+          <IconButton
+            symbol={{ ios: "timer", android: "timer" }}
+            label="Start rest timer"
+            variant="accent"
             disabled={!canAct}
             onPress={onStart}
-            style={({ pressed }) => [
-              styles.button,
-              styles.filled,
-              !canAct && styles.buttonDisabled,
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            <ThemedText style={styles.filledLabel}>Rest</ThemedText>
-          </Pressable>
+          />
         </>
       )}
 
       {status === "ringing" && (
-        <Pressable
-          accessibilityLabel="Stop alarm"
+        <IconButton
+          symbol={{ ios: "stop.fill", android: "stop" }}
+          label="Stop alarm"
+          variant="alert"
           onPress={onStop}
-          style={({ pressed }) => [styles.button, styles.stop, pressed && { opacity: 0.8 }]}
-        >
-          <ThemedText style={styles.filledLabel}>Stop</ThemedText>
-        </Pressable>
+        />
       )}
 
-      {(status === "running" || finished) && (
-        <View
-          accessibilityState={{ disabled: true }}
-          style={[
-            styles.button,
-            finished ? styles.finished : [styles.filled, styles.buttonDisabled],
-          ]}
-        >
-          <ThemedText style={styles.filledLabel}>
-            {status === "running" ? "Resting" : status === "done" ? "Done" : "Skipped"}
-          </ThemedText>
-        </View>
+      {(status === "running" || finished) && <StatusBadge status={status} />}
+    </View>
+  );
+}
+
+/** One half turn, and the pause-free loop of them: slow start, quick middle, slow stop. */
+const HALF_TURN_MS = 1100;
+const HEAVY_EASE = Easing.bezier(0.9, 0, 0.1, 1);
+
+/**
+ * The hourglass of a running timer: it turns 180 degrees at a time with a
+ * heavy ease in and out, over and over. An hourglass looks the same after a
+ * half turn, so the loop restarts from 0 without a visible jump.
+ */
+function SpinningHourglass() {
+  const turn = useSharedValue(0);
+  useEffect(() => {
+    turn.value = withRepeat(
+      withSequence(
+        withTiming(180, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
+        withTiming(360, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
+      ),
+      -1,
+    );
+    return () => cancelAnimation(turn);
+  }, [turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
+  return (
+    <Animated.View style={style}>
+      <SymbolView name={{ ios: "hourglass", android: "hourglass_top" }} size={Size.icon} tintColor={OnAccent} />
+    </Animated.View>
+  );
+}
+
+/** What a running or finished timer shows in place of its buttons: a round badge with an icon. */
+function StatusBadge({ status }: { status: "running" | "done" | "skipped" }) {
+  const label = status === "running" ? "Resting" : status === "done" ? "Done" : "Skipped";
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: true }}
+      style={[styles.badge, status === "running" ? styles.badgeRunning : styles.badgeFinished]}
+    >
+      {status === "running" && <SpinningHourglass />}
+      {status === "done" && (
+        <SymbolView name={{ ios: "checkmark", android: "check" }} size={Size.icon} tintColor={OnAccent} />
+      )}
+      {status === "skipped" && (
+        <>
+          <SymbolView
+            name={{ ios: "chevron.forward.2", android: "keyboard_double_arrow_right" }}
+            size={Size.badgeIcon}
+            tintColor={OnAccent}
+          />
+          <SymbolView name={{ ios: "checkmark", android: "check" }} size={Size.badgeIcon} tintColor={OnAccent} />
+        </>
       )}
     </View>
   );
@@ -179,7 +211,7 @@ const styles = StyleSheet.create({
   track: {
     flex: 1,
     height: 6,
-    borderRadius: 3,
+    borderRadius: Radius.pill,
     overflow: "hidden",
   },
   fill: {
@@ -187,7 +219,7 @@ const styles = StyleSheet.create({
     backgroundColor: Accent,
   },
   fillRinging: {
-    backgroundColor: "#e5484d",
+    backgroundColor: Alert,
   },
   fillFinished: {
     backgroundColor: FINISHED_COLOR,
@@ -196,39 +228,23 @@ const styles = StyleSheet.create({
     color: FINISHED_COLOR,
   },
   clock: {
-    fontSize: 14,
+    ...Type.label,
     fontVariant: ["tabular-nums"],
     minWidth: 40,
     textAlign: "right",
   },
-  button: {
-    borderRadius: 12,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.three,
+  badge: {
+    minWidth: Size.iconButton,
+    height: Size.iconButton,
+    borderRadius: Radius.pill,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
   },
-  filled: {
+  badgeRunning: {
     backgroundColor: Accent,
   },
-  finished: {
+  badgeFinished: {
     backgroundColor: FINISHED_COLOR,
-  },
-  outlined: {
-    borderWidth: 1,
-  },
-  stop: {
-    backgroundColor: "#e5484d",
-    paddingHorizontal: Spacing.four,
-  },
-  buttonDisabled: {
-    opacity: 0.4,
-  },
-  filledLabel: {
-    color: "#fff",
-    fontWeight: "600",
-    fontSize: 14,
-  },
-  outlinedLabel: {
-    fontWeight: "600",
-    fontSize: 14,
   },
 });

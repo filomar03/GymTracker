@@ -45,8 +45,8 @@ describe("view screen", () => {
     expect(await screen.findByText("Push")).toBeOnTheScreen();
     expect(screen.getAllByText(/^(Bench|Row)$/).map((node) => node.children.join(""))).toEqual(["Bench", "Row"]);
     expect(screen.getByText("elbows in")).toBeOnTheScreen();
-    expect(screen.getByText("3 × 8 · rest 90 s")).toBeOnTheScreen();
-    expect(screen.getByText("4 × 10 · rest 60 s")).toBeOnTheScreen();
+    expect(screen.getByText("3 sets · 8 reps · rest 90 s")).toBeOnTheScreen();
+    expect(screen.getByText("4 sets · 10 reps · rest 60 s")).toBeOnTheScreen();
     expect(screen.queryByRole("link")).not.toBeOnTheScreen();
   });
 

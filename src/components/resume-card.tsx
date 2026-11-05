@@ -2,7 +2,7 @@ import { router } from "expo-router";
 import { BottomTabBar, type BottomTabBarProps } from "expo-router/js-tabs";
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, Spacing, Type, Radius } from "@/constants/theme";
 import { showInProgressChoice } from "@/components/in-progress-choice";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     paddingVertical: Spacing.two,
     paddingRight: Spacing.three,
     overflow: "hidden",
@@ -119,15 +119,15 @@ const styles = StyleSheet.create({
   },
   label: {
     color: Accent,
-    fontSize: 15,
+    ...Type.bodySmall,
     fontWeight: "600",
   },
   detail: {
-    fontSize: 13,
+    ...Type.small,
   },
   chevron: {
     color: Accent,
-    fontSize: 24,
+    ...Type.glyph,
     marginLeft: Spacing.two,
   },
 });

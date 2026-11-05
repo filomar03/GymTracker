@@ -2,7 +2,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { TrackingSetRow, type TrackingSetRowProps } from "@/components/tracking-set-row";
+import { SLIDER_HEIGHT, SLIDER_THUMB_SIZE, TrackingSetRow, type TrackingSetRowProps } from "@/components/tracking-set-row";
 
 import { dragWeight, fireNativeSlider, renderWithDialogs, SLIDER_WIDTH, typeAndSubmit } from "../../test/render";
 
@@ -48,16 +48,16 @@ describe("TrackingSetRow", () => {
     expect(slider().props).toMatchObject({ minimumValue: 30, maximumValue: 90, step: 0.5, value: 60 });
   });
 
-  test("C-S06 R-CMP-SLIDER: the thumb is 28 dp, and the drag area is the whole 56 dp box around the slider, which itself takes no touches", async () => {
+  test("C-S06 R-CMP-SLIDER: the thumb is larger than the default (SLIDER_THUMB_SIZE), and the drag area is the whole SLIDER_HEIGHT box around the slider, which itself takes no touches", async () => {
     await renderWithDialogs(<TrackingSetRow {...props()} />);
-    expect(slider().props.thumbSize).toBe(28);
+    expect(slider().props.thumbSize).toBe(SLIDER_THUMB_SIZE);
     const detector = (() => {
       let node: TestInstance | null = slider().parent;
       while (node && !node.props.handlerTags) node = node.parent;
       return node as TestInstance;
     })();
     const box = detector.children[0] as TestInstance;
-    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ height: 56 });
+    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ height: SLIDER_HEIGHT });
     expect((box.children[0] as TestInstance).props.pointerEvents).toBe("none");
     expect(screen.queryAllByRole("adjustable")).toEqual([slider()]);
   });

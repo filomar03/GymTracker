@@ -175,11 +175,20 @@ export async function goBack(): Promise<void> {
   await settle();
 }
 
+/**
+ * Presses whichever control creates a plan on the home screen: the new-plan
+ * card at the end of the list, or "Create your first plan" when the list is empty.
+ */
+export async function pressCreate(): Promise<void> {
+  const control = screen.queryByLabelText("Create plan") ?? screen.getByLabelText("Create your first plan");
+  await fireEvent.press(control);
+  await settle();
+}
+
 /** Opens the create screen from home, as a user would. */
 export async function openCreateScreen() {
   const app = await renderApp("/");
-  await fireEvent.press(screen.getByLabelText("Create plan"));
-  await settle();
+  await pressCreate();
   return app;
 }
 

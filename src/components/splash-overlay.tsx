@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { SplashBackground } from "@/constants/theme";
 import * as SplashScreen from 'expo-splash-screen';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -65,7 +66,7 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: SplashBackground,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,

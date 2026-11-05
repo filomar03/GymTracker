@@ -105,12 +105,12 @@ describe("display strings", () => {
   });
 
   test.each([
-    [0, "≈ 1 min"],
-    [29, "≈ 1 min"],
-    [90, "≈ 2 min"],
-    [3600, "≈ 60 min"],
-    [-30, "≈ 1 min"],
-  ])("U-04 R-HOME-2: formatMinutes(%d) is %s", (seconds, text) => {
+    [0, "1 min"],
+    [29, "1 min"],
+    [90, "2 min"],
+    [3600, "60 min"],
+    [-30, "1 min"],
+  ])("U-04 R-HOME-2: formatMinutes(%d) is %s (the card adds ' estimated duration')", (seconds, text) => {
     expect(formatMinutes(seconds)).toBe(text);
   });
 

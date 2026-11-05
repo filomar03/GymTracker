@@ -2,6 +2,7 @@ import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { useAppBarActions } from "@/components/app-bar-actions";
 import { CenteredMessage } from "@/components/centered-message";
 import { attempt, showConfirm } from "@/components/dialog";
 import { GraphsView } from "@/components/graphs-view";
@@ -9,7 +10,10 @@ import { ReplayView } from "@/components/replay-view";
 import { SwipePager } from "@/components/swipe-pager";
 import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
+import { IconButton } from "@/components/icon-button";
 import { Accent, Spacing } from "@/constants/theme";
+import { useReplayEdit } from "@/hooks/use-replay-edit";
+import { useTheme } from "@/hooks/use-theme";
 import { applyReplayChanges, deleteSession, getSessionReplay } from "@/services/tracking";
 import type { ReplayChanges, SessionReplay } from "@/services/types";
 import { durationSeconds, formatDuration, formatFullDate, formatStartTime } from "@/utils/date";
@@ -28,23 +32,20 @@ const TABS: { key: TabKey; label: string }[] = [
  * of the session's plan version, where an archived version can be reactivated. Switch tabs from the tab
  * bar or by swiping horizontally; both slide between the pages. Deleting from
  * Replay always returns to the Progress calendar, also when opened from a day
- * screen.
+ * screen. Edit and Delete are icon actions in the app bar (Save and Cancel
+ * while editing); the edit state lives here, above the Replay view.
  */
 export default function SessionScreen() {
   const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
   const id = Number(sessionId);
   // undefined until the first load; null when the session does not exist.
   const [replay, setReplay] = useState<SessionReplay | null | undefined>(undefined);
-  const [tab, setTab] = useState<TabKey>("replay");
 
   const load = useCallback(() => {
     attempt("Could not load session", () => setReplay(getSessionReplay(id)));
   }, [id]);
 
   useFocusEffect(load);
-
-  // Stable so the pager's swipe gesture is not rebuilt on every render.
-  const selectPage = useCallback((i: number) => setTab(TABS[i].key), []);
 
   // Throws on the first service error; the view shows it and stays in edit mode.
   const save = useCallback(
@@ -61,6 +62,25 @@ export default function SessionScreen() {
   if (replay === undefined) return null;
 
   if (replay === null) return <CenteredMessage text="Session not found" />;
+
+  return <SessionDetail id={id} replay={replay} onSave={save} />;
+}
+
+function SessionDetail({
+  id,
+  replay,
+  onSave,
+}: {
+  id: number;
+  replay: SessionReplay;
+  onSave: (changes: ReplayChanges) => void;
+}) {
+  const theme = useTheme();
+  const [tab, setTab] = useState<TabKey>("replay");
+  const edit = useReplayEdit(replay, onSave);
+
+  // Stable so the pager's swipe gesture is not rebuilt on every render.
+  const selectPage = useCallback((i: number) => setTab(TABS[i].key), []);
 
   // "date · start time · duration", local time; no duration without an end.
   const duration = durationSeconds(replay.startedAt, replay.endedAt);
@@ -83,6 +103,20 @@ export default function SessionScreen() {
       true,
     );
 
+  useAppBarActions(
+    edit.editing ? (
+      <>
+        <IconButton symbol={{ ios: "xmark", android: "close" }} label="Cancel" onPress={edit.cancel} />
+        <IconButton symbol={{ ios: "checkmark", android: "check" }} label="Save" onPress={edit.save} tint={Accent} />
+      </>
+    ) : tab === "replay" ? (
+      <>
+        <IconButton symbol={{ ios: "trash", android: "delete" }} label="Delete" onPress={confirmDelete} tint={theme.destructive} />
+        <IconButton symbol={{ ios: "pencil", android: "edit" }} label="Edit" onPress={edit.start} />
+      </>
+    ) : null,
+  );
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -91,13 +125,15 @@ export default function SessionScreen() {
             {replay.workoutTitle}
           </ThemedText>
         </Pressable>
-        <ThemedText themeColor="textSecondary">{when}</ThemedText>
+        <ThemedText themeColor="textSecondary" style={styles.when}>
+          {when}
+        </ThemedText>
       </View>
       <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
       <SwipePager
         index={TABS.findIndex((t) => t.key === tab)}
         onIndexChange={selectPage}>
-        <ReplayView replay={replay} onSave={save} onDelete={confirmDelete} />
+        <ReplayView replay={replay} edit={edit} />
         <GraphsView replay={replay} startedAt={replay.startedAt} />
       </SwipePager>
     </View>
@@ -110,9 +146,13 @@ const styles = StyleSheet.create({
   },
   header: {
     padding: Spacing.three,
-    gap: Spacing.one,
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
   },
   titleLink: {
     color: Accent,
+  },
+  when: {
+    marginTop: Spacing.one,
   },
 });

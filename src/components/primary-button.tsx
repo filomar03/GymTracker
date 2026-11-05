@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, Spacing, Radius, OnAccent } from "@/constants/theme";
 
 export interface PrimaryButtonProps {
   label: string;
@@ -24,14 +24,14 @@ export function PrimaryButton({ label, onPress, style }: PrimaryButtonProps) {
 
 const styles = StyleSheet.create({
   button: {
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     backgroundColor: Accent,
     alignItems: "center",
   },
   label: {
-    color: "#fff",
+    color: OnAccent,
     fontWeight: "600",
   },
 });

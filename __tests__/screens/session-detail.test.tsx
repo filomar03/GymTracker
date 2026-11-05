@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { Accent } from "@/constants/theme";
+import { formatTimeOfDay } from "@/utils/date";
 import { getDaySessions, getSessionDays, getSessionReplay } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
@@ -17,6 +18,7 @@ import {
   settle,
   toastText,
 } from "../../test/render";
+import { pickDateTime } from "../../test/pickers";
 import { at, withTimeZone } from "../../test/time";
 
 const START = "2026-10-21T10:00:00.000Z";
@@ -187,8 +189,7 @@ describe("editing the dates", () => {
     sql<{ started_at: string; ended_at: string }>("SELECT started_at, ended_at FROM Session WHERE id = ?", [session])[0];
 
   /** Picks `iso` in the "Started" or "Ended" field. */
-  const pick = (label: "Started" | "Ended", iso: string) =>
-    fireEvent(screen.getByLabelText(label), "valueChange", {}, new Date(iso));
+  const pick = (label: "Started" | "Ended", iso: string) => pickDateTime(label, new Date(iso));
 
   const edit = () => fireEvent.press(screen.getByLabelText("Edit"));
   const save = () => fireEvent.press(screen.getByLabelText("Save"));
@@ -217,8 +218,9 @@ describe("editing the dates", () => {
     expect(screen).toHavePathname(`/progress/session/${session}`);
     expect(screen.getByText(/^Tue,? 20 Oct 2026 · 18:00 · 75 min$/)).toBeOnTheScreen();
     await edit();
-    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-20T18:00:00.000Z"));
-    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-20T19:15:00.000Z"));
+    expect(screen.getByLabelText("Started date")).toHaveTextContent("20 October 2026");
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("18:00");
+    expect(screen.getByLabelText("Ended time")).toHaveTextContent("19:15");
   });
 
   test("UI-SD19 R-SESS-7 R-SESS-4: the header follows a Replay end edit", async () => {
@@ -265,7 +267,7 @@ describe("editing the dates", () => {
     expect(toastText()).toBe(reason);
     expect(screen.getByLabelText("Save")).toBeOnTheScreen();
     expect(screen.getByLabelText("Reps for set 1 of Bench").props.value).toBe("99");
-    expect(screen.getByLabelText(field).props.value).toEqual(new Date(iso));
+    expect(screen.getByLabelText(`${field} time`)).toHaveTextContent(formatTimeOfDay(iso));
   });
 
   test("UI-SD15 R-SESS-4: editing only reps leaves the stored start and end exactly as they were", async () => {
@@ -309,7 +311,8 @@ describe("editing the dates", () => {
     expect(stored(session)).toEqual(before);
     expect(screen.getByText(/^Wed,? 21 Oct 2026 · 10:00 · 60 min$/)).toBeOnTheScreen();
     await edit();
-    expect(screen.getByLabelText("Started").props.value).toEqual(new Date(START));
+    expect(screen.getByLabelText("Started date")).toHaveTextContent("21 October 2026");
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("10:00");
   });
 
   test("UI-SD17 R-SESS-4: a date write that fails shows the error, keeps the draft and writes no set", async () => {

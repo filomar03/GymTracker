@@ -63,7 +63,7 @@ describe("RestTimer", () => {
     [59_001, "1:00"],
   ])("C-T02 R-TRK-9: running with %d ms left shows %s", async (remainingMs, clock) => {
     await render(<RestTimer {...props({ status: "running", remainingMs })} />);
-    expect(screen.getByText("Resting")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(screen.getByText(clock)).toBeOnTheScreen();
     expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
   });
@@ -82,7 +82,7 @@ describe("RestTimer", () => {
     ["skipped", "Skipped"],
   ] as const)("C-T04 R-TRK-9: %s shows %s with a full green bar", async (status, label) => {
     await render(<RestTimer {...props({ status })} />);
-    expect(screen.getByText(label)).toBeOnTheScreen();
+    expect(screen.getByLabelText(label)).toBeOnTheScreen();
     expect(fill()).toMatchObject({ width: "100%", backgroundColor: GREEN });
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
   });

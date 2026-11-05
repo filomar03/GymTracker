@@ -1,17 +1,13 @@
 import { Stack } from "expo-router";
 
-import { CreateButton } from "@/components/create-button";
+import { renderAppBar } from "@/components/app-bar";
 
-// Workouts tab stack: hosts the home screen so its app bar is the same
-// native stack header as the Progress tab's (matching height and title
-// style). Carries the title and the "+" create action.
+// Workouts tab stack: hosts the home screen under the shared app bar. Creating
+// a plan is the "new plan" card at the end of the list, not an app-bar action.
 export default function WorkoutsLayout() {
   return (
-    <Stack>
-      <Stack.Screen
-        name="index"
-        options={{ title: "Workout plans", headerRight: () => <CreateButton /> }}
-      />
+    <Stack screenOptions={{ header: renderAppBar }}>
+      <Stack.Screen name="index" options={{ title: "Workout plans" }} />
     </Stack>
   );
 }

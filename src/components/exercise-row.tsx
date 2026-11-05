@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { SymbolView } from "expo-symbols";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
@@ -11,9 +11,11 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 
+import { FilledInput } from "@/components/filled-input";
+import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { Spacing } from "@/constants/theme";
+import { Radius, Size, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import type { DraftExercise } from "@/utils/plan-draft";
 
@@ -216,26 +218,19 @@ export function ExerciseRow({
               />
             </View>
           </GestureDetector>
-          <TextInput
+          <FilledInput
             value={value.name}
             onChangeText={(name) => onChange({ name })}
             onEndEditing={onNameCommit}
             placeholder="Exercise"
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, { color: theme.text }]}
+            style={styles.input}
           />
-          <Pressable
-            accessibilityLabel="Delete exercise"
-            hitSlop={8}
+          <IconButton
+            symbol={{ ios: "trash", android: "delete" }}
+            label="Delete exercise"
             onPress={onDelete}
-            style={({ pressed }) => ({ opacity: pressed ? 0.6 : undefined })}
-          >
-            <SymbolView
-              name={{ ios: "trash", android: "delete" }}
-              size={18}
-              tintColor={theme.textSecondary}
-            />
-          </Pressable>
+            tint={theme.textSecondary}
+          />
         </View>
         <View style={styles.numbersRow}>
           <NumberField
@@ -264,13 +259,12 @@ export function ExerciseRow({
         {/* Tips sits at the bottom and is multiline: it grows with its
             content, and because the card has no fixed height the whole card
             grows with it (the drag math reads the measured height). */}
-        <TextInput
+        <FilledInput
           value={value.tips}
           onChangeText={(tips) => onChange({ tips })}
           placeholder="Tips (optional)"
-          placeholderTextColor={theme.textSecondary}
           multiline
-          style={[styles.tipsInput, { color: theme.text }]}
+          style={styles.tipsInput}
         />
       </ThemedView>
     </Animated.View>
@@ -291,18 +285,17 @@ function NumberField({
   keyboardType?: "numeric" | "decimal-pad";
   accessibilityLabel?: string;
 }) {
-  const theme = useTheme();
   return (
     <View style={styles.field}>
       <ThemedText themeColor="textSecondary" style={styles.fieldLabel}>
         {label}
       </ThemedText>
-      <TextInput
+      <FilledInput
         value={value}
         onChangeText={onTextChange}
         keyboardType={keyboardType}
         accessibilityLabel={accessibilityLabel}
-        style={[styles.numberInput, { color: theme.text }]}
+        style={styles.numberInput}
       />
     </View>
   );
@@ -312,9 +305,8 @@ const styles = StyleSheet.create({
   card: {
     // No fixed height: the card sizes to its content. The drag math uses
     // the measured heights reported through onMeasured, not a constant.
-    borderRadius: 12,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
+    borderRadius: Radius.medium,
+    padding: Spacing.two,
     gap: Spacing.two,
   },
   // The dragged row paints above the rows it crosses; without this, later
@@ -326,11 +318,11 @@ const styles = StyleSheet.create({
   // The detector makes its children untouchable, so the glyph is visual
   // only and this box is what receives the drag.
   handle: {
-    width: 28,
-    height: 28,
+    width: Size.iconButton,
+    height: Size.iconButton,
     alignItems: "center",
     justifyContent: "center",
-    borderRadius: 8,
+    borderRadius: Radius.small,
   },
   topRow: {
     flexDirection: "row",
@@ -342,7 +334,7 @@ const styles = StyleSheet.create({
   // smaller than that truncates the text and adds a vertical scrollbar.
   input: {
     flex: 1,
-    fontSize: 16,
+    ...Type.body,
   },
   numbersRow: {
     flexDirection: "row",
@@ -352,17 +344,17 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   fieldLabel: {
-    fontSize: 12,
+    ...Type.caption,
   },
   numberInput: {
-    flex: 1,
-    fontSize: 14,
+    ...Type.label,
+    textAlign: "center",
+    paddingHorizontal: Spacing.one,
   },
   // Multiline tips: no fixed height, so it grows with its content and the
   // card grows with it. textAlignVertical keeps Android text at the top as
   // it wraps across lines.
   tipsInput: {
-    fontSize: 14,
-    textAlignVertical: "top",
+    ...Type.label,
   },
 });

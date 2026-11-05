@@ -1,4 +1,5 @@
 import type { ColorValue, PressableProps } from "react-native";
+import { Ripple } from "@/constants/theme";
 import { Pressable } from "react-native";
 
 /** Radius of the Android press ripple, in points. */
@@ -31,7 +32,7 @@ export function TabBarButton({
       android_ripple={{
         borderless: true,
         radius: RIPPLE_RADIUS,
-        color: "rgba(127, 127, 127, 0.25)",
+        color: Ripple,
       }}
     />
   );

@@ -3,15 +3,16 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   View,
 } from "react-native";
 
 import { attempt, showDialog } from "@/components/dialog";
+import { ActionFooter } from "@/components/action-footer";
+import { FilledInput } from "@/components/filled-input";
 import { ExerciseRow } from "@/components/exercise-row";
 import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
+import { Spacing, Radius } from "@/constants/theme";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { useTheme } from "@/hooks/use-theme";
 import type { PlanInput } from "@/services/types";
@@ -95,49 +96,50 @@ export function PlanForm({
   }, [title, exercises, onSubmit]);
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <TextInput
-        value={title}
-        onChangeText={setTitle}
-        placeholder="Plan name"
-        placeholderTextColor={theme.textSecondary}
-        style={[styles.input, { color: theme.text }]}
-      />
-
-      <View style={styles.list}>
-        {exercises.map((ex, index) => (
-          <ExerciseRow
-            key={index}
-            value={ex}
-            onChange={(patch) => patchExercise(index, patch)}
-            onNameCommit={() => commitName(index, ex.name)}
-            onDelete={() => deleteExercise(index)}
-            index={index}
-            {...rowProps(index)}
-          />
-        ))}
-      </View>
-
-      <Pressable
-        accessibilityLabel="Add exercise"
-        onPress={addExercise}
-        style={({ pressed }) => [
-          styles.addButton,
-          { borderColor: theme.textSecondary },
-          pressed && { opacity: 0.6 },
-        ]}
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
       >
-        <ThemedText themeColor="textSecondary" style={styles.buttonLabel}>
-          Add exercise
-        </ThemedText>
-      </Pressable>
+        <FilledInput
+          value={title}
+          onChangeText={setTitle}
+          placeholder="Plan name"
+          variant="heading"
+          fill="backgroundElement"
+        />
 
-      <PrimaryButton label={saveLabel} onPress={handleSave} />
-    </ScrollView>
+        <View style={styles.list}>
+          {exercises.map((ex, index) => (
+            <ExerciseRow
+              key={index}
+              value={ex}
+              onChange={(patch) => patchExercise(index, patch)}
+              onNameCommit={() => commitName(index, ex.name)}
+              onDelete={() => deleteExercise(index)}
+              index={index}
+              {...rowProps(index)}
+            />
+          ))}
+        </View>
+
+        <Pressable
+          accessibilityLabel="Add exercise"
+          onPress={addExercise}
+          style={({ pressed }) => [
+            styles.addButton,
+            { backgroundColor: theme.backgroundElement },
+            pressed && { opacity: 0.6 },
+          ]}
+        >
+          <ThemedText style={styles.buttonLabel}>Add exercise</ThemedText>
+        </Pressable>
+      </ScrollView>
+      <ActionFooter>
+        <PrimaryButton label={saveLabel} onPress={handleSave} />
+      </ActionFooter>
+    </View>
   );
 }
 
@@ -145,20 +147,19 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
   },
+  scroll: {
+    flex: 1,
+  },
   content: {
     padding: Spacing.three,
     paddingBottom: Spacing.four,
     gap: Spacing.three,
   },
-  input: {
-    fontSize: 16,
-  },
   list: {
     gap: Spacing.two,
   },
   addButton: {
-    borderRadius: 12,
-    borderWidth: 1,
+    borderRadius: Radius.medium,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
     alignItems: "center",

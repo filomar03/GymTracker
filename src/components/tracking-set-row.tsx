@@ -1,22 +1,24 @@
 import Slider from "@react-native-community/slider";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, Size, Spacing, Type } from "@/constants/theme";
+import { FilledInput } from "@/components/filled-input";
+import { StepButton } from "@/components/step-button";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 import { sliderValueAt, type SliderRange } from "@/utils/slider";
 import { formatWeight, parseWeight } from "@/utils/weight";
 
 /** Thumb diameter (dp), above the platform default of about 20. */
-export const SLIDER_THUMB_SIZE = 28;
+export const SLIDER_THUMB_SIZE = Size.sliderThumb;
 /**
  * Height (dp) of the slider's touch area. The native control only takes
  * touches on its own ~18 dp (Android) and from the thumb (iOS), whatever its
  * style says, so a gesture over this whole box drives it instead.
  */
-export const SLIDER_HEIGHT = 56;
+export const SLIDER_HEIGHT = Size.sliderHeight;
 /**
  * Distance (dp) from each edge of the slider to the ends of its track: the
  * thumb's centre at `min` and at `max`. Android's SeekBar pads 16 dp; iOS's
@@ -60,7 +62,7 @@ export interface TrackingSetRowProps {
  * One set of the tracking screen (its number is in the exercise card's
  * header): reps with −/+ (min 0), and the
  * weight as a slider (live value while sliding, reported on release). The
- * slider is dragged from anywhere in its 56 dp row (R-CMP-SLIDER).
+ * slider is dragged from anywhere in its row (R-CMP-SLIDER).
  * Tapping the weight label swaps it for a numeric field holding the current
  * weight; submit / blur reports it and returns to the label. Invalid input is
  * ignored. A read-only row shows the same values with every control disabled.
@@ -113,31 +115,19 @@ export function TrackingSetRow({
     <View style={styles.row}>
       <View style={styles.header}>
         <View style={styles.reps}>
-          <Pressable
-            accessibilityLabel={`Fewer reps for set ${setIdx}`}
+          <StepButton
+            glyph="−"
+            label={`Fewer reps for set ${setIdx}`}
             disabled={readOnly || reps <= 0}
             onPress={() => onRepsChange(reps - 1)}
-            style={({ pressed }) => [
-              styles.stepButton,
-              { borderColor: theme.textSecondary },
-              (pressed || readOnly || reps <= 0) && { opacity: 0.4 },
-            ]}
-          >
-            <ThemedText style={styles.stepLabel}>−</ThemedText>
-          </Pressable>
+          />
           <ThemedText style={styles.repsLabel}>{reps} reps</ThemedText>
-          <Pressable
-            accessibilityLabel={`More reps for set ${setIdx}`}
+          <StepButton
+            glyph="+"
+            label={`More reps for set ${setIdx}`}
             disabled={readOnly}
             onPress={() => onRepsChange(reps + 1)}
-            style={({ pressed }) => [
-              styles.stepButton,
-              { borderColor: theme.textSecondary },
-              (pressed || readOnly) && { opacity: 0.4 },
-            ]}
-          >
-            <ThemedText style={styles.stepLabel}>+</ThemedText>
-          </Pressable>
+          />
         </View>
       </View>
 
@@ -153,7 +143,7 @@ export function TrackingSetRow({
           onRelease={handleRelease}
         />
         {typing && !readOnly ? (
-          <TextInput
+          <FilledInput
             value={text}
             onChangeText={setText}
             onSubmitEditing={submitTyped}
@@ -163,11 +153,7 @@ export function TrackingSetRow({
             keyboardType="decimal-pad"
             returnKeyType="done"
             accessibilityLabel={`Weight for set ${setIdx}`}
-            style={[
-              styles.weightInput,
-              styles.typedWeight,
-              { color: theme.text, borderColor: theme.textSecondary },
-            ]}
+            style={styles.typedWeight}
           />
         ) : (
           <Pressable
@@ -300,20 +286,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.two,
   },
-  stepButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stepLabel: {
-    fontSize: 18,
-    fontWeight: "600",
-  },
   repsLabel: {
-    minWidth: 64,
+    ...Type.subheading,
+    minWidth: Spacing.six + Spacing.three,
     textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
@@ -328,22 +303,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   weightLabel: {
-    minWidth: 48,
-    textAlign: "right",
+    ...Type.subheading,
+    width: Spacing.six + Spacing.three,
+    textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
   weightTappable: {
-    textDecorationLine: "underline",
+    color: Accent,
   },
   typedWeight: {
-    minWidth: 64,
-    textAlign: "right",
-  },
-  weightInput: {
-    fontSize: 16,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
+    width: Spacing.six + Spacing.three,
+    textAlign: "center",
   },
 });

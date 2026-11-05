@@ -31,9 +31,10 @@ const pressChip = async (name: string) => {
   await fireEvent.press(chip(name));
   await layoutGraphs();
 };
-const toggle = () => screen.getByLabelText("Include other versions");
+const toggle = () => screen.getByRole("switch", { name: "Include other versions" });
+/** Presses the toggle if it is not already `on`, as a user would. */
 const setSwitch = async (on: boolean) => {
-  await fireEvent(toggle(), "valueChange", on);
+  if (toggle().props.accessibilityState?.checked !== on) await fireEvent.press(toggle());
   await layoutGraphs();
 };
 
@@ -70,7 +71,7 @@ describe("Include other versions", () => {
   test("C-GV02 R-SESS-3: the switch is on at mount and plots the whole chain", async () => {
     const { opened, start } = await twoVersions();
     await renderGraphs(opened, start);
-    expect(toggle().props.value).toBe(true);
+    expect(toggle()).toBeChecked();
     expect(plottedCount(graphs()[0])).toBe(4);
   });
 

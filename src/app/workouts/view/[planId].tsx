@@ -1,7 +1,8 @@
-import { router, Stack, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { useAppBarActions } from "@/components/app-bar-actions";
 import { CenteredMessage } from "@/components/centered-message";
 import { CloseButton } from "@/components/close-button";
 import { attempt, showConfirm } from "@/components/dialog";
@@ -39,7 +40,7 @@ export default function ViewScreen() {
     if (count < routes.length) router.dismiss(count);
     else router.back();
   };
-  const header = <Stack.Screen options={{ headerRight: () => <CloseButton onPress={closeChain} /> }} />;
+  useAppBarActions(<CloseButton onPress={closeChain} />);
 
   // Refetch on focus: a reactivation from a deeper view (reached through the
   // parent link) changes the chain, so this view must not show stale state.
@@ -49,14 +50,9 @@ export default function ViewScreen() {
     }, [planId]),
   );
 
-  if (plan === undefined) return header;
+  if (plan === undefined) return null;
   if (plan === null) {
-    return (
-      <>
-        {header}
-        <CenteredMessage text="Plan not found" />
-      </>
-    );
+    return <CenteredMessage text="Plan not found" />;
   }
 
   const { parent } = plan;
@@ -75,7 +71,6 @@ export default function ViewScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      {header}
       <View style={styles.header}>
         <ThemedText type="title">{plan.title}</ThemedText>
         {parent && (

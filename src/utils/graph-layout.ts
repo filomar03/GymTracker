@@ -94,18 +94,44 @@ export function dateLabelLayout(x: number, firstX: number, lastX: number, area: 
   };
 }
 
+/** Rounds a path coordinate, keeping the data short. */
+const round = (n: number) => Math.round(n * 100) / 100;
+
 /**
- * Path data of one series through `xy` (oldest first): `solid` holds the
- * segments whose two ends are `own`, `dotted` the others, and consecutive
- * segments of the same kind share one subpath. Either may be empty.
+ * The curve's slope at each point (Fritsch-Butland): the harmonic mean of the
+ * neighbouring segment slopes, and 0 where a series turns, so the curve never
+ * rises above or falls below a point it passes through.
+ */
+function slopes(xy: [number, number][]): number[] {
+  const n = xy.length;
+  const dx = xy.slice(1).map(([x], i) => x - xy[i][0]);
+  const secant = xy.slice(1).map(([, y], i) => (dx[i] > 0 ? (y - xy[i][1]) / dx[i] : 0));
+  return xy.map((_, i) => {
+    if (i === 0) return secant[0];
+    if (i === n - 1) return secant[n - 2];
+    const [before, after] = [secant[i - 1], secant[i]];
+    if (before * after <= 0) return 0;
+    const [wBefore, wAfter] = [dx[i] * 2 + dx[i - 1], dx[i] + dx[i - 1] * 2];
+    return (3 * (dx[i - 1] + dx[i])) / (wBefore / before + wAfter / after);
+  });
+}
+
+/**
+ * Path data of one series through `xy` (oldest first), drawn as a smooth
+ * monotone curve through every point: `solid` holds the segments whose two
+ * ends are `own`, `dotted` the others, and consecutive segments of the same
+ * kind share one subpath. Either may be empty.
  */
 export function seriesPaths(xy: [number, number][], own: boolean[]) {
   const d = { solid: "", dotted: "" };
+  const m = slopes(xy);
   let last: keyof typeof d | null = null;
   for (let i = 1; i < xy.length; i++) {
     const kind = own[i - 1] && own[i] ? "solid" : "dotted";
-    if (kind !== last) d[kind] += `M${xy[i - 1][0]},${xy[i - 1][1]}`;
-    d[kind] += `L${xy[i][0]},${xy[i][1]}`;
+    const [[x0, y0], [x1, y1]] = [xy[i - 1], xy[i]];
+    const third = (x1 - x0) / 3;
+    if (kind !== last) d[kind] += `M${x0},${y0}`;
+    d[kind] += `C${round(x0 + third)},${round(y0 + m[i - 1] * third)} ${round(x1 - third)},${round(y1 - m[i] * third)} ${x1},${y1}`;
     last = kind;
   }
   return d;

@@ -4,6 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 
 import { attempt, showConfirm, showDialog } from "@/components/dialog";
 import { showInProgressChoice } from "@/components/in-progress-choice";
+import { NewPlanCard } from "@/components/new-plan-card";
 import { PrimaryButton } from "@/components/primary-button";
 import { SummaryCard } from "@/components/summary-card";
 import { ThemedText } from "@/components/themed-text";
@@ -99,13 +100,14 @@ export default function WorkoutsHome() {
               details={[
                 plan.lastTrackedAt !== undefined ? formatLastTracked(plan.lastTrackedAt) : "Never tracked",
                 plan.estimatedDurationSeconds !== undefined
-                  ? formatMinutes(plan.estimatedDurationSeconds)
+                  ? `${formatMinutes(plan.estimatedDurationSeconds)} estimated duration`
                   : "No duration estimate",
               ]}
               onPress={() => handleCardTap(plan)}
               onLongPress={() => handleCardLongPress(plan)}
             />
           ))}
+          {plans !== null && <NewPlanCard onPress={() => router.push("/workouts/create")} />}
         </View>
       )}
     </ScrollView>

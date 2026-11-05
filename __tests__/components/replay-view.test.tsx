@@ -1,9 +1,11 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
+import { IconButton } from "@/components/icon-button";
 import { ReplayView } from "@/components/replay-view";
-import { Colors } from "@/constants/theme";
+import { useReplayEdit } from "@/hooks/use-replay-edit";
 import type { ReplayChanges, SessionReplay } from "@/services/types";
 
+import { pickDateTime } from "../../test/pickers";
 import { expectDialog, expectNoDialog, pressDialogButton, renderWithDialogs, toastText } from "../../test/render";
 import { at } from "../../test/time";
 
@@ -27,8 +29,33 @@ const replay: SessionReplay = {
   ],
 };
 
+/**
+ * Stands in for the session screen: it holds the edit state and offers Edit,
+ * Save, Cancel and Delete as the app bar does (the screen's own wiring is
+ * covered by UI-SD21), around the view under test.
+ */
+function Host({ replay, onSave, onDelete }: { replay: SessionReplay; onSave: (changes: ReplayChanges) => void; onDelete: () => void }) {
+  const edit = useReplayEdit(replay, onSave);
+  return (
+    <>
+      {edit.editing ? (
+        <>
+          <IconButton symbol={{ ios: "xmark", android: "close" }} label="Cancel" onPress={edit.cancel} />
+          <IconButton symbol={{ ios: "checkmark", android: "check" }} label="Save" onPress={edit.save} />
+        </>
+      ) : (
+        <>
+          <IconButton symbol={{ ios: "trash", android: "delete" }} label="Delete" onPress={onDelete} />
+          <IconButton symbol={{ ios: "pencil", android: "edit" }} label="Edit" onPress={edit.start} />
+        </>
+      )}
+      <ReplayView replay={replay} edit={edit} />
+    </>
+  );
+}
+
 async function renderReplay(onSave: (changes: ReplayChanges) => void = jest.fn(), onDelete = jest.fn()) {
-  await renderWithDialogs(<ReplayView replay={replay} onSave={onSave} onDelete={onDelete} />);
+  await renderWithDialogs(<Host replay={replay} onSave={onSave} onDelete={onDelete} />);
   return { onSave, onDelete };
 }
 
@@ -50,17 +77,6 @@ describe("ReplayView read-only", () => {
     expect(screen.getAllByText("Felt strong")).toHaveLength(1);
     expect(screen.getAllByText(/^Set /)).toHaveLength(4);
     expect(screen.queryByPlaceholderText("Feedback")).not.toBeOnTheScreen();
-  });
-
-  test("C-R06 R-SESS-6: Delete sits left of Edit in the destructive colour, only while read-only", async () => {
-    const { onDelete } = await renderReplay();
-    const buttons = screen.getAllByLabelText(/^(Delete|Edit)$/).map((node) => node.props.accessibilityLabel);
-    expect(buttons).toEqual(["Delete", "Edit"]);
-    expect(screen.getByText("Delete")).toHaveStyle({ color: Colors.light.destructive });
-    await fireEvent.press(screen.getByLabelText("Delete"));
-    expect(onDelete).toHaveBeenCalledTimes(1);
-    await edit();
-    expect(screen.queryByLabelText("Delete")).not.toBeOnTheScreen();
   });
 });
 
@@ -145,21 +161,23 @@ describe("ReplayView editing", () => {
     expect(reps(1).props.value).toBe("8");
   });
 
-  const pick = (label: string, iso: string) => fireEvent(screen.getByLabelText(label), "valueChange", {}, new Date(iso));
+  const pick = (label: string, iso: string) => pickDateTime(label, new Date(iso));
 
   test("C-R07 R-SESS-4: the Started and Ended fields only show in edit mode, prefilled with the session's dates", async () => {
     await renderReplay();
-    expect(screen.queryByLabelText("Started")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Started date")).not.toBeOnTheScreen();
     await edit();
-    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-21T10:00:00.000Z"));
-    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-21T11:00:00.000Z"));
+    expect(screen.getByLabelText("Started date")).toHaveTextContent("21 October 2026");
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("10:00");
+    expect(screen.getByLabelText("Ended date")).toHaveTextContent("21 October 2026");
+    expect(screen.getByLabelText("Ended time")).toHaveTextContent("11:00");
   });
 
   test("C-R07 R-SESS-4: a session in progress has no date fields", async () => {
-    await renderWithDialogs(<ReplayView replay={{ ...replay, endedAt: null }} onSave={jest.fn()} onDelete={jest.fn()} />);
+    await renderWithDialogs(<Host replay={{ ...replay, endedAt: null }} onSave={jest.fn()} onDelete={jest.fn()} />);
     await edit();
-    expect(screen.queryByLabelText("Started")).not.toBeOnTheScreen();
-    expect(screen.queryByLabelText("Ended")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Started date")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Ended date")).not.toBeOnTheScreen();
   });
 
   test("C-R08 R-SESS-4: picked dates are saved with the other changes, to the minute", async () => {
@@ -201,7 +219,7 @@ describe("ReplayView editing", () => {
     await expectDialog("Invalid value");
     await pressDialogButton("OK");
     expect(toastText()).toBeNull();
-    expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-21T09:00:00.000Z"));
+    expect(screen.getByLabelText("Ended time")).toHaveTextContent("09:00");
   });
 
   test("C-R10 R-SESS-4: Cancel discards picked dates", async () => {
@@ -210,7 +228,8 @@ describe("ReplayView editing", () => {
     await pick("Started", "2026-10-20T18:00:00.000Z");
     await fireEvent.press(screen.getByLabelText("Cancel"));
     await edit();
-    expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-21T10:00:00.000Z"));
+    expect(screen.getByLabelText("Started date")).toHaveTextContent("21 October 2026");
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("10:00");
     expect(onSave).not.toHaveBeenCalled();
   });
 });

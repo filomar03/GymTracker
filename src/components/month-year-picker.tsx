@@ -10,9 +10,10 @@ export interface MonthYearPickerProps {
   /** Calendar month, 1-12. */
   month: number;
   onChange: (year: number, month: number) => void;
-  onToday: () => void;
+  /** Returns to the current month; without it there is no "Today" control. */
+  onToday?: () => void;
   /** True when the shown month is the current one; disables "Today". */
-  isCurrent: boolean;
+  isCurrent?: boolean;
 }
 
 function monthName(year: number, month: number): string {
@@ -70,7 +71,7 @@ function Stepper({ label, labelWidth, previousLabel, nextLabel, onPrevious, onNe
  * the month, and a "Today" button. Holds no state; every change goes
  * through `onChange` / `onToday`.
  */
-export function MonthYearPicker({ year, month, onChange, onToday, isCurrent }: MonthYearPickerProps) {
+export function MonthYearPicker({ year, month, onChange, onToday, isCurrent = false }: MonthYearPickerProps) {
   const stepMonth = (delta: number) => {
     const index = year * 12 + (month - 1) + delta;
     onChange(Math.floor(index / 12), (index % 12) + 1);
@@ -94,21 +95,23 @@ export function MonthYearPicker({ year, month, onChange, onToday, isCurrent }: M
         onPrevious={() => onChange(year - 1, month)}
         onNext={() => onChange(year + 1, month)}
       />
-      <Pressable
-        onPress={onToday}
-        disabled={isCurrent}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Go to current month"
-        accessibilityState={{ disabled: isCurrent }}
-      >
-        <ThemedText
-          themeColor={isCurrent ? "textSecondary" : undefined}
-          style={[styles.today, !isCurrent && styles.todayEnabled]}
+      {onToday && (
+        <Pressable
+          onPress={onToday}
+          disabled={isCurrent}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Go to current month"
+          accessibilityState={{ disabled: isCurrent }}
         >
-          Today
-        </ThemedText>
-      </Pressable>
+          <ThemedText
+            themeColor={isCurrent ? "textSecondary" : undefined}
+            style={[styles.today, !isCurrent && styles.todayEnabled]}
+          >
+            Today
+          </ThemedText>
+        </Pressable>
+      )}
     </View>
   );
 }

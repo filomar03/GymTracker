@@ -1,46 +1,31 @@
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
-import { Spacing } from "@/constants/theme";
 import { DateTimeField } from "@/components/date-time-field";
-import { attempt, showDialog } from "@/components/dialog";
-import { PrimaryButton } from "@/components/primary-button";
+import { FilledInput } from "@/components/filled-input";
+import { StepButton } from "@/components/step-button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
-import { showToast } from "@/components/toast";
-import { useTheme } from "@/hooks/use-theme";
-import type { ReplayChanges, SessionReplay } from "@/services/types";
+import { Radius, Spacing, Type } from "@/constants/theme";
+import type { ReplayEdit } from "@/hooks/use-replay-edit";
+import type { SessionReplay } from "@/services/types";
 import { updateAt } from "@/utils/array";
-import {
-  dateProblem,
-  diff,
-  pickedInstant,
-  toDraft,
-  type Draft,
-  type DraftExercise,
-  type DraftSet,
-} from "@/utils/replay-draft";
+import { pickedInstant, type DraftExercise, type DraftSet } from "@/utils/replay-draft";
 import { formatWeight } from "@/utils/weight";
 
 export interface ReplayViewProps {
   replay: SessionReplay;
-  /** Receives only the changed values; may throw (the view shows the message). */
-  onSave: (changes: ReplayChanges) => void;
-  /** Delete tapped (read-only mode only); the host confirms and deletes. */
-  onDelete: () => void;
+  /** The edit state, held by the screen so its app bar can offer Edit, Save and Cancel. */
+  edit: ReplayEdit;
 }
 
 /**
- * Replay tab: the session's exercises, read-only. Edit swaps reps, weight
- * and feedback for inputs, and adds the session's start and end as picker
- * fields, all held in a local draft; Save validates and reports the changes,
- * Cancel drops the draft. Delete, beside Edit, is only offered while read-only
- * and is delegated to `onDelete`.
+ * Replay tab: the session's exercises, read-only. While `edit` is editing it
+ * swaps reps, weight and feedback for filled inputs and adds the session's
+ * start and end as picker fields, all held in the local draft. Starting,
+ * saving, cancelling and deleting are the screen's app-bar actions.
  */
-export function ReplayView({ replay, onSave, onDelete }: ReplayViewProps) {
-  const theme = useTheme();
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const editing = draft !== null;
+export function ReplayView({ replay, edit }: ReplayViewProps) {
+  const { draft, setDraft } = edit;
 
   const patchExercise = (e: number, patch: (ex: DraftExercise) => Partial<DraftExercise>) =>
     setDraft((d) => d && { ...d, exercises: updateAt(d.exercises, e, (ex) => ({ ...ex, ...patch(ex) })) });
@@ -51,45 +36,8 @@ export function ReplayView({ replay, onSave, onDelete }: ReplayViewProps) {
   const stepReps = (e: number, s: number, delta: number) =>
     patchSet(e, s, (set) => ({ reps: String(Math.max(0, (Number(set.reps) || 0) + delta)) }));
 
-  const save = () => {
-    if (!draft) return;
-    const result = diff(replay, draft);
-    if (typeof result === "string") {
-      showDialog("Invalid value", result);
-      return;
-    }
-    const problem = dateProblem(replay, draft);
-    if (problem !== null) {
-      showToast(problem);
-      return;
-    }
-    if (attempt("Could not save session", () => onSave(result))) setDraft(null);
-  };
-
-  const inputStyle = [styles.input, { color: theme.text, borderColor: theme.textSecondary }];
-
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <View style={styles.actions}>
-        {editing ? (
-          <>
-            <Pressable accessibilityLabel="Cancel" onPress={() => setDraft(null)} style={styles.action}>
-              <ThemedText type="link">Cancel</ThemedText>
-            </Pressable>
-            <PrimaryButton label="Save" onPress={save} style={styles.compact} />
-          </>
-        ) : (
-          <>
-            <Pressable accessibilityLabel="Delete" onPress={onDelete} style={styles.action}>
-              <ThemedText type="link" themeColor="destructive">
-                Delete
-              </ThemedText>
-            </Pressable>
-            <PrimaryButton label="Edit" onPress={() => setDraft(toDraft(replay))} style={styles.compact} />
-          </>
-        )}
-      </View>
-
       {draft !== null && draft.endedAt !== null && (
         <ThemedView type="backgroundElement" style={styles.card}>
           <DateTimeField
@@ -113,38 +61,34 @@ export function ReplayView({ replay, onSave, onDelete }: ReplayViewProps) {
         <ThemedView key={e} type="backgroundElement" style={styles.card}>
           <ThemedText style={styles.name}>{ex.name}</ThemedText>
           {ex.sets.map((set, s) =>
-            editing ? (
+            draft ? (
               <View key={set.setIdx} style={styles.setRow}>
                 <ThemedText style={styles.setLabel}>Set {set.setIdx}</ThemedText>
                 <View style={styles.reps}>
-                  <Pressable
-                    accessibilityLabel={`Fewer reps for set ${set.setIdx} of ${ex.name}`}
+                  <StepButton
+                    glyph="−"
+                    label={`Fewer reps for set ${set.setIdx} of ${ex.name}`}
                     onPress={() => stepReps(e, s, -1)}
-                    style={[styles.step, { borderColor: theme.textSecondary }]}
-                  >
-                    <ThemedText>−</ThemedText>
-                  </Pressable>
-                  <TextInput
+                  />
+                  <FilledInput
                     value={draft.exercises[e].sets[s].reps}
                     onChangeText={(reps) => patchSet(e, s, () => ({ reps }))}
                     keyboardType="number-pad"
                     accessibilityLabel={`Reps for set ${set.setIdx} of ${ex.name}`}
-                    style={[...inputStyle, styles.repsInput]}
+                    style={styles.repsInput}
                   />
-                  <Pressable
-                    accessibilityLabel={`More reps for set ${set.setIdx} of ${ex.name}`}
+                  <StepButton
+                    glyph="+"
+                    label={`More reps for set ${set.setIdx} of ${ex.name}`}
                     onPress={() => stepReps(e, s, 1)}
-                    style={[styles.step, { borderColor: theme.textSecondary }]}
-                  >
-                    <ThemedText>+</ThemedText>
-                  </Pressable>
+                  />
                 </View>
-                <TextInput
+                <FilledInput
                   value={draft.exercises[e].sets[s].weight}
                   onChangeText={(weight) => patchSet(e, s, () => ({ weight }))}
                   keyboardType="decimal-pad"
                   accessibilityLabel={`Weight for set ${set.setIdx} of ${ex.name}`}
-                  style={[...inputStyle, styles.weightInput]}
+                  style={styles.weightInput}
                 />
                 <ThemedText style={styles.detail}>kg</ThemedText>
               </View>
@@ -154,15 +98,14 @@ export function ReplayView({ replay, onSave, onDelete }: ReplayViewProps) {
               </ThemedText>
             ),
           )}
-          {editing ? (
-            <TextInput
+          {draft ? (
+            <FilledInput
               value={draft.exercises[e].feedback}
               onChangeText={(feedback) => patchExercise(e, () => ({ feedback }))}
               multiline
               placeholder="Feedback"
-              placeholderTextColor={theme.textSecondary}
               accessibilityLabel={`Feedback for ${ex.name}`}
-              style={[...inputStyle, styles.feedbackInput]}
+              style={styles.feedbackInput}
             />
           ) : ex.feedback ? (
             <ThemedText themeColor="textSecondary" style={[styles.detail, styles.feedback]}>
@@ -181,30 +124,16 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.four,
     gap: Spacing.two,
   },
-  actions: {
-    flexDirection: "row",
-    justifyContent: "flex-end",
-    alignItems: "center",
-    gap: Spacing.three,
-  },
-  action: {
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
-  },
-  compact: {
-    paddingVertical: Spacing.one,
-  },
   card: {
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     padding: Spacing.three,
-    gap: Spacing.one,
+    gap: Spacing.two,
   },
   name: {
-    fontSize: 18,
-    fontWeight: "600",
+    ...Type.subheading,
   },
   detail: {
-    fontSize: 14,
+    ...Type.label,
   },
   setRow: {
     flexDirection: "row",
@@ -212,32 +141,18 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   setLabel: {
-    width: 52,
-    fontSize: 14,
+    width: Spacing.six - Spacing.two,
+    ...Type.label,
   },
   reps: {
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.one,
   },
-  step: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-    fontSize: 14,
-  },
   repsInput: {
-    width: 48,
+    width: Spacing.six - Spacing.three,
     textAlign: "center",
+    paddingHorizontal: Spacing.one,
   },
   weightInput: {
     flex: 1,
@@ -248,6 +163,5 @@ const styles = StyleSheet.create({
   },
   feedbackInput: {
     marginTop: Spacing.one,
-    minHeight: 40,
   },
 });

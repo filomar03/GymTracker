@@ -306,16 +306,18 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 ### 4.1 Home — Workouts tab [built]
 
-- R-HOME-1: App bar title `"Workout plans"` with a `"+"` action → create.
-  Visible text inside the screen MUST NOT repeat the word "workout".
+- R-HOME-1: App bar title `"Workout plans"`, no actions. The list ends with an
+  empty **new-plan card** (a centred plus, labelled `"Create plan"`) → create;
+  holding it does nothing. Visible text inside the screen MUST NOT repeat the
+  word "workout".
 - R-HOME-2: One card per active plan in R-PLAN-MRU order: title;
   `"Last tracked <day> <short month>"` (year appended when not the current
-  year) or `"Never tracked"`; `"≈ N min"` (N ≥ 1, rounded) or
-  `"No duration estimate"`.
+  year) or `"Never tracked"`; `"N min estimated duration"` (N ≥ 1,
+  rounded) or `"No duration estimate"`.
 - R-HOME-3: An in-progress session MUST NOT change any card's position, date
   or estimate.
 - R-HOME-4: No active plans → centred empty state `"No plans yet."` with a
-  create button.
+  create button (and no new-plan card).
 - R-HOME-5: Tap a card → start a session for that plan and open tracking. If a
   session is in progress, show the in-progress choice (R-HOME-7) instead.
 - R-HOME-6: Long-press a card → menu View / Edit / Delete. Delete asks for
@@ -350,7 +352,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - R-VIEW-1: Read-only: title; when the plan has a parent, a link under the
   title to the parent's view (also when archived); one block per exercise in
-  order with name, tips (when present), sets, reps, rest.
+  order with name, tips (when present) and `"<n> sets · <n> reps · rest <n> s"`
+  (`"1 set"` and `"1 rep"` in the singular).
 - R-VIEW-2: Any version, active or archived, is viewable. Missing plan →
   `"Plan not found"`.
 - R-VIEW-3: A Reactivate control is shown **only when the viewed plan itself
@@ -420,9 +423,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 Only completed sessions count and are listed.
 
 - R-DAY-1: Exactly one session that day → open its detail directly.
-- R-DAY-2: Two or more → one card each with workout title, start time and
-  duration (`"N min"`, N ≥ 1, rounded; no `"≈"`, it is recorded); tap → its detail, in place of the day screen: Back returns to
-  the calendar.
+- R-DAY-2: Two or more → one card each with workout title, `"Started at HH:MM"` and
+  `"Duration N min"` (N ≥ 1, rounded; no `"≈"`, it is
+  recorded); tap → its detail, in place of the day screen: Back returns to the
+  calendar.
 - R-DAY-3: Long-press a card → confirm → R-SES-DELETE; the list reloads in
   place (an empty day shows "No sessions on this day").
 - R-DAY-4: The shared Resume card is shown; after Complete/Discard from it
@@ -444,9 +448,18 @@ Reachable only for completed sessions.
   bottom of the card, the feedback (nothing when empty). Edit makes set reps,
   set weight (labelled kg), feedback and the session's start and end editable;
   saving writes them (R-SES-RECORD). The start and end are two fields,
-  `"Started"` and `"Ended"`, prefilled in local time and changed only through
-  a date picker followed by a time picker (no typing); a session in progress
-  has neither. After saving, the header date, the Progress calendar, the day
+  `"Started"` and `"Ended"`, each showing its date and its time as two values
+  in the accent colour (as they are tappable), prefilled in local time and
+  changed only through a date picker (tap the date) or a time picker (tap the
+  time), no typing. The pickers are the app's own dialog-style modals, the
+  same on every platform: the date picker has a month/year stepper over a
+  month grid with the picked day an accent circle (always six rows tall, so
+  the dialog never changes size); the time picker has an hour
+  (00-23) and a minute (00-59) stepper, each ±1 and wrapping, the minute never
+  carrying into the hour. Done reports the pick, which keeps the other half of
+  the value; Cancel or a tap outside changes nothing. Any day can be picked,
+  future ones included (R-SESS-4 blocks saving an end in the future). A session
+  in progress has neither. After saving, the header date, the Progress calendar, the day
   screen and Graphs follow the new start, and the open session stays open.
 - R-SESS-3 (Graphs): one graph per exercise of the session (R-CMP-GRAPH) in a
   scrollable list, fed by R-SES-HISTORY. Above the list, one `"Include other
@@ -480,7 +493,9 @@ Reachable only for completed sessions.
   - Changing the budget, the minimum cut or the switch closes every graph's
     tooltips, and none of them changes another's value. Tapping the list
     outside every card closes every graph's tooltips.
-- R-SESS-4 (editing): in Edit mode, Save validates reps (integer ≥ 0) and
+- R-SESS-4 (editing): Edit, Save and Cancel are icon actions in the app bar
+  (labelled `"Edit"`, `"Save"`, `"Cancel"`; Save and Cancel replace Edit and
+  Delete while editing). In Edit mode, Save validates reps (integer ≥ 0) and
   weight (number ≥ 0) and writes only changed values; a blank or invalid
   value blocks saving with a message; Cancel discards the draft. An edited
   end before the start, or after now, blocks saving: no date and no other edit
@@ -488,11 +503,13 @@ Reachable only for completed sessions.
   `"A session cannot end before it started."` or `"The end cannot be in the
   future."`. Completion state never changes, and a date the user did not change
   stays exactly as stored.
-- R-SESS-5: The workout title is a link (accent colour) → the view screen of
+- R-SESS-5: The workout title is tappable (accent colour, like every tappable
+  title or name) → the view screen of
   the session's own plan version, active or archived (where an archived one
   can be reactivated, R-VIEW-3). Back returns to the session.
-- R-SESS-6 (delete): while Replay is read-only, a `"Delete"` action in the
-  destructive colour sits left of Edit (hidden in edit mode). Tap → confirm
+- R-SESS-6 (delete): while Replay is read-only, a `"Delete"` icon action in
+  the app bar, in the destructive colour, sits left of Edit (hidden in edit
+  mode and on the Graphs tab). Tap → confirm
   `"Delete this session?"` (`"<title>" and its recorded data will be
   removed."`, destructive `"Delete"`) → R-SES-DELETE → the Progress calendar
   is shown, also when opened from a day screen (which is closed too).
@@ -527,9 +544,14 @@ Reachable only for completed sessions.
 ### 5.2 R-CMP-TIMER — Rest timer row [built]
 
 - R-TRK-9: A bar that fills left to right while running (empty when idle) and
-  the remaining time as `m:ss`. Idle: `"Skip"` and `"Rest"` controls
-  (disabled per R-TRK-8). Running: `"Resting"`. Ringing: full red bar and
-  `"Stop"`. Done / skipped: full green bar and `"Done"` / `"Skipped"`.
+  the remaining time as `m:ss`. Controls are icons with accessibility labels.
+  Idle: a skip button (double right chevron, `"Skip rest timer"`) and a start
+  button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Running: a
+  round hourglass badge labelled `"Resting"`, the hourglass turning 180° at a
+  time with a heavy ease in and out. Ringing: full red bar and a red stop icon
+  button labelled `"Stop alarm"`. Done: full green bar and a check badge labelled `"Done"`.
+  Skipped: full green bar and a double-chevron-with-check badge labelled
+  `"Skipped"`.
 
 ### 5.3 R-CMP-SLIDER — Weight slider and label [built]
 

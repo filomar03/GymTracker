@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Accent, Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius, Overlay } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
 /**
@@ -187,7 +187,7 @@ export function DialogHost() {
                     <ThemedText
                       style={[
                         styles.buttonText,
-                        { color: button.style === "destructive" ? theme.destructive : Accent },
+                        { color: button.style === "destructive" ? theme.dialogDestructive : theme.dialogButton },
                         button.style === "cancel" && styles.buttonTextCancel,
                       ]}>
                       {text}
@@ -212,24 +212,24 @@ const styles = StyleSheet.create({
   },
   backdrop: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(0,0,0,0.5)",
+    backgroundColor: Overlay,
   },
   surface: {
     width: "100%",
     maxWidth: 320,
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     overflow: "hidden",
   },
   body: {
     padding: Spacing.three,
   },
   title: {
-    fontSize: 18,
+    ...Type.subheading,
     fontWeight: "600",
   },
   message: {
     marginTop: Spacing.one,
-    fontSize: 14,
+    ...Type.label,
   },
   buttonsRow: {
     flexDirection: "row",
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   buttonText: {
-    fontSize: 16,
+    ...Type.body,
     fontWeight: "600",
   },
   buttonTextCancel: {

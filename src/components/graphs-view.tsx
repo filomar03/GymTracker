@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Switch, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
+import { Toggle } from "@/components/toggle";
 import { ChoiceChips } from "@/components/choice-chips";
 import { ProgressGraph } from "@/components/progress-graph";
-import { Accent, Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { useExerciseGraphs } from "@/hooks/use-exercise-graphs";
@@ -43,12 +44,7 @@ function GraphControls({
         <ThemedText themeColor="textSecondary" style={styles.toggleLabel}>
           Include other versions
         </ThemedText>
-        <Switch
-          value={includeOther}
-          onValueChange={onIncludeOtherChange}
-          trackColor={{ true: Accent }}
-          accessibilityLabel="Include other versions"
-        />
+        <Toggle value={includeOther} onValueChange={onIncludeOtherChange} label="Include other versions" />
       </View>
       <ChoiceChips
         label="Period"
@@ -157,7 +153,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   toggleLabel: {
-    fontSize: 14,
+    ...Type.label,
   },
   scroll: {
     flexGrow: 1,
@@ -169,15 +165,15 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   card: {
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     padding: Spacing.three,
     gap: Spacing.two,
   },
   name: {
-    fontSize: 18,
+    ...Type.subheading,
     fontWeight: "600",
   },
   empty: {
-    fontSize: 14,
+    ...Type.label,
   },
 });

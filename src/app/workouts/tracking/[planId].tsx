@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from "expo-router";
-import { ScrollView, StyleSheet } from "react-native";
+import { ScrollView, StyleSheet, View } from "react-native";
 
+import { ActionFooter } from "@/components/action-footer";
 import { CenteredMessage } from "@/components/centered-message";
 import { PrimaryButton } from "@/components/primary-button";
 import { TrackingHeader } from "@/components/tracking-header";
@@ -41,60 +42,66 @@ export default function TrackingScreen() {
   if (loaded === null) return <CenteredMessage text="No session in progress for this plan" />;
 
   return (
-    <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-    >
-      <TrackingHeader title={loaded.state.plan.title} startedAt={loaded.startedAt} />
+    <View style={styles.screen}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TrackingHeader title={loaded.state.plan.title} startedAt={loaded.startedAt} />
 
-      {loaded.state.exercises.map((ex, e) => {
-        const row = timers[e] ?? [];
-        const sets: TrackingExerciseSet[] = ex.sets.map((set, i) => {
-          const timer = row[i];
-          const canAct = canActOn(timers, e, i);
-          return {
-            setIdx: set.setIdx,
-            reps: set.reps,
-            weight: set.weight,
-            range: sliderRange(loaded.seeds[e][i], ex.sliderStep),
-            readOnly: timer !== undefined && isCompleted(timer),
-            timer: timer && {
-              totalSecs: set.restSecs,
-              status: timer.status,
-              remainingMs: timer.status === "running" ? Math.max(0, timer.endsAt - now) : 0,
-              canAct,
-            },
-          };
-        });
-        return (
-          <TrackingExercise
-            key={e}
-            name={ex.name}
-            tips={ex.tips}
-            sets={sets}
-            shownSet={shownSets[e] ?? 0}
-            onShownSetChange={(i) => showSet(e, i)}
-            feedback={loaded.feedback[e]}
-            onRepsChange={(i, reps) => handleRepsChange(e, i, reps)}
-            onWeightChange={(i, weight) => handleWeightChange(e, i, weight)}
-            onTimerStart={(i) => handleTimerStart(e, i)}
-            onTimerSkip={(i) => handleTimerSkip(e, i)}
-            onTimerStop={stopRinging}
-            onFeedbackChange={(text) => setFeedbackText(e, text)}
-            onFeedbackCommit={() => commitFeedback(e)}
-            onFeedbackClear={() => clearFeedback(e)}
-          />
-        );
-      })}
-
-      <PrimaryButton label="Complete workout" onPress={handleComplete} />
-    </ScrollView>
+        {loaded.state.exercises.map((ex, e) => {
+          const row = timers[e] ?? [];
+          const sets: TrackingExerciseSet[] = ex.sets.map((set, i) => {
+            const timer = row[i];
+            const canAct = canActOn(timers, e, i);
+            return {
+              setIdx: set.setIdx,
+              reps: set.reps,
+              weight: set.weight,
+              range: sliderRange(loaded.seeds[e][i], ex.sliderStep),
+              readOnly: timer !== undefined && isCompleted(timer),
+              timer: timer && {
+                totalSecs: set.restSecs,
+                status: timer.status,
+                remainingMs: timer.status === "running" ? Math.max(0, timer.endsAt - now) : 0,
+                canAct,
+              },
+            };
+          });
+          return (
+            <TrackingExercise
+              key={e}
+              name={ex.name}
+              tips={ex.tips}
+              sets={sets}
+              shownSet={shownSets[e] ?? 0}
+              onShownSetChange={(i) => showSet(e, i)}
+              feedback={loaded.feedback[e]}
+              onRepsChange={(i, reps) => handleRepsChange(e, i, reps)}
+              onWeightChange={(i, weight) => handleWeightChange(e, i, weight)}
+              onTimerStart={(i) => handleTimerStart(e, i)}
+              onTimerSkip={(i) => handleTimerSkip(e, i)}
+              onTimerStop={stopRinging}
+              onFeedbackChange={(text) => setFeedbackText(e, text)}
+              onFeedbackCommit={() => commitFeedback(e)}
+              onFeedbackClear={() => clearFeedback(e)}
+            />
+          );
+        })}
+      </ScrollView>
+      <ActionFooter>
+        <PrimaryButton label="Complete workout" onPress={handleComplete} />
+      </ActionFooter>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   screen: {
+    flex: 1,
+  },
+  scroll: {
     flex: 1,
   },
   content: {

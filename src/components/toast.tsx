@@ -3,7 +3,7 @@ import { StyleSheet, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 
 import { ThemedText } from "@/components/themed-text";
-import { Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 
 /**
@@ -80,12 +80,12 @@ const styles = StyleSheet.create({
   },
   surface: {
     maxWidth: 320,
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
   },
   message: {
-    fontSize: 14,
+    ...Type.label,
     textAlign: "center",
   },
 });

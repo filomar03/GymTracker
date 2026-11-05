@@ -1,7 +1,8 @@
-import { SymbolView } from "expo-symbols";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius } from "@/constants/theme";
+import { FilledInput } from "@/components/filled-input";
+import { IconButton } from "@/components/icon-button";
 import { RestTimer, type RestTimerProps } from "@/components/rest-timer";
 import { SetCarousel } from "@/components/set-carousel";
 import { ThemedText } from "@/components/themed-text";
@@ -127,32 +128,21 @@ export function TrackingExercise({
       />
 
       <View style={styles.feedbackRow}>
-        <TextInput
+        <FilledInput
           value={feedback}
           onChangeText={onFeedbackChange}
           onEndEditing={onFeedbackCommit}
           placeholder="Feedback"
-          placeholderTextColor={theme.textSecondary}
           multiline
-          style={[
-            styles.feedbackInput,
-            { color: theme.text, borderColor: theme.textSecondary },
-          ]}
+          style={styles.feedbackInput}
         />
-        <Pressable
-          accessibilityLabel={`Clear feedback for ${name}`}
+        <IconButton
+          symbol={{ ios: "xmark.circle", android: "cancel" }}
+          label={`Clear feedback for ${name}`}
           disabled={feedback === ""}
           onPress={onFeedbackClear}
-          style={({ pressed }) => [
-            styles.clearButton,
-            { borderColor: theme.textSecondary },
-            (pressed || feedback === "") && { opacity: 0.4 },
-          ]}
-        >
-          <ThemedText themeColor="textSecondary" style={styles.clearLabel}>
-            Clear
-          </ThemedText>
-        </Pressable>
+          tint={theme.textSecondary}
+        />
       </View>
     </ThemedView>
   );
@@ -168,37 +158,25 @@ function SetArrow({
   disabled: boolean;
   onPress: () => void;
 }) {
-  const theme = useTheme();
   const previous = direction === "previous";
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={previous ? "Previous set" : "Next set"}
+    <IconButton
+      symbol={
+        previous
+          ? { ios: "chevron.left", android: "chevron_left" }
+          : { ios: "chevron.right", android: "chevron_right" }
+      }
+      label={previous ? "Previous set" : "Next set"}
+      variant="soft"
       disabled={disabled}
       onPress={onPress}
-      hitSlop={8}
-      style={({ pressed }) => [
-        styles.arrow,
-        { borderColor: theme.textSecondary },
-        (pressed || disabled) && { opacity: 0.3 },
-      ]}
-    >
-      <SymbolView
-        name={
-          previous
-            ? { ios: "chevron.left", android: "chevron_left" }
-            : { ios: "chevron.right", android: "chevron_right" }
-        }
-        size={18}
-        tintColor={theme.text}
-      />
-    </Pressable>
+    />
   );
 }
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     padding: Spacing.three,
     gap: Spacing.three,
   },
@@ -206,11 +184,11 @@ const styles = StyleSheet.create({
     gap: Spacing.one,
   },
   name: {
-    fontSize: 18,
+    ...Type.subheading,
     fontWeight: "600",
   },
   tips: {
-    fontSize: 14,
+    ...Type.label,
   },
   setHeader: {
     flexDirection: "row",
@@ -221,39 +199,15 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
-  arrow: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   set: {
     gap: Spacing.three,
   },
   feedbackRow: {
     flexDirection: "row",
-    alignItems: "flex-start",
+    alignItems: "center",
     gap: Spacing.two,
   },
   feedbackInput: {
     flex: 1,
-    fontSize: 16,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
-    minHeight: 40,
-  },
-  clearButton: {
-    borderRadius: 8,
-    borderWidth: 1,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
-  },
-  clearLabel: {
-    fontSize: 14,
-    fontWeight: "600",
   },
 });

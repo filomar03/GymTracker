@@ -14,6 +14,7 @@ import {
   headerTitles,
   longPressCard,
   pressButton,
+  pressCreate,
   pressDialogButton,
   renderApp,
   settle,
@@ -26,10 +27,10 @@ const sessions = () => sql<{ id: number; ended_at: string | null }>("SELECT id, 
 const cardTitles = () => screen.getAllByText(/^(Alpha|Beta|Gamma)$/).map((node) => node.children.join(""));
 
 describe("the list", () => {
-  test("UI-H01 R-HOME-1: the app bar title is 'Workout plans', and + opens create", async () => {
+  test("UI-H01 R-HOME-1: the app bar title is 'Workout plans', and the create control opens create", async () => {
     await renderApp("/");
     expect(headerTitles()).toContain("Workout plans");
-    await pressButton("Create plan");
+    await pressCreate();
     expect(screen).toHavePathname("/workouts/create");
   });
 
@@ -37,10 +38,10 @@ describe("the list", () => {
     await plan("Workout day");
     await renderApp("/");
     const matches = screen.getAllByText(/workout/i).map((node) => node.children.join(""));
-    // The other match is the label of the tab bar, outside the screen.
-    expect(matches.sort()).toEqual(["Workout day", "Workout plans"]);
-    const [tabLabel] = screen.getAllByText("Workout plans");
-    expect(screen.getByRole("button", { name: "Workout plans, tab, 1 of 2" })).toContainElement(tabLabel);
+    // The other matches are the app bar's title and the label of the tab bar, outside the screen.
+    expect(matches.sort()).toEqual(["Workout day", "Workout plans", "Workout plans"]);
+    const tabButton = screen.getByRole("button", { name: "Workout plans, tab, 1 of 2" });
+    expect(within(tabButton).getByText("Workout plans")).toBeOnTheScreen();
   });
 
   test("UI-H02 SG-4 R-HOME-2 R-PLAN-MRU: cards come in MRU order with their last-tracked date and estimate", async () => {
@@ -54,9 +55,9 @@ describe("the list", () => {
 
     expect(cardTitles()).toEqual(["Beta", "Alpha", "Gamma"]);
     expect(screen.getByText("Last tracked 21 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("≈ 60 min")).toBeOnTheScreen();
+    expect(screen.getByText("60 min estimated duration")).toBeOnTheScreen();
     expect(screen.getByText("Last tracked 5 Mar 2025")).toBeOnTheScreen();
-    expect(screen.getByText("≈ 45 min")).toBeOnTheScreen();
+    expect(screen.getByText("45 min estimated duration")).toBeOnTheScreen();
     expect(screen.getByText("Never tracked")).toBeOnTheScreen();
     expect(screen.getByText("No duration estimate")).toBeOnTheScreen();
   });
@@ -256,7 +257,7 @@ describe("refreshing", () => {
     expect(screen).toHavePathname("/workouts");
     expect(cardTitles()).toEqual(["Alpha", "Beta"]);
     expect(screen.getByText("Last tracked 30 Oct")).toBeOnTheScreen();
-    expect(screen.getByText("≈ 20 min")).toBeOnTheScreen();
+    expect(screen.getByText("20 min estimated duration")).toBeOnTheScreen();
   });
 
   test("UI-H10 R-HOME-5 R-LAYER-2: a plan archived after render shows 'Cannot start tracking' and does not navigate", async () => {
@@ -288,11 +289,11 @@ describe("refreshing", () => {
     await trackSession(alpha, { at: "2026-10-01T10:00:00.000Z", end: "2026-10-01T10:30:00.000Z" });
     at(NOW);
     await renderApp("/");
-    const before = screen.getAllByText(/^(Alpha|Beta|Last tracked.*|≈.*|Never tracked|No duration estimate)$/).map((node) => node.children.join(""));
+    const before = screen.getAllByText(/^(Alpha|Beta|Last tracked.*|.* estimated duration|Never tracked|No duration estimate)$/).map((node) => node.children.join(""));
     await fireEvent.press(screen.getByText("Alpha"));
     await settle();
     await goBack();
-    const after = screen.getAllByText(/^(Alpha|Beta|Last tracked.*|≈.*|Never tracked|No duration estimate)$/).map((node) => node.children.join(""));
+    const after = screen.getAllByText(/^(Alpha|Beta|Last tracked.*|.* estimated duration|Never tracked|No duration estimate)$/).map((node) => node.children.join(""));
     expect(after).toEqual(before);
     expect(screen.getByText("Resume")).toBeOnTheScreen();
   });

@@ -13,7 +13,6 @@ import { timerCache } from "@/utils/tracking-timers";
 import { assertNoUnexpectedNaNBind, resetDb, resetNaNBinds } from "../db";
 import { assertDbConsistent, resetInconsistencyAllowance } from "../invariants";
 import { installAppStateFake } from "../mocks/app-state";
-import { resetDateTimePicker } from "../mocks/datetimepicker";
 import { resetVolumeKey } from "../mocks/volume-key";
 import { drainDialogs } from "../render";
 
@@ -52,7 +51,6 @@ beforeEach(() => {
   assertTransactionsAreFresh();
   installAppStateFake();
   resetVolumeKey();
-  resetDateTimePicker();
   // The preset's Vibration is already a mock, which `restoreAllMocks` leaves as it is.
   jest.spyOn(Vibration, "vibrate").mockImplementation(() => {}).mockClear();
   jest.spyOn(Vibration, "cancel").mockImplementation(() => {}).mockClear();

@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, OnAccent, Radius, Size, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { dateKey } from "@/utils/date";
 
@@ -13,10 +13,18 @@ export interface MonthCalendarProps {
   highlighted: Set<string>;
   /** Today's date as `YYYY-MM-DD`; marked with a ring. */
   today: string;
+  /** A picked day (`YYYY-MM-DD`), drawn like a highlighted one. */
+  selected?: string;
+  /** Makes every day pressable, not only the highlighted ones (for picking a date). */
+  allDaysPressable?: boolean;
+  /** Always take the room of six weeks, so months with fewer rows do not change the height. */
+  fixedHeight?: boolean;
   onDayPress: (date: string) => void;
 }
 
-const CIRCLE_SIZE = 36;
+const CIRCLE_SIZE = Size.calendarDay;
+/** The most rows a month can need. */
+const MAX_WEEKS = 6;
 
 // Short localized weekday names, Monday first (1 Jan 2024 was a Monday).
 function weekdayNames(): string[] {
@@ -25,8 +33,11 @@ function weekdayNames(): string[] {
   );
 }
 
-/** Weeks of the month as rows of 7 cells; `null` cells fall outside it. */
-export function monthGrid(year: number, month: number): (number | null)[][] {
+/**
+ * Weeks of the month as rows of 7 cells; `null` cells fall outside it. With
+ * `minWeeks`, empty rows are added at the end up to that many weeks.
+ */
+export function monthGrid(year: number, month: number, minWeeks = 0): (number | null)[][] {
   // getDay() is Sunday-first (0 = Sunday); shift so Monday is column 0.
   const leading = (new Date(year, month - 1, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month, 0).getDate();
@@ -37,6 +48,7 @@ export function monthGrid(year: number, month: number): (number | null)[][] {
   while (cells.length % 7 !== 0) cells.push(null);
   const weeks: (number | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  while (weeks.length < minWeeks) weeks.push(Array<null>(7).fill(null));
   return weeks;
 }
 
@@ -45,9 +57,18 @@ export function monthGrid(year: number, month: number): (number | null)[][] {
  * are filled accent circles and call `onDayPress`; today is ringed; all other
  * days are plain and inert. Holds no state.
  */
-export function MonthCalendar({ year, month, highlighted, today, onDayPress }: MonthCalendarProps) {
+export function MonthCalendar({
+  year,
+  month,
+  highlighted,
+  today,
+  selected,
+  allDaysPressable = false,
+  fixedHeight = false,
+  onDayPress,
+}: MonthCalendarProps) {
   const theme = useTheme();
-  const weeks = monthGrid(year, month);
+  const weeks = monthGrid(year, month, fixedHeight ? MAX_WEEKS : 0);
 
   return (
     <View style={styles.calendar}>
@@ -61,11 +82,11 @@ export function MonthCalendar({ year, month, highlighted, today, onDayPress }: M
         ))}
       </View>
       {weeks.map((week, w) => (
-        <View key={w} style={styles.week}>
+        <View key={w} style={[styles.week, week.every((day) => day === null) && styles.emptyWeek]}>
           {week.map((day, d) => {
             if (day === null) return <View key={d} style={styles.cell} />;
             const date = dateKey(year, month, day);
-            const isHighlighted = highlighted.has(date);
+            const isHighlighted = highlighted.has(date) || date === selected;
             const isToday = date === today;
             const circle = (
               <View
@@ -83,7 +104,7 @@ export function MonthCalendar({ year, month, highlighted, today, onDayPress }: M
             );
             return (
               <View key={d} style={styles.cell}>
-                {isHighlighted ? (
+                {isHighlighted || allDaysPressable ? (
                   <Pressable
                     onPress={() => onDayPress(date)}
                     accessibilityRole="button"
@@ -113,17 +134,21 @@ const styles = StyleSheet.create({
   week: {
     flexDirection: "row",
   },
+  // A padding row has no day to give it a height.
+  emptyWeek: {
+    height: CIRCLE_SIZE,
+  },
   cell: {
     width: `${100 / 7}%`,
     alignItems: "center",
   },
   weekday: {
-    fontSize: 13,
+    ...Type.small,
   },
   circle: {
     width: CIRCLE_SIZE,
     height: CIRCLE_SIZE,
-    borderRadius: CIRCLE_SIZE / 2,
+    borderRadius: Radius.pill,
     borderWidth: 2,
     borderColor: "transparent",
     alignItems: "center",
@@ -133,11 +158,11 @@ const styles = StyleSheet.create({
     backgroundColor: Accent,
   },
   dayLabel: {
-    fontSize: 15,
+    ...Type.bodySmall,
     lineHeight: 20,
   },
   highlightedLabel: {
-    color: "#fff",
+    color: OnAccent,
     fontWeight: "600",
   },
 });

@@ -86,15 +86,15 @@ describe("gating", () => {
     expect(start(0)).toBeEnabled();
     await fireEvent.press(skip(0));
     expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
-    expect(screen.getAllByText("Skipped")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Skipped")).toHaveLength(2);
     await previousSet(0);
-    expect(screen.getAllByText("Skipped")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Skipped")).toHaveLength(2);
   });
 
   test("UI-TT01 R-TRK-8: one timer runs at a time", async () => {
     await tracking();
     await fireEvent.press(start(0));
-    expect(screen.getByText("Resting")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(enabledStarts()).toBe(0);
     expect(screen.getAllByLabelText("Skip rest timer").every((button) => button.props.accessibilityState?.disabled)).toBe(true);
   });
@@ -104,7 +104,7 @@ describe("running and ringing", () => {
   test("UI-TT02 R-TRK-9: running shows the countdown", async () => {
     await tracking();
     await fireEvent.press(start(0));
-    expect(screen.getByText("Resting")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     await advance(1000);
     expect(screen.getByText("0:59")).toBeOnTheScreen();
     await advance(29_000);
@@ -146,7 +146,7 @@ describe("running and ringing", () => {
     await fireEvent.press(skip(0));
     expect(log.writes()).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
     await previousSet(0);
-    expect(screen.getByText("Skipped")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Skipped")).toBeOnTheScreen();
   });
 
   const ENDINGS: [string, () => Promise<void>][] = [
@@ -164,7 +164,7 @@ describe("running and ringing", () => {
     // The block moved on to set 2; set 1 is Done.
     expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
     await previousSet(0);
-    expect(screen.getByText("Done")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
     expect(Vibration.cancel).toHaveBeenCalled();
     expect(isVolumeArmed()).toBe(false);
@@ -177,7 +177,7 @@ describe("running and ringing", () => {
     await goBack();
     expect(Vibration.cancel).toHaveBeenCalled();
     await pressButton(/^Resume Push/);
-    expect(screen.getByText("Done")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
   });
 
@@ -198,7 +198,7 @@ describe("running and ringing", () => {
     const log = recordWrites();
     advanceClock(120_000);
     await pressButton(/^Resume Push/);
-    expect(screen.getAllByText("Done")).toHaveLength(1);
+    expect(screen.getAllByLabelText("Done")).toHaveLength(1);
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
     expect(Vibration.vibrate).not.toHaveBeenCalled();
     expect(log.writes().filter((write) => write.table === "SessionSet").map((write) => write.rowId)).toEqual([1]);
@@ -216,7 +216,7 @@ describe("running and ringing", () => {
     if (stop) await fireEvent.press(stop);
     expect(rang).toBe(false);
     expect(stop).toBeNull();
-    expect(screen.getByText("Done")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
   });
 
   test("UI-TT09 SG-14 R-TRK-7: with rest 0, Rest moves to ringing on the next tick", async () => {
@@ -225,7 +225,7 @@ describe("running and ringing", () => {
     await startSession(plan);
     await renderApp(`/workouts/tracking/${plan}`);
     await fireEvent.press(start(0));
-    expect(screen.getByText("Resting")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(screen.getByText("0:00")).toBeOnTheScreen();
     await advance(250);
     expect(screen.getByLabelText("Stop alarm")).toBeOnTheScreen();
@@ -242,8 +242,8 @@ describe("timer state across visits", () => {
     await advance(5000);
     await goBack();
     await pressButton(/^Resume Push/);
-    expect(screen.getByText("Skipped")).toBeOnTheScreen();
-    expect(screen.getByText("Resting")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Skipped")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(screen.getByText(/^0:2[0-9]$/)).toBeOnTheScreen();
     await advance(30_000);
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
@@ -259,7 +259,7 @@ describe("timer state across visits", () => {
     expect(next).toBe(session);
     await act(async () => router.push("/workouts/tracking/1"));
     await settle();
-    expect(screen.queryByText("Skipped")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Skipped")).not.toBeOnTheScreen();
     expect(screen.getAllByLabelText("Start rest timer")).toHaveLength(2);
   });
 });
@@ -406,7 +406,7 @@ describe("auto-advance", () => {
     await ring();
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
     expect(screen.getByText("Set 3 / 3")).toBeOnTheScreen();
-    expect(screen.getByText("Done")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
   });
 
   test("UI-TT14 R-TRK-2: viewing another set, the block stays there when the running timer finishes", async () => {

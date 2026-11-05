@@ -42,16 +42,20 @@ export interface SeriesPaths {
   dotted: [number, number][][];
 }
 
+/**
+ * The data points of path data made of `M x,y` followed by cubic segments
+ * `C c1 c2 x,y` (the smooth curve through the points): each subpath's start
+ * and the end of every segment, the control points left out.
+ */
 function parsePath(d: string): [number, number][][] {
+  const pair = (text: string) => text.split(",").map(Number) as [number, number];
   return d
     .split("M")
     .filter(Boolean)
-    .map((subpath) =>
-      subpath.split("L").map((point) => {
-        const [x, y] = point.split(",").map(Number);
-        return [x, y] as [number, number];
-      }),
-    );
+    .map((subpath) => {
+      const [start, ...segments] = subpath.split("C");
+      return [pair(start), ...segments.map((segment) => pair(segment.trim().split(" ")[2]))];
+    });
 }
 
 /** A series' subpaths, by line style. */

@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Accent, Spacing, Type } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 
@@ -57,7 +57,7 @@ const styles = StyleSheet.create({
     borderBottomColor: Accent,
   },
   label: {
-    fontSize: 16,
+    ...Type.body,
   },
   labelActive: {
     fontWeight: "600",

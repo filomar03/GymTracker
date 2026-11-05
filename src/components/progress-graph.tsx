@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius, ChartMax, ChartAverage } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { usePlotDrag } from "@/hooks/use-plot-drag";
 import { useTheme } from "@/hooks/use-theme";
@@ -37,7 +37,7 @@ const PLOT_H = HEIGHT - PAD.top - PAD.bottom;
 /** Baseline of the date labels, in the bottom padding. */
 const DATE_Y = HEIGHT - 8;
 /** Heaviest-weight line; the average line is the app accent. */
-const RED = "#e5484d";
+const RED = ChartMax;
 /** Dot radius, and the bigger one for the viewed session. */
 const DOT_R = 3.5;
 const CURRENT_DOT_R = 6;
@@ -50,7 +50,7 @@ const RED_OFFSET = 3;
 /** The two series, drawn in this order: red first so blue stays on top. */
 const SERIES = [
   { key: "max", color: RED, label: "Heaviest" },
-  { key: "average", color: Accent, label: "Average" },
+  { key: "average", color: ChartAverage, label: "Average" },
 ] as const;
 
 function shortDate(iso: string): string {
@@ -154,7 +154,7 @@ function GraphAxes({
         strokeWidth={1}
       />
       {[yMin, (yMin + yMax) / 2, yMax].map((tick) => (
-        <SvgText key={tick} x={PAD.left - 6} y={y(tick) + 4} fontSize={11} fill={theme.textSecondary} textAnchor="end">
+        <SvgText key={tick} x={PAD.left - 6} y={y(tick) + 4} fontSize={Type.micro.fontSize} fill={theme.textSecondary} textAnchor="end">
           {`${formatWeight(tick)} kg`}
         </SvgText>
       ))}
@@ -249,17 +249,17 @@ function GraphDates({
   return (
     <>
       {(date?.showFirst ?? true) && (
-        <SvgText x={scale.x(0)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor="start">
+        <SvgText x={scale.x(0)} y={DATE_Y} fontSize={Type.micro.fontSize} fill={theme.textSecondary} textAnchor="start">
           {shortDate(points[0].date)}
         </SvgText>
       )}
       {(date?.showLast ?? true) && (
-        <SvgText x={scale.x(lastIndex)} y={DATE_Y} fontSize={11} fill={theme.textSecondary} textAnchor="end">
+        <SvgText x={scale.x(lastIndex)} y={DATE_Y} fontSize={Type.micro.fontSize} fill={theme.textSecondary} textAnchor="end">
           {shortDate(points[lastIndex].date)}
         </SvgText>
       )}
       {date && (
-        <SvgText x={date.center} y={DATE_Y} fontSize={11} fontWeight="600" fill={theme.text} textAnchor="middle">
+        <SvgText x={date.center} y={DATE_Y} fontSize={Type.micro.fontSize} fontWeight="600" fill={theme.text} textAnchor="middle">
           {date.text}
         </SvgText>
       )}
@@ -282,10 +282,10 @@ function GraphTooltips({ selection: { point, tooltips } }: { selection: Selectio
         stroke={series.color}
         strokeWidth={1}
       />
-      <SvgText x={tooltips.left + 7} y={tooltips.tops[k] + 12} fontSize={10} fill={theme.textSecondary}>
+      <SvgText x={tooltips.left + 7} y={tooltips.tops[k] + 12} fontSize={Type.tiny.fontSize} fill={theme.textSecondary}>
         {series.label}
       </SvgText>
-      <SvgText x={tooltips.left + 7} y={tooltips.tops[k] + 25} fontSize={12} fontWeight="600" fill={theme.text}>
+      <SvgText x={tooltips.left + 7} y={tooltips.tops[k] + 25} fontSize={Type.caption.fontSize} fontWeight="600" fill={theme.text}>
         {`${formatWeight(point[series.key])} kg`}
       </SvgText>
     </G>
@@ -405,10 +405,10 @@ const styles = StyleSheet.create({
   swatch: {
     width: 14,
     height: 3,
-    borderRadius: 1.5,
+    borderRadius: Radius.pill,
   },
   legendLabel: {
-    fontSize: 12,
+    ...Type.caption,
   },
   box: {
     height: HEIGHT,
@@ -420,6 +420,6 @@ const styles = StyleSheet.create({
     top: PAD.top,
   },
   caption: {
-    fontSize: 12,
+    ...Type.caption,
   },
 });

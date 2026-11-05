@@ -93,8 +93,8 @@ export default function DayScreen() {
                 title={session.workoutTitle}
                 details={
                   session.durationSeconds !== undefined
-                    ? [formatStartTime(session.startedAt), formatDuration(session.durationSeconds)]
-                    : [formatStartTime(session.startedAt)]
+                    ? [`Started at ${formatStartTime(session.startedAt)}`, `Duration ${formatDuration(session.durationSeconds)}`]
+                    : [`Started at ${formatStartTime(session.startedAt)}`]
                 }
                 // Push, not replace: the detail is a root route, so replace
                 // would swap out the whole tabs; the blur pop drops this screen.

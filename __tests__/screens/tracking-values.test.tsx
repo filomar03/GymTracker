@@ -405,7 +405,7 @@ describe("resume", () => {
     await previousSet();
     expect(screen.getByLabelText("Type weight for set 2")).toHaveTextContent("55");
     expect(screen.getByLabelText("More reps for set 2")).toBeDisabled();
-    expect(screen.getByText("Done")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
   });
 
   test("UI-T11 R-TRK-1: with the first exercise stored, its block shows its last set read-only, and the second starts on set 1 with its timer startable", async () => {

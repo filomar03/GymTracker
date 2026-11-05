@@ -1,11 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Platform } from "react-native";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { DateTimeField } from "@/components/date-time-field";
 import { Accent } from "@/constants/theme";
-import * as ColorScheme from "@/hooks/use-color-scheme";
 
-import { androidPickers } from "../../test/mocks/datetimepicker";
+import { pickDate, pickTime } from "../../test/pickers";
 import { withTimeZone } from "../../test/time";
 
 const STORED = "2026-10-28T23:30:00.000Z";
@@ -16,82 +14,75 @@ async function renderField(value = STORED) {
   return onChange;
 }
 
-describe("on Android", () => {
-  beforeEach(() => {
-    jest.replaceProperty(Platform, "OS", "android");
-  });
-
-  const open = () => fireEvent.press(screen.getByLabelText(/^Started: /));
-  const answer = (index: number, date: Date) => act(async () => androidPickers()[index].onValueChange({}, date));
-
-  test("C-DF01 R-SESS-4: the field shows the session's local date and time", async () => {
+describe("DateTimeField", () => {
+  test("C-DF01 R-SESS-4: the field shows the session's local date and time as two values", async () => {
     await withTimeZone("Europe/Rome", async () => {
       await renderField();
       expect(screen.getByText("Started")).toBeOnTheScreen();
-      expect(screen.getByText("29 October 2026 at 00:30")).toBeOnTheScreen();
+      expect(screen.getByLabelText("Started date")).toHaveTextContent("29 October 2026");
+      expect(screen.getByLabelText("Started time")).toHaveTextContent("00:30");
     });
   });
 
-  test("C-DF02 R-SESS-4: a tap opens the date picker on the shown value, and a chosen date opens the time picker", async () => {
-    const onChange = await renderField();
-    expect(androidPickers()).toHaveLength(0);
-    await open();
-    expect(androidPickers()).toEqual([expect.objectContaining({ mode: "date", value: new Date(STORED) })]);
-    await answer(0, new Date("2026-10-20T23:30:00.000Z"));
-    expect(androidPickers()[1]).toEqual(
-      expect.objectContaining({ mode: "time", value: new Date("2026-10-20T23:30:00.000Z") }),
-    );
-    expect(onChange).not.toHaveBeenCalled();
+  test("C-DF02 R-SESS-4: tapping the date opens the date picker on the shown day, and the time stays out of it", async () => {
+    await renderField();
+    await fireEvent.press(screen.getByLabelText("Started date"));
+    expect(screen.getByLabelText("Next month")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("More hours")).toBeNull();
+    // The shown day is the picked one, a pressable circle like a highlighted day.
+    const shownDay = new Date(2026, 9, 28).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+    expect(screen.getByLabelText(shownDay)).toBeOnTheScreen();
   });
 
-  test("C-DF03 R-SESS-4: the chosen date and time are reported together, to the minute", async () => {
-    const onChange = await renderField();
-    await open();
-    await answer(0, new Date("2026-10-20T10:00:00.000Z"));
-    await answer(1, new Date("2026-10-20T18:05:42.000Z"));
-    expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith(new Date("2026-10-20T18:05:00.000Z"));
+  test("C-DF02 R-SESS-4: tapping the time opens the time picker on the shown time", async () => {
+    await renderField();
+    await fireEvent.press(screen.getByLabelText("Started time"));
+    expect(screen.getByLabelText("Hour 23")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Minute 30")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Next month")).toBeNull();
   });
 
-  test("C-DF03 R-SESS-4: the pick follows local time across a UTC day", async () => {
+  test("C-DF03 R-SESS-4: picking a date keeps the time, and picking a time keeps the date", async () => {
+    const onChange = await renderField();
+    await pickDate("Started", new Date(2026, 9, 20));
+    expect(onChange).toHaveBeenLastCalledWith(new Date(2026, 9, 20, 23, 30, 0, 0));
+    await pickTime("Started", new Date(2026, 9, 1, 18, 5));
+    expect(onChange).toHaveBeenLastCalledWith(new Date(2026, 9, 28, 18, 5, 0, 0));
+  });
+
+  test("C-DF03 R-SESS-4: a pick is reported to the minute, in local time across a UTC day", async () => {
     await withTimeZone("Europe/Rome", async () => {
       const onChange = await renderField();
-      await open();
-      // 20 Oct in Rome (CEST), then 00:30 local.
-      await answer(0, new Date("2026-10-19T22:00:00.000Z"));
-      await answer(1, new Date("2026-10-19T22:30:00.000Z"));
-      expect(onChange).toHaveBeenCalledWith(new Date("2026-10-19T22:30:00.000Z"));
+      await pickTime("Started", new Date(2026, 9, 1, 0, 45));
+      // The stored 29 Oct 00:30 local (CET), moved to 00:45 local.
+      expect(onChange).toHaveBeenCalledTimes(1);
+      const picked = onChange.mock.calls[0][0] as Date;
+      expect(picked.getSeconds()).toBe(0);
+      expect(picked).toEqual(new Date("2026-10-28T23:45:00.000Z"));
     });
   });
 
-  test("C-DF04 R-SESS-4: the pickers do not limit the range, as a future end is reported on save", async () => {
-    await renderField();
-    await open();
-    expect(androidPickers()[0]).not.toHaveProperty("maximumDate");
-  });
-
-  test("C-DF05 R-SESS-4: an unanswered dialog reports nothing", async () => {
+  test("C-DF04 R-SESS-4: the pickers do not limit the range, as a future moment is reported on save", async () => {
     const onChange = await renderField();
-    await open();
-    expect(onChange).not.toHaveBeenCalled();
-    await answer(0, new Date("2026-10-20T10:00:00.000Z"));
-    expect(onChange).not.toHaveBeenCalled();
+    await pickDate("Started", new Date(2099, 0, 5));
+    expect(onChange).toHaveBeenCalledWith(new Date(2099, 0, 5, 23, 30, 0, 0));
   });
-});
 
-describe("on iOS", () => {
-  test("C-DF06 R-SESS-4: a compact picker shows the value, and a change is reported to the minute", async () => {
+  test("C-DF05 R-SESS-4: cancelling or tapping outside either picker reports nothing", async () => {
     const onChange = await renderField();
-    const picker = screen.getByLabelText("Started");
-    expect(picker.props).toMatchObject({ value: new Date(STORED), mode: "datetime", display: "compact", accentColor: Accent });
-    await fireEvent(picker, "valueChange", {}, new Date("2026-10-20T18:05:42.000Z"));
-    expect(onChange).toHaveBeenCalledWith(new Date("2026-10-20T18:05:00.000Z"));
-    expect(androidPickers()).toHaveLength(0);
+    await fireEvent.press(screen.getByLabelText("Started date"));
+    await fireEvent.press(screen.getByLabelText("Next month"));
+    await fireEvent.press(screen.getByLabelText("Cancel"));
+    await fireEvent.press(screen.getByLabelText("Started time"));
+    await fireEvent.press(screen.getByLabelText("More hours"));
+    await fireEvent.press(screen.getByLabelText("Dismiss", { includeHiddenElements: true }));
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("More hours")).toBeNull();
   });
 
-  test.each(["light", "dark"] as const)("C-DF06 R-SESS-4: the picker follows the %s theme", async (scheme) => {
-    jest.spyOn(ColorScheme, "useColorScheme").mockReturnValue(scheme);
+  test("C-DF06 R-SESS-4: the date and the time are shown in the accent colour", async () => {
     await renderField();
-    expect(screen.getByLabelText("Started").props.themeVariant).toBe(scheme);
+    expect(screen.getByText("28 October 2026")).toHaveStyle({ color: Accent });
+    expect(screen.getByText("23:30")).toHaveStyle({ color: Accent });
   });
 });

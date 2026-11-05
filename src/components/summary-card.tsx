@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet } from "react-native";
 
-import { Spacing } from "@/constants/theme";
+import { Spacing, Type, Radius } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 
@@ -34,15 +34,15 @@ export function SummaryCard({ title, details, onPress, onLongPress }: SummaryCar
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 12,
+    borderRadius: Radius.medium,
     padding: Spacing.three,
   },
   title: {
-    fontSize: 18,
+    ...Type.subheading,
     fontWeight: "600",
   },
   detail: {
     marginTop: Spacing.one,
-    fontSize: 14,
+    ...Type.label,
   },
 });

@@ -110,12 +110,19 @@ export function atLocalDateTime(day: Date, time: Date): Date {
   return result;
 }
 
+/** Localized local date of a stored instant (e.g. "29 October 2026"). */
+export function formatDateLong(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Localized local time of day of a stored instant, hours and minutes (e.g. "00:30"). */
+export function formatTimeOfDay(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
 /** Localized local date and time of a stored instant (e.g. "29 October 2026 at 00:30"). */
 export function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  const day = date.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" });
-  const time = date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return `${day} at ${time}`;
+  return `${formatDateLong(iso)} at ${formatTimeOfDay(iso)}`;
 }
 
 /** Local time of day of a stored UTC instant, hours and minutes (e.g. "14:32"). */
@@ -139,9 +146,9 @@ export function formatDuration(seconds: number): string {
   return `${Math.max(1, Math.round(seconds / 60))} min`;
 }
 
-/** An estimated duration as whole minutes, at least 1 (e.g. "≈ 12 min"). */
+/** An estimated duration as whole minutes, at least 1 (e.g. "12 min"); the caller says it is an estimate. */
 export function formatMinutes(seconds: number): string {
-  return `≈ ${Math.max(1, Math.round(seconds / 60))} min`;
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
 }
 
 /**

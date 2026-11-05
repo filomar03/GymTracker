@@ -1,54 +1,31 @@
-import { Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
-import { Accent, Spacing } from "@/constants/theme";
+import { Segmented } from "@/components/segmented";
 import { ThemedText } from "@/components/themed-text";
-import { useTheme } from "@/hooks/use-theme";
+import { Spacing, Type } from "@/constants/theme";
 
 export interface ChoiceChipsProps<T extends number> {
+  /** Names the group, shown beside it, and is its accessibility label. */
   label: string;
   options: readonly T[];
   value: T;
-  /** The text of an option's chip. */
+  /** The text of one option. */
   format: (option: T) => string;
-  /** Called once per tap on another chip, with its option; the selected chip does nothing. */
   onChange: (option: T) => void;
 }
 
 /**
- * Presentational choice of one number: a label and a wrapping row of chips,
- * the selected one filled with the accent colour. Holds no state.
+ * A labelled single choice among a few numbers (the graphs' "Period" and
+ * "Minimum cut"): the label and a segmented control. Pressing the selected
+ * option does nothing. Holds no state.
  */
 export function ChoiceChips<T extends number>({ label, options, value, format, onChange }: ChoiceChipsProps<T>) {
-  const theme = useTheme();
   return (
-    <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View style={styles.row}>
       <ThemedText themeColor="textSecondary" style={styles.label}>
         {label}
       </ThemedText>
-      <View style={styles.chips}>
-        {options.map((option) => {
-          const active = option === value;
-          return (
-            <Pressable
-              key={option}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              hitSlop={Spacing.one}
-              onPress={() => {
-                if (!active) onChange(option);
-              }}
-              style={[styles.chip, { backgroundColor: active ? Accent : theme.backgroundElement }]}
-            >
-              <ThemedText
-                themeColor={active ? undefined : "textSecondary"}
-                style={[styles.chipLabel, active && styles.chipLabelActive]}
-              >
-                {format(option)}
-              </ThemedText>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Segmented label={label} options={options} value={value} format={format} onChange={onChange} />
     </View>
   );
 }
@@ -62,24 +39,6 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   label: {
-    fontSize: 14,
-  },
-  chips: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: Spacing.one,
-  },
-  chip: {
-    borderRadius: 12,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.half,
-  },
-  chipLabel: {
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  chipLabelActive: {
-    color: "#fff",
-    fontWeight: "600",
+    ...Type.label,
   },
 });

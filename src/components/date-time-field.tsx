@@ -1,10 +1,11 @@
-import DateTimePicker, { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
-import { Platform, Pressable, StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
+import { DatePickerDialog } from "@/components/date-picker-dialog";
 import { ThemedText } from "@/components/themed-text";
-import { Accent, Spacing } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
-import { atLocalDateTime, formatDateTime } from "@/utils/date";
+import { TimePickerDialog } from "@/components/time-picker-dialog";
+import { Accent, Spacing, Type } from "@/constants/theme";
+import { atLocalDateTime, formatDateLong, formatTimeOfDay } from "@/utils/date";
 
 export interface DateTimeFieldProps {
   label: string;
@@ -15,56 +16,60 @@ export interface DateTimeFieldProps {
 }
 
 /**
- * A labelled local date and time, changed only through pickers: the compact
- * inline picker on iOS, and on Android a pressable showing the value that
- * opens the system date dialog and then the time dialog. Dismissing either
- * dialog changes nothing. Future moments can be picked: saving reports them.
+ * A labelled local date and time. The date and the time are two accent-coloured
+ * values: tapping the date opens the app's date picker, tapping the time its
+ * time picker; each keeps the other half of the value. Dismissing a picker
+ * changes nothing. Future moments can be picked: saving reports them.
  */
 export function DateTimeField({ label, value, onChange }: DateTimeFieldProps) {
-  const scheme = useColorScheme();
+  const [picking, setPicking] = useState<"date" | "time" | null>(null);
   const shown = new Date(value);
 
-  if (Platform.OS === "ios") {
-    return (
-      <View style={styles.row}>
-        <ThemedText style={styles.label}>{label}</ThemedText>
-        <DateTimePicker
-          value={shown}
-          mode="datetime"
-          display="compact"
-          accentColor={Accent}
-          themeVariant={scheme === "dark" ? "dark" : "light"}
-          onValueChange={(_, date) => onChange(atLocalDateTime(date, date))}
-          accessibilityLabel={label}
-        />
-      </View>
-    );
-  }
-
-  const openPickers = () =>
-    DateTimePickerAndroid.open({
-      value: shown,
-      mode: "date",
-      onValueChange: (_, day) =>
-        DateTimePickerAndroid.open({
-          value: atLocalDateTime(day, shown),
-          mode: "time",
-          onValueChange: (__, time) => onChange(atLocalDateTime(day, time)),
-        }),
-    });
-
-  const text = formatDateTime(value);
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${label}: ${text}`}
-      onPress={openPickers}
-      style={styles.row}>
+    <View style={styles.row}>
       <ThemedText style={styles.label}>{label}</ThemedText>
-      <ThemedText type="link" style={styles.value}>
-        {text}
-      </ThemedText>
-    </Pressable>
+      <View style={styles.values}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label} date`}
+          hitSlop={Spacing.one}
+          onPress={() => setPicking("date")}
+        >
+          <ThemedText style={styles.value}>{formatDateLong(value)}</ThemedText>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${label} time`}
+          hitSlop={Spacing.one}
+          onPress={() => setPicking("time")}
+        >
+          <ThemedText style={styles.value}>{formatTimeOfDay(value)}</ThemedText>
+        </Pressable>
+      </View>
+
+      {picking === "date" && (
+        <DatePickerDialog
+          title={`${label} date`}
+          value={shown}
+          onCancel={() => setPicking(null)}
+          onDone={(day) => {
+            setPicking(null);
+            onChange(atLocalDateTime(day, shown));
+          }}
+        />
+      )}
+      {picking === "time" && (
+        <TimePickerDialog
+          title={`${label} time`}
+          value={shown}
+          onCancel={() => setPicking(null)}
+          onDone={(time) => {
+            setPicking(null);
+            onChange(atLocalDateTime(shown, time));
+          }}
+        />
+      )}
+    </View>
   );
 }
 
@@ -77,11 +82,16 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
   },
   label: {
-    fontSize: 14,
+    ...Type.label,
+  },
+  values: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.three,
   },
   value: {
-    flexShrink: 1,
-    fontSize: 14,
-    textAlign: "right",
+    ...Type.label,
+    color: Accent,
+    fontWeight: "600",
   },
 });

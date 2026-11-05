@@ -50,10 +50,10 @@ describe("the day screen", () => {
     await twoSessions();
     await openDay();
     expect(screen.getAllByText(/^(Morning|Evening)$/).map((node) => node.children.join(""))).toEqual(["Morning", "Evening"]);
-    expect(screen.getByText("08:15")).toBeOnTheScreen();
-    expect(screen.getByText("30 min")).toBeOnTheScreen();
-    expect(screen.getByText("18:30")).toBeOnTheScreen();
-    expect(screen.getByText("60 min")).toBeOnTheScreen();
+    expect(screen.getByText("Started at 08:15")).toBeOnTheScreen();
+    expect(screen.getByText("Duration 30 min")).toBeOnTheScreen();
+    expect(screen.getByText("Started at 18:30")).toBeOnTheScreen();
+    expect(screen.getByText("Duration 60 min")).toBeOnTheScreen();
   });
 
   test("UI-DY02 R-PROG-2b: an in-progress session is not listed", async () => {

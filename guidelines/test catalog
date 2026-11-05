@@ -337,6 +337,10 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **SL-01** Nothing under `src/app/`, `src/components/` or `src/hooks/` imports `@/db/*` (a static scan). *Why:* the services must stay the single seam the async migration replaces.
 - **SL-02** Only `src/db/` and `src/services/` import `@/db/client`. *Why:* same reason, one level down.
 
+### 3.13 Theme literals (TH)
+- **TH-01** Nothing under `src/app/` or `src/components/` contains a hex or `rgb`/`hsl` colour, a numeric `borderRadius` or a numeric `fontSize` (a static scan; comments ignored, a reviewed allowlist in the test). *Why:* the theme object (`src/constants/theme.ts`) is the only home of visual values (`app-theming`).
+- **TH-02** The scan flags each kind of literal and passes theme tokens (`Radius.medium`, `...Type.label`, `OnAccent`). *Why:* a scan that matches nothing would pass forever.
+
 ## 4. From UI to DB (B)
 
 ### Plan form
@@ -373,7 +377,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-01** `updateAt` and `moveItem`: first ↔ last, same index, inputs never mutated. *Why:* used by every state update.
 - **U-02** `dateKey` zero-pads. `localDateKey` follows the time zone. `localDayRange` returns null for a non-existent day and spans 23 h or 25 h on DST days. `localMonthRange` rolls December into January. Years 0–99 are kept. *Why:* the base of R-SES-DAY.
 - **U-03** `formatFullDate` returns `""` for an invalid date. *Why:* screens fall back on it.
-- **U-04** `formatMinutes`: 0 s → "≈ 1 min", 29 s → 1, 90 s → 2, 3600 s → 60, and a negative value → 1 (characterization). *Why:* N ≥ 1 (R-HOME-2).
+- **U-04** `formatMinutes`: 0 s → "1 min" (the home card adds "estimated duration"), 29 s → 1, 90 s → 2, 3600 s → 60, and a negative value → 1 (characterization). *Why:* N ≥ 1 (R-HOME-2).
 - **U-05** `formatStartedAt`: today → "Started today at 14:32", another day → "Started 21 Oct, 14:32", another year has the year appended, and the label changes once the clock passes midnight. *Why:* R-CMP-RESUME content.
 - **U-06** `formatWeight`: 62.5 → "62.5", 60 → "60", 0 → "0", `-0` → "0", 1.25 → "1.25", 1.125 → "1.125". Use exactly representable values: the original plan's `1.2345 → "1.235"` is unreliable because of float rounding. *Why:* up to 3 decimals, no trailing zeros.
 - **U-07** `parseWeight` table:
@@ -502,6 +506,8 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-30** `sliderValueAt(x, width, inset, range)` maps a finger to the native slider's grid: the track runs `inset` in from each edge, a position past either end clamps, positions are `min + k × step` and the last is `max` even off the grid (`ceil((max − min) / step)` positions, as the native control counts); an unmeasured slider or an empty range gives `min`; `sliderXOf` is its inverse. *Why:* R-CMP-SLIDER: the drag layer must land where the native thumb shows.
 - **U-31** `formatStartTime` shows the local time of day of a stored instant (Rome 13:32Z → 14:32); `durationSeconds(start, end)` is end − start in seconds (45 min → 2700, 20.5 s, 0 for equal or reversed instants), undefined without an end or for an unparsable instant, and not rounded, so the header and the day card agree (89.6 s → "1 min") and a sub-minute session reads "1 min". `formatDuration` is whole minutes, at least 1 (0 → 1, 29 s → 1, 90 s → 2, 2700 s → 45, negative → 1), without the estimate's "≈". *Why:* R-SESS-7: the session header and the day card must agree.
 - **U-32** `isCompleted(timer)` is true for ringing, done and skipped only; `firstOpenSet(row)` is the first set whose timer is not completed (a ringing one counts as completed), the last set when all are, 0 for no sets. *Why:* R-TRK-2: the block opens on the set to perform next, read-only from the moment a set is recorded.
+- **U-33** `seriesPaths` draws a smooth monotone cubic curve through every point (ends included), never above or below the points it joins, with solid and dotted segments split as before. *Why:* smooth graph lines (`app-theming`) must not misreport a weight.
+- **U-34** `stepHour` and `stepMinute` move by one and wrap (23 to 0, 0 to 59; the minute never carries into the hour); `pad2` pads to two digits. *Why:* the time picker's steppers.
 
 ## 6. Components (C)
 
@@ -532,16 +538,17 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-S03** While dragging (through the row's real gesture), the label and the slider show the live value; on release, `onWeightChange` is called exactly once. *Why:* the weight is recorded on release only.
 - **C-S04** Tapping the label opens an input prefilled with the formatted weight; submit plus blur reports a valid value once; invalid input reports nothing and restores the label. *Why:* R-TRK-6.
 - **C-S05** Exercise card: tips appear once when present; the shown set has its timer, whose callbacks report that set's index; typing calls `onFeedbackChange`, end-editing calls `onFeedbackCommit`; "Clear" is disabled when empty and calls `onFeedbackClear`. *Why:* R-TRK-2/13.
-- **C-S06** The thumb is 28 dp. The drag area is the whole 56 dp box around the slider, whose native control takes no touches (`pointerEvents="none"`): a drag started anywhere in it, away from the thumb, follows the finger in the range's steps and clamps at the track's ends; a cancelled drag records nothing and shows the stored weight again; the native control's own adjustments (accessibility actions) still show live and record on release. *Why:* R-CMP-SLIDER: the native slider only takes touches on its own ~18 dp band on Android and from the thumb on iOS; the gesture itself is also checked on the emulator.
+- **C-S06** The thumb is larger than the platform default (`SLIDER_THUMB_SIZE`, 32 dp). The drag area is the whole `SLIDER_HEIGHT` (64 dp) box around the slider, whose native control takes no touches (`pointerEvents="none"`): a drag started anywhere in it, away from the thumb, follows the finger in the range's steps and clamps at the track's ends; a cancelled drag records nothing and shows the stored weight again; the native control's own adjustments (accessibility actions) still show live and record on release. *Why:* R-CMP-SLIDER: the native slider only takes touches on its own ~18 dp band on Android and from the thumb on iOS; the gesture itself is also checked on the emulator.
 - **C-S07** A read-only row (a completed set) shows its reps and weight, and its −/+ buttons, weight label (no field opens) and slider (native control disabled, drags ignored) report nothing; an editable row still reports reps, typed weights and drags. *Why:* R-TRK-10: a completed set is read-only on the tracking screen.
 - **C-S08** The card shows one set at a time under a "Set k / n" header: one slider, the shown set's values; the previous arrow is disabled on set 1 and the next on the last (both for a single set); the arrows ask for the neighbouring set and move through all of them; the feedback field stays below; a read-only set reaches its row. *Why:* R-TRK-2 (one set at a time, arrows).
 
 ### Rest timer (C-T) — R-TRK-9, R-CMP-TIMER
 - **C-T01** Idle: "Skip" and "Rest" are enabled only when `canAct`, and the clock shows the full `m:ss`. *Why:* R-TRK-8/9.
-- **C-T02** Running: "Resting"; the clock rounds remaining seconds up (61 s → "1:01", 0.2 s → "0:01"). *Why:* never show 0:00 while time remains.
+- **C-T02** Running: the badge labelled "Resting"; the clock rounds remaining seconds up (61 s → "1:01", 0.2 s → "0:01"). *Why:* never show 0:00 while time remains.
 - **C-T03** Ringing: "Stop" calls `onStop`, with a full red bar. *Why:* R-TRK-9.
-- **C-T04** Done and skipped: "Done" / "Skipped" with a full green bar. *Why:* R-TRK-9.
+- **C-T04** Done and skipped: the badge labelled "Done" / "Skipped" with a full green bar. *Why:* R-TRK-9.
 - **C-T05** Rest 0 shows "0:00"; 3600 s shows "60:00"; the clock is never negative. *Why:* boundary rest values.
+- **C-T06** Running, done and skipped show a round icon badge (hourglass, check, double chevron with check) labelled "Resting", "Done" or "Skipped", with no such text; idle shows the skip and start icon buttons and no badge; ringing shows a stop icon button labelled "Stop alarm" that calls `onStop`. *Why:* R-CMP-TIMER, statuses as symbols (`app-theming`); the older text lookups of these statuses in C-T02, C-T04 and the tracking timer tests need updating to the labels.
 
 ### Replay view (C-R) — R-SESS-2/4/6
 - **C-R01** Read-only lines read `Set 1 · 8 reps · 62.5 kg`, with `0 kg` for 0 and up to 3 decimals; feedback appears only when non-empty. *Why:* R-SESS-2.
@@ -549,7 +556,6 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-R03** Save with an invalid value shows "Invalid value" with the exact message, stays in edit mode and doesn't call `onSave`. *Why:* R-SESS-4.
 - **C-R04** A valid edit calls `onSave` with only the changed values and returns to read-only; `onSave` throwing shows "Could not save session" and stays in edit mode. *Why:* R-SESS-4.
 - **C-R05** Cancel discards the draft. *Why:* R-SESS-4.
-- **C-R06** "Delete" sits left of Edit in the destructive colour, only while read-only; it is hidden in edit mode. *Why:* R-SESS-6.
 
 - **C-R07** The Started and Ended fields only show in edit mode, prefilled with the session's dates, and not at all for a session in progress. *Why:* R-SESS-2/4.
 - **C-R08** Picked dates are saved with the other changes, to the minute. *Why:* R-SESS-4.
@@ -557,12 +563,16 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-R10** Cancel discards picked dates. *Why:* R-SESS-4.
 
 ### Date and time field (C-DF) — R-SESS-4
-- **C-DF01** On Android the field shows the local date and time. *Why:* R-DB-TIME.
-- **C-DF02** On Android a tap opens the date picker on the shown value, and a chosen date opens the time picker. *Why:* R-SESS-4.
-- **C-DF03** The chosen date and time are reported together, to the minute, in local time across a UTC day. *Why:* R-SESS-4.
+- **C-DF01** The field shows the session's local date and time as two values ("29 October 2026", "00:30"). *Why:* R-DB-TIME.
+- **C-DF02** Tapping the date opens the date picker on the shown day (no time controls); tapping the time opens the time picker on the shown time (no calendar). *Why:* R-SESS-4.
+- **C-DF03** Picking a date keeps the time and picking a time keeps the date; a pick is reported to the minute, in local time across a UTC day. *Why:* R-SESS-4.
 - **C-DF04** The pickers do not limit the range. *Why:* a future end is reported on save, with its reason.
-- **C-DF05** An unanswered dialog reports nothing. *Why:* dismissing a picker changes nothing.
-- **C-DF06** On iOS a compact picker shows the value, follows the theme and reports a change to the minute. *Why:* R-SESS-4.
+- **C-DF05** Cancel and tapping outside either picker report nothing. *Why:* dismissing a picker changes nothing.
+- **C-DF06** The date and the time are shown in the accent colour. *Why:* they read as tappable.
+
+### Date and time pickers (C-PK) — `app-theming`
+- **C-PK01** `DatePickerDialog`: Done reports the picked day at local midnight, starting from the shown day; the month and year steppers move the grid and a day of another month can be picked; Cancel and the backdrop report nothing. *Why:* the app's own date picker.
+- **C-PK02** `TimePickerDialog`: opens on the shown time; the minute wraps 59 to 00 without touching the hour, the hour wraps 23 to 00; Done reports the picked time on the shown date, Cancel nothing. *Why:* the app's own time picker.
 
 ### Toast (C-TO) — R-CMP-TOAST
 - **C-TO01** Nothing shows until a toast is asked for, and then its message does. *Why:* R-CMP-TOAST.
@@ -604,16 +614,25 @@ The graph measures its width from `onLayout`, so each test fires it with a fixed
 - **C-M02** Calendar: the weekday header starts on Monday; only highlighted days are pressable, with a long-date accessibility label; today is ringed; `onDayPress` gets `YYYY-MM-DD`. *Why:* R-CMP-CALENDAR.
 - **C-M03** Picker: Dec → Jan of the next year and back; the year steppers keep the month; "Today" is disabled when current. *Why:* R-CMP-CALENDAR.
 - **C-M04** `ResumeCard`: "Resume" and "`<title>` · Started today at 14:32"; press and long-press are delegated; `ResumeFooter` renders nothing without a session. *Why:* R-CMP-RESUME.
-- **C-M05** `SummaryCard`, `ExerciseBlock` ("3 × 8 · rest 90 s", tips only when present), `TopTabBar` selected state, `CenteredMessage`, `PrimaryButton` and `CloseButton` render and fire. *Why:* cheap guards for shared pieces.
+- **C-M05** `SummaryCard`, `ExerciseBlock` ("3 sets · 8 reps · rest 90 s", tips only when present), `TopTabBar` selected state, `CenteredMessage`, `PrimaryButton` and `CloseButton` render and fire. *Why:* cheap guards for shared pieces.
 - **C-M06** `ChoiceChips`: a radio group named by its `label`, one radio chip per option with the `format` text, exactly the chip of `value` has the checked state, pressing another chip calls `onChange` once with its option, pressing the selected chip calls nothing. *Why:* the control behind R-SESS-3's "Period" and "Minimum cut".
+- **C-M07** `ExerciseBlock` writes its prescription in words ("3 sets · 8 reps · rest 60 s", "1 set · 1 rep" in the singular). *Why:* R-VIEW-1; text that carries meaning is text, not symbols (`app-theming`).
+- **C-M08** `MonthCalendar`: by default only highlighted days are pressable; `allDaysPressable` makes every day pressable and reports the pressed one; a `selected` day is drawn like a highlighted one; `monthGrid` pads with empty rows up to `minWeeks` (the date picker keeps six rows so the dialog never resizes) and adds none by default. *Why:* the calendar is reused by the date picker; Progress must not change.
+
+### Shared primitives (C-P) — `app-theming`
+- **C-P01** `IconButton`: a button named by its `label` that fires `onPress`; disabled shows the disabled state and fires nothing. *Why:* icon-only actions keep their accessibility labels.
+- **C-P02** `FilledInput`: a text input with the field fill and theme text colour, no border, that reports typed text. *Why:* the borderless input look.
+- **C-P03** `Toggle`: a switch named by its label, checked state follows `value`, press calls `onValueChange` with the opposite value, disabled does nothing. *Why:* replaces the system `Switch`.
+- **C-P04** `Segmented`: a radio group with one radio per option, only `value` checked, pressing another option calls `onChange` once, pressing the selected one nothing. *Why:* the control behind "Period" and "Minimum cut".
+- **C-P05** `ActionFooter` renders its children. *Why:* the sticky primary action bar.
 
 ## 7. Screens (UI)
 
 Rendered through the real router and services (design D9). Every entry also asserts the database where an action writes.
 
 ### Home (UI-H) — R-HOME-1..8, R-PLAN-DELETE
-- **UI-H01** The app bar title is "Workout plans", and "+" opens create; no visible text other than plan titles contains "workout". *Why:* R-HOME-1.
-- **UI-H02** Cards come in MRU order with "Last tracked 21 Oct" (year added for another year), "Never tracked", "≈ N min" or "No duration estimate". *Why:* R-HOME-2.
+- **UI-H01** The app bar title is "Workout plans", and the create control (the new-plan card, or "Create your first plan" on an empty home) opens create; no visible text other than plan titles, the app bar title and the tab label contains "workout". *Why:* R-HOME-1.
+- **UI-H02** Cards come in MRU order with "Last tracked 21 Oct" (year added for another year), "Never tracked", "N min estimated duration" or "No duration estimate". *Why:* R-HOME-2.
 - **UI-H03** With no plans: "No plans yet." and a create button. *Why:* R-HOME-4.
 - **UI-H04** A tap starts a session and opens tracking; the database has one in-progress session. *Why:* R-HOME-5.
 - **UI-H05** A tap while a session is in progress shows "In progress: `<title>`" and creates nothing. Resume opens tracking, Complete sets `ended_at`, Discard asks "Discard this session?" then deletes, Cancel changes nothing. *Why:* R-HOME-7.
@@ -624,6 +643,10 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-H10** A plan archived between render and tap (changed directly through the service) shows "Cannot start tracking" with the service message and doesn't navigate. *Why:* a stale list must not corrupt data.
 - **UI-H11** If `getActivePlans` fails (`failReads`), the screen shows an alert and doesn't crash. *Why:* `attempt` guards every load.
 - **UI-H12** The tracked plan's card stays listed, unchanged, while the Resume card shows (R-HOME-3/8); the choice dialog never appears on launch or focus (R-HOME-7). *Why:* spec.
+- **UI-H16** With plans listed, the empty card with a plus sits after every plan card, is labelled "Create plan", and tapping it opens create. *Why:* `app-foundation` new-plan card replaces the "+" action; R-HOME-1.
+- **UI-H17** Holding the new-plan card opens no dialog, changes no screen and writes nothing. *Why:* the card is tap-only.
+- **UI-H18** With no plans only the "No plans yet." empty state shows, no new-plan card. *Why:* R-HOME-4.
+- **UI-H19** A plan with history reads "N min estimated duration" (no "≈"), one without "No duration estimate". *Why:* R-HOME-2.
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
 - **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`; slider step blank, `abc`, `0` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
@@ -710,7 +733,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 
 ### Day screen (UI-DY) — R-DAY-1..5
 - **UI-DY01** The title is the long local date. *Why:* R-DAY-2.
-- **UI-DY02** Two or more sessions show cards with the title, the local start time and "N min" (no "≈": the duration is recorded, not estimated), oldest first; an in-progress session is not listed. *Why:* R-DAY-2, R-PROG-2b.
+- **UI-DY02** Two or more sessions show cards with the title, "Started at HH:MM" and "Duration N min" (no "≈": the duration is recorded, not estimated), oldest first; an in-progress session is not listed. *Why:* R-DAY-2, R-PROG-2b.
 - **UI-DY03** Tap a card, then Back from the detail: the calendar shows (the day screen popped on blur). *Why:* R-DAY-2/5.
 - **UI-DY04** Switching to Workouts and back to Progress shows the calendar. *Why:* R-DAY-5.
 - **UI-DY05** Resume card tap → tracking → Back shows the calendar. *Why:* R-DAY-5, a screen opened over the tabs.
@@ -718,6 +741,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-DY07** A malformed date shows "Could not load sessions" and the empty message. *Why:* B-19.
 - **UI-DY08** Complete from the Resume card's hold dialog lists the session in place; Discard leaves the list unchanged. *Why:* R-DAY-4.
 - **UI-DY09** A deep link to a day with one session opens its detail, and Back lands on the calendar, not on an empty stack [KB-10, probable]. *Why:* the auto-forward uses `router.replace`, which the change's own design says swaps out the whole tabs route.
+- **UI-DY10** Each card reads "Started at HH:MM" and "Duration N min" (local time, minutes ≥ 1). *Why:* R-DAY-2.
 
 ### Session detail (UI-SD) — R-SESS-1..6
 - **UI-SD01** The title link is in the accent colour and opens the view of the session's own version, active or archived; reactivating from there works; Back returns to the session. *Why:* R-SESS-5.
@@ -739,6 +763,9 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-SD17** A date write that fails shows the error, keeps the draft and writes no set. *Why:* dates are written first, so a failure leaves the rest unwritten.
 - **UI-SD18** In Rome, a session stored as 13:32Z–14:17Z shows "Thu 29 Oct 2026 · 14:32 · 45 min" in the header. *Why:* R-SESS-7, R-DB-TIME: local start time and duration, in the day card's formats.
 - **UI-SD19** A 45-minute session whose end is edited in Replay to last 60 minutes shows "60 min" in the header after Save, and no longer 45. *Why:* R-SESS-7: the header follows a date edit.
+- **UI-SD20** The tappable workout title is in the accent colour. *Why:* a tappable title reads as one (`progress-and-navigation` session header).
+- **UI-SD21** Edit and Delete are app-bar icon buttons labelled "Edit" and "Delete"; Edit swaps them for "Save" and "Cancel", Cancel brings them back, Save writes the edited reps and leaves edit mode, Delete sits left of Edit in the destructive colour and is hidden in edit mode; Delete confirms then removes the session. *Why:* R-SESS-4/6, actions moved to the app bar (the former C-R06).
+- **UI-SD22** On the Graphs tab the app bar offers no Edit or Delete. *Why:* the actions belong to Replay.
 
 ### Navigation and Resume card (UI-N) — R-NAV-1..3, R-HOME-8, R-CMP-RESUME
 - **UI-N01** `/` redirects to `/workouts`. *Why:* R-NAV-1.
