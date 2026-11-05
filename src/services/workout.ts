@@ -314,9 +314,9 @@ export function getEstimatedDuration(planId: number): number | null {
 
 /**
  * Every active plan (one per chain) as a ready-to-render card, most recently
- * trained first: latest completed session `started_at` descending (ISO-8601
- * text sorts chronologically), ties by `id` ascending; plans with no
- * completed session come last, by `id` ascending. A session in progress does
+ * trained last: plans with no completed session come first, by `id`
+ * ascending, then latest completed session `started_at` ascending (ISO-8601
+ * text sorts chronologically), ties by `id` ascending. A session in progress does
  * not move its plan.
  */
 export function getActivePlans(): PlanCard[] {
@@ -326,7 +326,7 @@ export function getActivePlans(): PlanCard[] {
      LEFT JOIN Session s ON s.workout_id = p.id AND s.ended_at IS NOT NULL
      WHERE p.hidden = 0
      GROUP BY p.id
-     ORDER BY lastTrackedAt IS NULL, lastTrackedAt DESC, p.id ASC`,
+     ORDER BY lastTrackedAt IS NOT NULL, lastTrackedAt ASC, p.id ASC`,
   );
   return plans.map((plan) => ({
     id: plan.id,

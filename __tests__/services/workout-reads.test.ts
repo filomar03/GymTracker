@@ -15,7 +15,7 @@ import { at } from "../../test/time";
 const titles = async () => (await getActivePlans()).map((card) => card.title);
 
 describe("plan reads", () => {
-  test("SQ-01 R-PLAN-MRU: latest completed start descending, ties by id, never-tracked plans last by id", async () => {
+  test("SQ-01 R-PLAN-MRU: never-tracked plans first by id, then latest completed start ascending, ties by id", async () => {
     const never2 = await createPlan(planInput({ title: "never 1" }));
     const old = await createPlan(planInput({ title: "old" }));
     const tieA = await createPlan(planInput({ title: "tie a" }));
@@ -30,7 +30,7 @@ describe("plan reads", () => {
     await trackSession(recent, { at: "2026-10-20T10:00:00.000Z" });
     await trackSession(old, { at: "2026-09-01T10:00:00.000Z" });
 
-    expect(await titles()).toEqual(["recent", "tie a", "tie b", "old", "never 1", "never 2"]);
+    expect(await titles()).toEqual(["never 1", "never 2", "old", "tie a", "tie b", "recent"]);
   });
 
   test("SQ-02 R-PLAN-MRU R-PLAN-ESTIMATE: a fresh clone has no date or estimate, even when its ancestors were tracked", async () => {
@@ -50,7 +50,7 @@ describe("plan reads", () => {
     const session = await trackSession(b, { at: "2026-10-05T10:00:00.000Z", end: null, sets: [[50]] });
     await updateSet(session, 1, 1, { weight: 60 });
     expect(await getActivePlans()).toEqual(before);
-    expect(before.map((card) => card.title)).toEqual(["A", "B"]);
+    expect(before.map((card) => card.title)).toEqual(["B", "A"]);
   });
 
   test("SQ-04 R-PLAN-MRU: hidden plans are excluded", async () => {
@@ -150,14 +150,14 @@ describe("plan reads", () => {
     expect(await getSessionReplay(999)).toBeNull();
   });
 
-  test("SQ-09 R-PLAN-MRU: a session started in the future stays first until another session is newer", async () => {
+  test("SQ-09 R-PLAN-MRU: a session started in the future stays last until another session is newer", async () => {
     const future = await createPlan(planInput({ title: "future" }));
     const present = await createPlan(planInput({ title: "present" }));
     await trackSession(future, { at: "2030-01-01T10:00:00.000Z" });
     at("2026-10-01T12:00:00.000Z");
     await trackSession(present, { at: "2026-10-01T10:00:00.000Z" });
-    expect(await titles()).toEqual(["future", "present"]);
-    await trackSession(present, { at: "2031-01-01T10:00:00.000Z" });
     expect(await titles()).toEqual(["present", "future"]);
+    await trackSession(present, { at: "2031-01-01T10:00:00.000Z" });
+    expect(await titles()).toEqual(["future", "present"]);
   });
 });

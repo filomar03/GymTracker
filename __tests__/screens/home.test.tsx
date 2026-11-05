@@ -44,7 +44,7 @@ describe("the list", () => {
     expect(within(tabButton).getByText("Workout plans")).toBeOnTheScreen();
   });
 
-  test("UI-H02 SG-4 R-HOME-2 R-PLAN-MRU: cards come in MRU order with their last-tracked date and estimate", async () => {
+  test("UI-H02 SG-4 R-HOME-2 R-PLAN-MRU: cards come in least-recently-tracked order with their last-tracked date and estimate", async () => {
     const alpha = await plan("Alpha");
     const beta = await plan("Beta");
     await plan("Gamma");
@@ -53,7 +53,7 @@ describe("the list", () => {
     at(NOW);
     await renderApp("/");
 
-    expect(cardTitles()).toEqual(["Beta", "Alpha", "Gamma"]);
+    expect(cardTitles()).toEqual(["Gamma", "Alpha", "Beta"]);
     expect(screen.getByText("Last tracked 21 Oct")).toBeOnTheScreen();
     expect(screen.getByText("60 min estimated duration")).toBeOnTheScreen();
     expect(screen.getByText("Last tracked 5 Mar 2025")).toBeOnTheScreen();
@@ -244,7 +244,7 @@ describe("refreshing", () => {
     await trackSession(beta, { at: "2026-10-01T10:00:00.000Z", end: "2026-10-01T10:30:00.000Z" });
     at(NOW);
     await renderApp("/");
-    expect(cardTitles()).toEqual(["Beta", "Alpha"]);
+    expect(cardTitles()).toEqual(["Alpha", "Beta"]);
 
     await fireEvent.press(screen.getByText("Alpha"));
     await settle();
@@ -255,7 +255,7 @@ describe("refreshing", () => {
     await settle();
 
     expect(screen).toHavePathname("/workouts");
-    expect(cardTitles()).toEqual(["Alpha", "Beta"]);
+    expect(cardTitles()).toEqual(["Beta", "Alpha"]);
     expect(screen.getByText("Last tracked 30 Oct")).toBeOnTheScreen();
     expect(screen.getByText("20 min estimated duration")).toBeOnTheScreen();
   });
