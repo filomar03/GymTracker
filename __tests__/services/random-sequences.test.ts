@@ -27,7 +27,7 @@ import { advanceClock, at, setTimeZone, ZONES } from "../../test/time";
 
 const DEFAULT_SEEDS = [1, 7, 42, 1234, 99999, 20261030];
 const STEPS = 250;
-const SEEDS = process.env.TEST_SEEDS ? process.env.TEST_SEEDS.split(",").map(Number) : DEFAULT_SEEDS;
+const SEEDS: number[] = process.env.TEST_SEEDS ? process.env.TEST_SEEDS.split(",").map(Number) : DEFAULT_SEEDS;
 
 const NAMES = ["Squat", "Bench", "Row", "Press", "Lunge", "Curl"];
 
@@ -181,7 +181,7 @@ async function runSequence(seed: number): Promise<void> {
 }
 
 describe("random operation sequences", () => {
-  test.each(SEEDS)("SA-03 R-INV-1 R-INV-2 R-INV-3 R-INV-4: seed %d keeps every invariant for 250 operations", async (seed) => {
+  test.each(SEEDS)("SA-03 R-INV-1 R-INV-2 R-INV-3 R-INV-4: seed %d keeps every invariant for 250 operations", async (seed: number) => {
     allowNaNBind();
     await runSequence(seed);
   });
