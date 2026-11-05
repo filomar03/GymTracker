@@ -1,5 +1,5 @@
 import { getPlanDetail, createPlan } from "@/services/workout";
-import { startSession } from "@/services/tracking";
+import { completeSession, startSession } from "@/services/tracking";
 
 import { expectRejectedUnchanged, snapshotDb, sql } from "../../test/db";
 import { ex, planInput } from "../../test/factories";
@@ -109,9 +109,9 @@ describe("createPlan", () => {
     expect(sql("SELECT * FROM Exercise")).toEqual([]);
   });
 
-  test("SV-11 SG-7: sets of 1000 are accepted, and starting the plan creates 1000 set rows", async () => {
+  test("SV-11 SG-7: sets of 1000 are accepted, and completing a session of the plan creates 1000 set rows", async () => {
     const id = await createPlan(planInput({ exercises: [ex("A", { sets: 1000 })] }));
-    await startSession(id);
+    await completeSession(await startSession(id));
     expect(sql<{ n: number }>("SELECT COUNT(*) AS n FROM SessionSet")[0].n).toBe(1000);
   });
 
@@ -161,5 +161,32 @@ describe("createPlan", () => {
     expect(detail?.title).toBe(text);
     expect(detail?.exercises[0]).toMatchObject({ name: text, tips: text });
     expect(Object.keys(snapshotDb())).toHaveLength(6);
+  });
+
+  test("SV-17 R-PLAN-CREATE R-DB-EXERCISE R-DB-SLIDER-STEP: the slider step is stored on the Exercise row and reported by the plan detail", async () => {
+    const id = await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 }), ex("Curl")] }));
+    expect(sql("SELECT name, slider_step FROM Exercise ORDER BY id")).toEqual([
+      { name: "Squat", slider_step: 2.5 },
+      { name: "Curl", slider_step: 0.5 },
+    ]);
+    expect((await getPlanDetail(id))?.exercises.map((block) => block.sliderStep)).toEqual([2.5, 0.5]);
+  });
+
+  test.each([0, -1, NaN, Infinity, null, "1"])(
+    "SV-18 R-PLAN-VALIDATE: a slider step of %p is rejected on create, naming the exercise",
+    async (sliderStep) => {
+      await expectRejectedUnchanged(
+        () => createPlan(planInput({ exercises: [ex("A"), ex("B", { sliderStep: sliderStep as number })] })),
+        "Exercise 2 (B) needs a slider step greater than 0",
+      );
+    },
+  );
+
+  test("SV-19 R-DB-EXERCISE R-DB-SLIDER-STEP: creating a plan with an existing exercise writes its new slider step to the shared row", async () => {
+    const first = await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    const second = await createPlan(planInput({ title: "Legs", exercises: [ex("Squat", { sliderStep: 5 })] }));
+    expect(sql("SELECT name, slider_step FROM Exercise")).toEqual([{ name: "Squat", slider_step: 5 }]);
+    expect((await getPlanDetail(first))?.exercises[0].sliderStep).toBe(5);
+    expect((await getPlanDetail(second))?.exercises[0].sliderStep).toBe(5);
   });
 });

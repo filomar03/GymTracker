@@ -118,7 +118,28 @@ export function formatDateTime(iso: string): string {
   return `${day} at ${time}`;
 }
 
-/** A duration as whole minutes, at least 1 (e.g. "≈ 12 min"). */
+/** Local time of day of a stored UTC instant, hours and minutes (e.g. "14:32"). */
+export function formatStartTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+}
+
+/**
+ * Seconds from `startedAt` to `endedAt` (stored UTC instants), never negative;
+ * undefined without an end or when either instant is unparsable. Not rounded:
+ * `formatDuration` rounds, as it does for the day screen's durations.
+ */
+export function durationSeconds(startedAt: string, endedAt: string | null): number | undefined {
+  if (endedAt === null) return undefined;
+  const ms = Date.parse(endedAt) - Date.parse(startedAt);
+  return Number.isFinite(ms) ? Math.max(0, ms) / 1000 : undefined;
+}
+
+/** A recorded duration as whole minutes, at least 1 (e.g. "12 min"). */
+export function formatDuration(seconds: number): string {
+  return `${Math.max(1, Math.round(seconds / 60))} min`;
+}
+
+/** An estimated duration as whole minutes, at least 1 (e.g. "≈ 12 min"). */
 export function formatMinutes(seconds: number): string {
   return `≈ ${Math.max(1, Math.round(seconds / 60))} min`;
 }

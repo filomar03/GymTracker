@@ -164,18 +164,32 @@ const RUNNERS: Record<CheckName, () => string[]> = {
     return out;
   },
 
+  // A completed session holds sets 1..n of every exercise. One in progress
+  // holds the sets performed so far: a prefix in plan order (every set of the
+  // exercises before, then sets 1..k of one exercise, then nothing).
   "set-indexes": () => {
-    const planned = sql<{ id: number; sets: number }>(
-      `SELECT se.id, we.sets FROM SessionExercise se JOIN WorkoutExercise we ON we.id = se.wk_ex_id ORDER BY se.id`,
+    const planned = sql<{ id: number; session_id: number; sets: number; ended_at: string | null }>(
+      `SELECT se.id, se.session_id, we.sets, s.ended_at
+       FROM SessionExercise se
+       JOIN WorkoutExercise we ON we.id = se.wk_ex_id
+       JOIN Session s ON s.id = se.session_id
+       ORDER BY se.session_id, we.position, se.id`,
     );
     const rows = sql<{ sess_ex_id: number; set_idx: number }>("SELECT sess_ex_id, set_idx FROM SessionSet ORDER BY id");
     const bySessionExercise = groupBy(rows, (row) => row.sess_ex_id);
-    return planned.flatMap(({ id, sets }) => {
-      const indexes = (bySessionExercise.get(id) ?? []).map((row) => row.set_idx);
-      return indexes.length === sets && runsFromOne(indexes)
-        ? []
-        : [`session exercise ${id} has set indexes [${indexes.join(", ")}] for ${sets} planned sets`];
-    });
+    const out: string[] = [];
+    for (const exercises of groupBy(planned, (row) => row.session_id).values()) {
+      // Whether an earlier exercise of this in-progress session is unfinished.
+      let open = false;
+      for (const { id, sets, ended_at } of exercises) {
+        const indexes = (bySessionExercise.get(id) ?? []).map((row) => row.set_idx);
+        const prefix = indexes.length <= sets && runsFromOne(indexes);
+        const ok = ended_at !== null ? prefix && indexes.length === sets : prefix && (!open || indexes.length === 0);
+        if (!ok) out.push(`session exercise ${id} has set indexes [${indexes.join(", ")}] for ${sets} planned sets`);
+        if (indexes.length < sets) open = true;
+      }
+    }
+    return out;
   },
 
   weights: () =>

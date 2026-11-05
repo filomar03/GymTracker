@@ -5,13 +5,14 @@ import {
   sessionInProgress,
   setFeedback,
   startSession,
+  recordSet,
   updateSet,
 } from "@/services/tracking";
 import { createPlan, deletePlan, getActivePlans, modifyPlan, reactivatePlan } from "@/services/workout";
 import { idleTimers, timersFit } from "@/utils/tracking-timers";
 
 import { expectRejectedUnchanged, sql } from "../../test/db";
-import { createChain, ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
+import { createChain, ex, planInput, sessionFeedback, sessionSets, startingSets, trackSession } from "../../test/factories";
 import { assertDbConsistent } from "../../test/invariants";
 import { at } from "../../test/time";
 
@@ -38,7 +39,7 @@ describe("attacks on the chain with a session in progress", () => {
     expect(hiddenOf(original)).toBe(1);
     expect((await sessionInProgress())?.planId).toBe(original);
 
-    await updateSet(session, 1, 1, { weight: 42 });
+    await recordSet(session, 1, 1, 8, 42);
     assertDbConsistent();
     await setFeedback(session, 1, "mid-edit");
     assertDbConsistent();
@@ -50,9 +51,14 @@ describe("attacks on the chain with a session in progress", () => {
     await completeSession(session);
     assertDbConsistent();
 
+    // Set 2 was never performed: completing stored it with 0 reps and its seed (0).
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 42],
+      [1, 2, 0, 0],
+    ]);
     const next = await startSession(clone);
     assertDbConsistent();
-    expect(sessionSets(next)).toEqual([
+    expect(await startingSets(clone)).toEqual([
       [1, 1, 10, 42],
       [1, 2, 10, 0],
     ]);
@@ -233,7 +239,8 @@ describe("attacks on the chain with a session in progress", () => {
     at("2026-10-21T10:30:00.000Z");
     const fresh = await startSession(id);
     assertDbConsistent();
-    expect(sessionSets(fresh)).toEqual([
+    expect(sessionSets(fresh)).toEqual([]);
+    expect(await startingSets(id)).toEqual([
       [1, 1, 8, 50],
       [1, 2, 8, 55],
     ]);

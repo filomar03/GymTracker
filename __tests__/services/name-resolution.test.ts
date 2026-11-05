@@ -1,8 +1,8 @@
-import { getTrackingState, lastWeightForSet, startSession } from "@/services/tracking";
-import { createPlan, getPlanDetail, modifyPlan } from "@/services/workout";
+import { getTrackingState, lastWeightForSet } from "@/services/tracking";
+import { createPlan, getExerciseSliderStep, getPlanDetail, modifyPlan } from "@/services/workout";
 
 import { recordWrites, sql } from "../../test/db";
-import { ex, exerciseId, planInput, sessionSets, trackSession } from "../../test/factories";
+import { ex, exerciseId, planInput, startingSets, trackSession } from "../../test/factories";
 
 const exerciseRows = () => sql<{ id: number; name: string; tips: string | null }>("SELECT * FROM Exercise ORDER BY id");
 
@@ -18,8 +18,7 @@ describe("exercise names resolve to identities", () => {
     const clone = await modifyPlan(id, planInput({ exercises: [ex("squat", { sets: 1 })] }));
     expect(clone).not.toBe(id);
     expect(exerciseRows().map((row) => row.name)).toEqual(["Squat", "squat"]);
-    const session = await startSession(clone);
-    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(await startingSets(clone)).toEqual([[1, 1, 8, 0]]);
   });
 
   test("SN-02 R-PLAN-MODIFY: ' Squat ' is the same exercise as Squat: no clone", async () => {
@@ -55,8 +54,7 @@ describe("exercise names resolve to identities", () => {
     const v3 = await modifyPlan(v2, planInput({ exercises: [ex("Squat", { sets: 1 })] }));
     expect(exerciseIds(v3)).toEqual([squat]);
     expect(await lastWeightForSet(v3, squat, 1)).toBe(100);
-    const session = await startSession(v3);
-    expect(sessionSets(session)).toEqual([[1, 1, 8, 100]]);
+    expect(await startingSets(v3)).toEqual([[1, 1, 8, 100]]);
   });
 
   test("SN-06 R-DB-EXERCISE R-SES-HISTORY: renaming to a name of another chain reuses its row and tips, but history starts empty", async () => {
@@ -112,7 +110,7 @@ describe("exercise names resolve to identities", () => {
       id,
       planInput({ exercises: [ex("Squat", { tips: "first" }), ex("Squat", { tips: "last" })] }),
     );
-    expect(exerciseRows()).toEqual([{ id: 1, name: "Squat", tips: "last" }]);
+    expect(exerciseRows()).toEqual([{ id: 1, name: "Squat", tips: "last", slider_step: 0.5 }]);
     expect(exerciseIds(clone)).toEqual([1, 1]);
   });
 
@@ -120,5 +118,17 @@ describe("exercise names resolve to identities", () => {
     await createPlan(planInput({ title: "Base", exercises: [ex("Abc"), ex("Bat"), ex("O'Neil press")] }));
     await createPlan(planInput({ title: "Wild", exercises: [ex("A%"), ex("B_t"), ex("O'Neil press")] }));
     expect(exerciseRows().map((row) => row.name)).toEqual(["Abc", "Bat", "O'Neil press", "A%", "B_t"]);
+  });
+
+  test("SN-13 R-DB-EXERCISE R-DB-SLIDER-STEP: the stored slider step is looked up by trimmed name, the lowest id winning", async () => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    sql("INSERT INTO Exercise (name, slider_step) VALUES ('Squat', 5)");
+    expect(await getExerciseSliderStep(" Squat \n")).toBe(2.5);
+    expect(await getExerciseSliderStep("Squat")).toBe(2.5);
+  });
+
+  test.each(["Lunge", "squat", "", "   "])("SN-14 R-DB-EXERCISE: looking up the slider step of %j gives nothing", async (name) => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    expect(await getExerciseSliderStep(name)).toBeUndefined();
   });
 });

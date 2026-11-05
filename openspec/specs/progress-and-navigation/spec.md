@@ -7,15 +7,27 @@ Defines the app's screens and navigation as implemented: plan creation, edit and
 ## Requirements
 
 ### Requirement: Create screen form
-The plan creation screen SHALL present a title field and an editable exercise list in which each exercise has fields for name, tips, sets, reps, and rest. The screen SHALL provide a control to add an exercise and a control to remove an individual exercise, and SHALL start with one empty exercise row.
+The plan creation screen SHALL present a title field and an editable exercise list in which each exercise has fields for name, tips, slider step, sets, reps, and rest. The screen SHALL provide a control to add an exercise and a control to remove an individual exercise, and SHALL start with one empty exercise row. An exercise row's slider step SHALL start at 0.5. When the exercise name, once committed, matches (by trimmed name) an exercise that already exists, the slider step field SHALL be filled with that exercise's stored slider step, unless the user has typed a value in that field; a name that matches no existing exercise SHALL leave the field unchanged.
 
 #### Scenario: Screen starts with one empty exercise
 - **WHEN** the create screen is opened
-- **THEN** it shows a blank title field and exactly one empty exercise row
+- **THEN** it shows a blank title field and exactly one empty exercise row whose slider step shows 0.5
 
 #### Scenario: Exercises can be added and removed
 - **WHEN** the user taps the add-exercise control and then removes one row
 - **THEN** the list reflects both changes, with the remaining rows keeping their fields and their relative order
+
+#### Scenario: New exercise keeps the default step
+- **WHEN** the user enters a name no exercise has and leaves the name field
+- **THEN** the slider step field still shows 0.5 and can be edited
+
+#### Scenario: Existing exercise prefills its step
+- **WHEN** an exercise "Squat" is stored with slider step 2.5 and the user enters "Squat" in a row and leaves the name field
+- **THEN** that row's slider step field shows 2.5
+
+#### Scenario: A typed step is not overwritten
+- **WHEN** the user has typed 1 in a row's slider step field and then commits a name matching an exercise stored with step 2.5
+- **THEN** the field still shows 1
 
 ### Requirement: Create screen drag reordering
 An exercise row in the create screen SHALL be movable by dragging to any other position in the list, and the order of the list at save time SHALL be the exercise order of the saved plan.
@@ -36,7 +48,7 @@ Saving from the create screen SHALL persist a new plan as an active chain root w
 - **THEN** the plan is persisted as an active chain root, the home screen is shown, and the new plan's card appears in the list
 
 ### Requirement: Create screen input validation
-Saving SHALL be rejected with a visible message and no plan persisted when the title is blank, an exercise has a blank name, sets or reps are not a positive integer, or rest is negative. The create screen SHALL require at least one exercise before saving.
+Saving SHALL be rejected with a visible message and no plan persisted when the title is blank, an exercise has a blank name, sets or reps are not a positive integer, rest is negative, or the slider step is not a number greater than 0. The create screen SHALL require at least one exercise before saving.
 
 #### Scenario: Blank title is rejected
 - **WHEN** the user saves with a blank title
@@ -46,16 +58,20 @@ Saving SHALL be rejected with a visible message and no plan persisted when the t
 - **WHEN** the user saves with an exercise whose sets are not a positive integer
 - **THEN** no plan is created and the user sees a message naming that exercise's problem
 
+#### Scenario: Invalid slider step is rejected
+- **WHEN** the user saves with an exercise whose slider step is blank, not a number, or 0 or less
+- **THEN** no plan is created and the user sees a message naming that exercise's problem
+
 #### Scenario: Empty exercise list is rejected
 - **WHEN** the user saves with no exercises in the list
 - **THEN** no plan is created and the user is told that at least one exercise is required
 
 ### Requirement: Edit screen form
-The plan edit screen SHALL load the plan identified by the route and present the same form as the create screen — a title field and an editable exercise list with name, tips, sets, reps, and rest per exercise, add and remove controls, and drag reordering — prefilled with the plan's current title and exercises in their stored order.
+The plan edit screen SHALL load the plan identified by the route and present the same form as the create screen — a title field and an editable exercise list with name, tips, slider step, sets, reps, and rest per exercise, add and remove controls, and drag reordering — prefilled with the plan's current title and exercises in their stored order, each exercise's slider step prefilled from its stored value.
 
 #### Scenario: Form is prefilled
 - **WHEN** the user opens the edit screen for an active plan
-- **THEN** the title field shows the plan's title and the list shows its exercises in order with their name, tips, sets, reps, and rest
+- **THEN** the title field shows the plan's title and the list shows its exercises in order with their name, tips, slider step, sets, reps, and rest
 
 #### Scenario: Exercises can be reordered by dragging
 - **WHEN** the user drags an exercise to another position in the edit screen's list
@@ -187,11 +203,19 @@ The day screen SHALL be titled with its date and SHALL list the completed sessio
 - **THEN** the day screen stays open and its list reloads in place
 
 ### Requirement: Session detail tabs
-The session detail screen SHALL show the session's workout title and date and a top tab bar with exactly two views, Replay and Graphs. The workout title SHALL be presented as a link: tapping it SHALL open the view screen of the plan version the session belongs to, whether that version is active or archived. Replay SHALL be selected when the screen opens, and selecting a tab SHALL switch the content below it without leaving the screen. For an unknown session id the screen SHALL say the session was not found.
+The session detail screen SHALL show the session's workout title, its date, the time it started and its duration (end minus start, shown as whole minutes, at least 1, in the same form as on the day screen) next to the date, in the device's local timezone, and a top tab bar with exactly two views, Replay and Graphs. The workout title SHALL be presented as a link: tapping it SHALL open the view screen of the plan version the session belongs to, whether that version is active or archived. Replay SHALL be selected when the screen opens, and selecting a tab SHALL switch the content below it without leaving the screen. For an unknown session id the screen SHALL say the session was not found.
 
 #### Scenario: Opens on Replay
 - **WHEN** the user opens a session from the calendar or the day screen
 - **THEN** the screen shows the workout title and date, a tab bar with "Replay" and "Graphs", and the Replay view selected
+
+#### Scenario: Header shows start time and duration
+- **WHEN** a session that started on 29 October 2026 at 14:32 local time and ended 45 minutes later is opened
+- **THEN** the header shows the date together with the start time "14:32" and a duration of 45 minutes
+
+#### Scenario: Header follows a date edit
+- **WHEN** the user edits the session's end in Replay so the session lasts 60 minutes and saves
+- **THEN** the header shows a duration of 60 minutes
 
 #### Scenario: Switching tabs
 - **WHEN** the user selects the Graphs tab and then Replay again
@@ -221,15 +245,15 @@ The Replay view SHALL list the session's exercises in plan order as read-only ca
 - **THEN** the feedback text is shown at the bottom of its card, below the sets, and nothing is shown there when it has none
 
 ### Requirement: Editing a session in Replay
-The Replay view SHALL offer an Edit action that makes each set's reps, each set's weight (labelled in kg), and each exercise's feedback editable. Saving SHALL write the changed values to the session and return the view to read-only showing them; cancelling SHALL discard all changes. Reps SHALL be whole numbers of at least 0 and weights numbers of at least 0; a blank or invalid entry SHALL block saving with a message. Clearing the feedback SHALL record no feedback. The session's completion state and end time SHALL NOT change.
+The Replay view SHALL offer an Edit action that makes each set's reps, each set's weight (labelled in kg), each exercise's feedback, and the session's start and end date and time editable. The start and end SHALL be two fields labelled "Started" and "Ended", prefilled with the session's start and end in the device's local timezone and changed only through a date picker followed by a time picker. Saving SHALL write the changed values to the session and return the view to read-only showing them; cancelling SHALL discard all changes. Reps SHALL be whole numbers of at least 0 and weights numbers of at least 0; a blank or invalid entry SHALL block saving with a message. Clearing the feedback SHALL record no feedback. An end before the start, or an end in the future, SHALL block saving: none of the dates and none of the other edits SHALL be written, a toast SHALL state the reason, and the view SHALL stay in edit mode. The session's completion state SHALL NOT change, and an end time the user did not edit SHALL stay exactly as stored.
 
 #### Scenario: Edit and save
 - **WHEN** the user taps Edit, changes the reps of one set and the feedback of one exercise, and taps Save
 - **THEN** the view is read-only again showing the new values, and reopening the session shows them too
 
 #### Scenario: Cancel discards
-- **WHEN** the user taps Edit, changes a weight, and taps Cancel
-- **THEN** the view is read-only again showing the original values
+- **WHEN** the user taps Edit, changes a weight or the start date, and taps Cancel
+- **THEN** the view is read-only again showing the original values and dates
 
 #### Scenario: Invalid weight blocks saving
 - **WHEN** the user enters a weight that is not a number of at least 0 and taps Save
@@ -246,6 +270,30 @@ The Replay view SHALL offer an Edit action that makes each set's reps, each set'
 #### Scenario: Clearing feedback
 - **WHEN** the user empties an exercise's feedback and saves
 - **THEN** that exercise shows no feedback afterwards
+
+#### Scenario: Dates prefilled in local time
+- **WHEN** on a device in UTC+1 the user edits a session stored as started 2026-10-28T23:30:00Z
+- **THEN** the "Started" field shows 29 October 2026 at 00:30
+
+#### Scenario: Picking a date and time
+- **WHEN** the user taps the "Started" field
+- **THEN** a date picker opens and, once a date is chosen, a time picker opens; the field then shows the chosen local date and time
+
+#### Scenario: Dates edited and saved
+- **WHEN** the user sets "Started" to 20 October 18:00 and "Ended" to 20 October 19:15 and saves
+- **THEN** the screen header shows 20 October, the session appears on 20 October on the Progress calendar and no longer on its old day, and reopening it shows the same start and end
+
+#### Scenario: End before start
+- **WHEN** the user sets "Ended" earlier than "Started" and taps Save
+- **THEN** no date and no other edit is written, a toast says the session cannot end before it started, and the view stays in edit mode
+
+#### Scenario: Future end
+- **WHEN** the user sets "Ended" to a moment in the future and taps Save
+- **THEN** no date and no other edit is written, a toast says the end cannot be in the future, and the view stays in edit mode
+
+#### Scenario: Untouched dates are not rewritten
+- **WHEN** the user edits only a set's reps and saves
+- **THEN** the session's stored start and end are exactly as before
 
 ### Requirement: Graphs view
 The Graphs view SHALL show, in plan order inside a vertically scrollable list, one graph per exercise of the session, each in its own card. Each graph SHALL plot, per session of the exercise across every version of the plan chain (including sessions newer than the opened one) that started inside the graph's own window (see "Graph sliding window"), each at its chronological position on the x axis, two lines: a blue line for the average weight of the session's sets and a red line for the heaviest, with a legend and a weight axis labelled in kg. The weight axis SHALL start at the largest multiple of 5 kg strictly smaller than the lowest average weight plotted, or at 0 kg when that is less than 5 kg, which is the graph's baseline, and nothing SHALL be drawn below it; it SHALL top out at the smallest multiple of 5 kg strictly greater than the heaviest weight plotted, and SHALL be labelled only at its start, at that top value and halfway between them. No horizontal guide line SHALL be drawn besides the baseline. A graph's plot area is the rectangle in which points can be plotted: from the weight labels to the right end of the baseline, and from the top of the weight axis down to the baseline. Sessions SHALL NOT be drawn as dots, except: the opened session's points SHALL always be drawn as dots, bigger than other dots, in the same colour as their line, and are its only marking (no vertical line SHALL be drawn for it); and the selected session's points SHALL be drawn as dots while its tooltips are open. A session's red point SHALL be drawn 3 px above its true position only when the session's red and blue points are less than 3 px apart, so both stay visible where they coincide; when they are 3 px or more apart, the red point SHALL be drawn at its true position. The legend SHALL name only the two lines and SHALL NOT have a current-session entry. Parts of either line between points of the session's own plan version SHALL be solid and all other parts dotted. An exercise with no recorded sets in the chain SHALL show "No recorded weights yet" instead of a graph, and an exercise with a single plotted session SHALL show "Not enough data" instead (see "Graphs need two sessions"). In a graph that is not dense, tapping anywhere in its plot area SHALL select the session whose point is horizontally nearest to the tap, whatever its height and whatever line, if any, was tapped, and SHALL open both of its tooltips, each with its series and exact weight: the heaviest one right above the session's red point and the average one right below its blue point, placed as if that point itself had been tapped. When the session's two points are less than 24 px apart, or when the two tooltips placed that way would overlap each other or one of them would cover the session's other dot, they SHALL instead be stacked together, the heaviest one above the average one, right above the red point or right below the blue one. Tooltips SHALL be drawn entirely inside the plot area. Each graph SHALL have at most one session's tooltips open, and several graphs MAY have theirs open at the same time. A graph's tooltips SHALL close when its plot area is tapped again nearest to the selected session, or when its card is tapped outside the plot area (its title, legend or axis labels); tapping its plot area nearest to another session SHALL move them to that session. Tapping the list outside every card SHALL close the tooltips of every graph. A horizontal drag that starts anywhere in the plot area of a graph that is not dense SHALL select the session horizontally nearest to the finger and open its tooltips, whether or not the graph had tooltips open and wherever the drag started, then move the selection, with its dots and tooltips, to the session nearest to the finger as it moves; the selection SHALL stay where the drag ends. Vertical drags over a graph SHALL scroll the list. A horizontal swipe that starts in the plot area of a graph that is not dense SHALL NOT switch the session's tabs; one that starts anywhere else on the Graphs tab, including a graph's axis labels or the plot area of a dense graph, SHALL. Above the list, a single switch labelled "Include other versions" SHALL apply to every graph; it SHALL be on whenever the screen is opened. While it is off, each graph SHALL plot only the sessions of the opened session's own plan version, with the axis, the date labels and the cuts computed from those sessions only, and an exercise with recorded sets in the chain but none plotted SHALL show a message instead of a graph, as the graph period requirements describe. Changing the switch SHALL close the tooltips of every graph.

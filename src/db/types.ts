@@ -14,6 +14,8 @@ export interface ExerciseRow {
   id: number;
   name: string;
   tips: string | null;
+  /** Granularity of the exercise's weight slider, in weight units (> 0). */
+  slider_step: number;
 }
 
 export interface WorkoutExerciseRow {
@@ -59,7 +61,7 @@ export interface Tables {
 }
 
 /** A plan exercise joined with its Exercise row. */
-export type PlanExerciseRow = WorkoutExerciseRow & Pick<ExerciseRow, "name" | "tips">;
+export type PlanExerciseRow = WorkoutExerciseRow & Pick<ExerciseRow, "name" | "tips" | "slider_step">;
 
 /** A plan joined with its exercises, in position order. */
 export interface PlanWithExercises {

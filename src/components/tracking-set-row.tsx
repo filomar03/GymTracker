@@ -1,37 +1,69 @@
 import Slider from "@react-native-community/slider";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Platform, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler";
 
 import { Accent, Spacing } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
+import { sliderValueAt, type SliderRange } from "@/utils/slider";
 import { formatWeight, parseWeight } from "@/utils/weight";
 
-/** Slider granularity, in weight units. */
-const WEIGHT_STEP = 0.5;
+/** Thumb diameter (dp), above the platform default of about 20. */
+export const SLIDER_THUMB_SIZE = 28;
+/**
+ * Height (dp) of the slider's touch area. The native control only takes
+ * touches on its own ~18 dp (Android) and from the thumb (iOS), whatever its
+ * style says, so a gesture over this whole box drives it instead.
+ */
+export const SLIDER_HEIGHT = 56;
+/**
+ * Distance (dp) from each edge of the slider to the ends of its track: the
+ * thumb's centre at `min` and at `max`. Android's SeekBar pads 16 dp; iOS's
+ * thumb stops half its width in.
+ */
+export const SLIDER_TRACK_INSET = Platform.OS === "android" ? 16 : SLIDER_THUMB_SIZE / 2;
+
+/**
+ * Horizontal drags activate the slider; vertical ones fail it and scroll the
+ * screen, as on the progress graphs. Callbacks run on JS: each move sets
+ * React state anyway.
+ */
+const SLIDER_DRAG = {
+  activeOffsetX: [-10, 10] as [number, number],
+  failOffsetY: [-10, 10] as [number, number],
+  runOnJS: true,
+};
 
 export interface TrackingSetRowProps {
-  /** 1-based set index, shown as the label. */
+  /** 1-based set index, in the controls' accessibility labels. */
   setIdx: number;
   reps: number;
   /** Current weight (0 included). */
   weight: number;
-  /** Slider range. */
-  range: { min: number; max: number };
+  /** Slider range and granularity, in weight units. */
+  range: SliderRange;
   onRepsChange: (reps: number) => void;
   /**
    * Slider released, or a valid (≥ 0) weight typed on the tapped weight
    * label. The screen decides whether a typed value re-centres the range.
    */
   onWeightChange: (weight: number) => void;
+  /**
+   * The set is completed (recorded): its reps, slider and weight label are
+   * shown but ignore input.
+   */
+  readOnly?: boolean;
 }
 
 /**
- * One set of the tracking screen: set label, reps with −/+ (min 0), and the
- * weight as a slider (live value while sliding, reported on release).
+ * One set of the tracking screen (its number is in the exercise card's
+ * header): reps with −/+ (min 0), and the
+ * weight as a slider (live value while sliding, reported on release). The
+ * slider is dragged from anywhere in its 56 dp row (R-CMP-SLIDER).
  * Tapping the weight label swaps it for a numeric field holding the current
  * weight; submit / blur reports it and returns to the label. Invalid input is
- * ignored.
+ * ignored. A read-only row shows the same values with every control disabled.
  */
 export function TrackingSetRow({
   setIdx,
@@ -40,6 +72,7 @@ export function TrackingSetRow({
   range,
   onRepsChange,
   onWeightChange,
+  readOnly = false,
 }: TrackingSetRowProps) {
   const theme = useTheme();
   // The slider's live value while the thumb is being dragged.
@@ -79,16 +112,15 @@ export function TrackingSetRow({
   return (
     <View style={styles.row}>
       <View style={styles.header}>
-        <ThemedText style={styles.setLabel}>Set {setIdx}</ThemedText>
         <View style={styles.reps}>
           <Pressable
             accessibilityLabel={`Fewer reps for set ${setIdx}`}
-            disabled={reps <= 0}
+            disabled={readOnly || reps <= 0}
             onPress={() => onRepsChange(reps - 1)}
             style={({ pressed }) => [
               styles.stepButton,
               { borderColor: theme.textSecondary },
-              (pressed || reps <= 0) && { opacity: 0.4 },
+              (pressed || readOnly || reps <= 0) && { opacity: 0.4 },
             ]}
           >
             <ThemedText style={styles.stepLabel}>−</ThemedText>
@@ -96,11 +128,12 @@ export function TrackingSetRow({
           <ThemedText style={styles.repsLabel}>{reps} reps</ThemedText>
           <Pressable
             accessibilityLabel={`More reps for set ${setIdx}`}
+            disabled={readOnly}
             onPress={() => onRepsChange(reps + 1)}
             style={({ pressed }) => [
               styles.stepButton,
               { borderColor: theme.textSecondary },
-              pressed && { opacity: 0.4 },
+              (pressed || readOnly) && { opacity: 0.4 },
             ]}
           >
             <ThemedText style={styles.stepLabel}>+</ThemedText>
@@ -112,12 +145,14 @@ export function TrackingSetRow({
         <WeightSlider
           min={range.min}
           max={range.max}
-          value={weight}
+          step={range.step}
+          value={shownWeight}
           trackColor={theme.textSecondary}
+          disabled={readOnly}
           onSliding={setSliding}
           onRelease={handleRelease}
         />
-        {typing ? (
+        {typing && !readOnly ? (
           <TextInput
             value={text}
             onChangeText={setText}
@@ -137,10 +172,11 @@ export function TrackingSetRow({
         ) : (
           <Pressable
             accessibilityLabel={`Type weight for set ${setIdx}`}
+            disabled={readOnly}
             onPress={startTyping}
             hitSlop={8}
           >
-            <ThemedText style={[styles.weightLabel, styles.weightTappable]}>
+            <ThemedText style={[styles.weightLabel, !readOnly && styles.weightTappable]}>
               {formatWeight(shownWeight)}
             </ThemedText>
           </Pressable>
@@ -153,42 +189,100 @@ export function TrackingSetRow({
 interface WeightSliderProps {
   min: number;
   max: number;
+  step: number;
+  /** The weight shown: the live value while dragging, else the stored one. */
   value: number;
   trackColor: string;
-  /** Live value while the thumb is dragged (must be stable). */
-  onSliding: (value: number) => void;
-  /** Thumb released (must be stable). */
+  /** Drags and the native control's own adjustments are ignored. */
+  disabled: boolean;
+  /** Live value while dragging, null when a drag is cancelled (must be stable). */
+  onSliding: (value: number | null) => void;
+  /** Drag released, or the native control adjusted and let go (must be stable). */
   onRelease: (value: number) => void;
 }
 
 /**
- * The native slider, isolated so it re-renders only when its range, value or
- * colour change: not on live-label updates, timer ticks or parent renders.
- * `value` is clamped into the range and never non-finite, so the native side
- * only ever receives a position it can show.
+ * The weight slider, isolated so it re-renders only when its range, value or
+ * colour change: not on timer ticks or parent renders. A horizontal drag
+ * anywhere in its 56 dp box moves the value to the finger's position on the
+ * track, in the native control's own steps; the native slider under it takes
+ * no touches and only shows the value (its accessibility actions still
+ * report through `onSliding` / `onRelease`). `value` is clamped into the
+ * range and never non-finite, so the native side only ever receives a
+ * position it can show.
  */
 const WeightSlider = memo(function WeightSlider({
   min,
   max,
+  step,
   value,
   trackColor,
+  disabled,
   onSliding,
   onRelease,
 }: WeightSliderProps) {
   const position = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
+
+  // Read by the drag callbacks, which are rebuilt only when `disabled`
+  // changes, so the renders a drag causes never rebuild the active gesture.
+  const latest = useRef({ range: { min, max, step }, disabled, onSliding, onRelease });
+  useEffect(() => {
+    latest.current = { range: { min, max, step }, disabled, onSliding, onRelease };
+  });
+  const width = useRef(0);
+  // The value under the finger during a drag, null outside one.
+  const dragged = useRef<number | null>(null);
+
+  const gesture = usePanGesture(
+    useMemo<PanGestureConfig>(() => {
+      const follow = (x: number) => {
+        if (latest.current.disabled) return;
+        const next = sliderValueAt(x, width.current, SLIDER_TRACK_INSET, latest.current.range);
+        if (next === dragged.current) return;
+        dragged.current = next;
+        latest.current.onSliding(next);
+      };
+      return {
+        ...SLIDER_DRAG,
+        enabled: !disabled,
+        onActivate: (e) => follow(e.x),
+        onUpdate: (e) => follow(e.x),
+        onDeactivate: (e) => {
+          const released = dragged.current;
+          dragged.current = null;
+          if (released === null) return;
+          if (e.canceled) latest.current.onSliding(null);
+          else latest.current.onRelease(released);
+        },
+      };
+    }, [disabled]),
+  );
+
   return (
-    <Slider
-      style={styles.slider}
-      minimumValue={min}
-      maximumValue={max}
-      step={WEIGHT_STEP}
-      value={position}
-      onValueChange={onSliding}
-      onSlidingComplete={onRelease}
-      minimumTrackTintColor={Accent}
-      maximumTrackTintColor={trackColor}
-      thumbTintColor={Accent}
-    />
+    <GestureDetector gesture={gesture}>
+      <View
+        style={styles.slider}
+        onLayout={(event) => {
+          width.current = event.nativeEvent.layout.width;
+        }}
+      >
+        <View pointerEvents="none">
+          <Slider
+            minimumValue={min}
+            maximumValue={max}
+            step={step}
+            value={position}
+            disabled={disabled}
+            thumbSize={SLIDER_THUMB_SIZE}
+            onValueChange={onSliding}
+            onSlidingComplete={onRelease}
+            minimumTrackTintColor={Accent}
+            maximumTrackTintColor={trackColor}
+            thumbTintColor={Accent}
+          />
+        </View>
+      </View>
+    </GestureDetector>
   );
 });
 
@@ -199,10 +293,7 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-  },
-  setLabel: {
-    fontWeight: "600",
+    justifyContent: "center",
   },
   reps: {
     flexDirection: "row",
@@ -233,7 +324,8 @@ const styles = StyleSheet.create({
   },
   slider: {
     flex: 1,
-    height: 40,
+    height: SLIDER_HEIGHT,
+    justifyContent: "center",
   },
   weightLabel: {
     minWidth: 48,

@@ -49,6 +49,18 @@ function chainSetsFrom(chainIds: number[], exerciseId: number): ChainQuery {
 }
 
 /**
+ * Like `chainSetsFrom`, without the sets that were not performed: 0 reps,
+ * which is how completing a session early stores the sets left (at their
+ * seed). The graph reads use it, so such sets neither move a session's
+ * average or heaviest weight nor make an exercise count as tracked; seeds
+ * still read every set, so an unperformed set carries its weight forward.
+ */
+function performedSetsFrom(chainIds: number[], exerciseId: number): ChainQuery {
+  const { from, params } = chainSetsFrom(chainIds, exerciseId);
+  return { from: `${from}\n       AND ss.reps > 0`, params };
+}
+
+/**
  * Most recent recorded weight per set index of `exerciseId` across `chainIds`.
  * Seeds come from completed sessions only (a session in progress never seeds
  * itself), 0 weights included: for each set index the newest session that
@@ -89,9 +101,9 @@ export function lastFeedbackIn(chainIds: number[], exerciseId: number): string |
 }
 
 /**
- * Every set of `exerciseId` across the whole chain of `planId` (any
- * version, matched by `exercise_id`), oldest session first, 0 weights
- * included. Each point carries the plan version that owns it so the graph can
+ * Every performed set (reps > 0) of `exerciseId` across the whole chain of
+ * `planId` (any version, matched by `exercise_id`), oldest session first, 0
+ * weights included. Each point carries the plan version that owns it so the graph can
  * draw the plan's own version solid and the rest of the chain dotted. Only
  * completed sessions contribute: a session in progress appears once completed.
  * With `range`, only sessions that started inside `[start, end)` contribute
@@ -104,7 +116,7 @@ export function getExerciseHistory(
 ): ExerciseProgressPoint[] {
   const chainIds = getChainIds(planId);
   if (chainIds.length === 0) return [];
-  const { from, params } = chainSetsFrom(chainIds, exerciseId);
+  const { from, params } = performedSetsFrom(chainIds, exerciseId);
   // Text bounds compare as instants: the only writer of `started_at`
   // (`startSession`) stores `toISOString()`, and no seed path writes sessions.
   const inRange = range ? " AND s.started_at >= ? AND s.started_at < ?" : "";
@@ -118,14 +130,14 @@ export function getExerciseHistory(
 }
 
 /**
- * Whether `exerciseId` has any recorded set in a completed session of
+ * Whether `exerciseId` has any performed set (reps > 0) in a completed session of
  * `planId`'s chain, whatever the date: tells "nothing in the range" from
  * "nothing at all".
  */
 export function hasExerciseHistory(planId: number, exerciseId: number): boolean {
   const chainIds = getChainIds(planId);
   if (chainIds.length === 0) return false;
-  const { from, params } = chainSetsFrom(chainIds, exerciseId);
+  const { from, params } = performedSetsFrom(chainIds, exerciseId);
   return (
     get<{ found: number }>(
       `SELECT 1 AS found
@@ -138,7 +150,7 @@ export function hasExerciseHistory(planId: number, exerciseId: number): boolean 
 
 /**
  * `started_at` of the most recent completed session of any version of
- * `planId`'s chain with a recorded set of `exerciseId` that started after
+ * `planId`'s chain with a performed set (reps > 0) of `exerciseId` that started after
  * `afterIso` and no later than `untilIso`, or null when there is none.
  */
 export function getLatestExerciseSessionStart(
@@ -149,7 +161,7 @@ export function getLatestExerciseSessionStart(
 ): string | null {
   const chainIds = getChainIds(planId);
   if (chainIds.length === 0) return null;
-  const { from, params } = chainSetsFrom(chainIds, exerciseId);
+  const { from, params } = performedSetsFrom(chainIds, exerciseId);
   return (
     get<{ latest: string | null }>(
       `SELECT MAX(s.started_at) AS latest

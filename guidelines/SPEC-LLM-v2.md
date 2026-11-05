@@ -39,7 +39,7 @@ domain rules) · §3 Mechanisms (cross-cutting behaviour) · §4 Screens ·
 
 ```
 WorkoutPlan      id, title, parent_id (UNIQUE, self-ref, nullable), hidden (0|1)
-Exercise         id, name, tips (nullable)
+Exercise         id, name, tips (nullable), slider_step (> 0, default 0.5)
 WorkoutExercise  id, exercise_id, workout_id, position, sets, reps, rest_secs
                  UNIQUE (workout_id, position)
 Session          id, workout_id, started_at, ended_at (nullable)
@@ -52,9 +52,16 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-DB-TIME: Timestamps are stored as UTC ISO-8601 instants and nothing else.
   Everything the user sees, and every "which day" decision, uses the device's
   current local timezone (R-SES-DAY).
-- R-DB-WEIGHT: `SessionSet.weight` always holds a finite weight ≥ 0, set when
-  the session starts; 0 is a recorded weight like any other (no "not
-  recorded" value). Weights are stored rounded to 3 decimals.
+- R-DB-SLIDER-STEP: `Exercise.slider_step` is the granularity of that
+  exercise's weight slider (R-TRK-4), in weight units: a finite number > 0,
+  0.5 unless set otherwise. Like tips it belongs to the `Exercise`, so every
+  plan using the exercise shares it. A database created before the column
+  existed gains it on first use, every existing exercise reading 0.5.
+- R-DB-WEIGHT: `SessionSet.weight` always holds a finite weight ≥ 0; 0 is a
+  recorded weight like any other (no "not recorded" value). Weights are
+  stored rounded to 3 decimals. A `SessionSet` row exists only once its set
+  is stored (R-SES-RECORD, R-SES-COMPLETE): a completed session holds every
+  set of its exercises, one in progress the sets performed so far, in order.
 - R-DB-EXERCISE: `Exercise` rows are the identity of an exercise **by name**
   and MAY be shared by any number of plans, in the same chain or not.
   `WorkoutExercise` rows are never shared: every plan version owns its own.
@@ -86,7 +93,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-PLAN-VALIDATE: Create and modify MUST reject, persisting nothing, and
   regardless of the caller (R-LAYER-2): blank title; empty exercise list;
   blank exercise name; sets or reps not a positive integer; rest negative or
-  not an integer. Title and names are trimmed.
+  not an integer; slider step not a finite number > 0. Title and names are
+  trimmed.
 - R-PLAN-MODIFY: Only the active tail can be modified.
   - Exercise list changed → **modify-as-clone**: insert a clone as active
     child of the original and hide the original. A change of the list means
@@ -94,8 +102,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
     renamed, or any exercise's **sets, reps or rest** changed. Past sessions
     stay on the original.
   - Only the title changed → update in place; no clone.
-  - Only tips changed → update the shared `Exercise` rows (R-DB-EXERCISE); no
-    clone.
+  - Only tips and/or slider steps changed → update the shared `Exercise`
+    rows (R-DB-EXERCISE, R-DB-SLIDER-STEP); no clone. With a list change,
+    the shared rows are updated too.
   - A version's exercises are matched to `Exercise` rows by name.
 - R-PLAN-DELETE: One user action; the UI never shows soft vs hard. Only the
   active tail can be deleted.
@@ -123,9 +132,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SES-START: Starting a session is allowed only for an active plan and only
   when no session is in progress (R-INV-4). It atomically creates the
   session (`ended_at` NULL), one session exercise per plan exercise in plan
-  order with feedback prefilled per R-SES-FEEDBACK, and one session set per
-  set (1..n) with the target reps and, as weight, the set's seed
-  (R-SES-SEED) or 0 when it has none.
+  order with feedback prefilled per R-SES-FEEDBACK, and **no session set**:
+  sets are stored as they are performed (R-SES-RECORD) or on completion
+  (R-SES-COMPLETE).
 - R-SES-DAY: A session belongs to the local calendar day of its start, never
   to the UTC date of the stored text (00:30 on 29 Oct in UTC+1 belongs to
   29 Oct).
@@ -135,29 +144,40 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SES-FEEDBACK: The feedback prefill of E is the feedback of E in the
   chain's most recent **completed** session containing E, even when that
   value is empty (a cleared feedback stays cleared).
-- R-SES-RECORD: Reps (integer ≥ 0) and weight (finite ≥ 0, 0 included) can be
-  written to any set of an in-progress or completed session, any number of
-  times. Feedback likewise; empty or whitespace-only text is stored as
+- R-SES-RECORD: A set of an in-progress session is stored by inserting it
+  with its reps (integer ≥ 0) and weight (finite ≥ 0, 0 included), strictly
+  in order: every earlier set of the exercise and every set of the exercises
+  before it must already be stored; a gap, a set already stored or an index
+  outside the exercise's set count is rejected. A stored set's reps and
+  weight can then be rewritten any number of times (Replay, R-SESS-4).
+  Feedback can be written any number of times; empty or whitespace-only text is stored as
   empty. The start and end of a **completed** session can be rewritten too;
   a session that does not exist or is in progress, a value that is not a
   stored-form instant (R-DB-TIME), an end before the start and an end after
   the current time are rejected. A new start moves the session to the local
   day of that start in every date-based read (R-SES-DAY). Invalid values are
   rejected and nothing is written.
-- R-SES-COMPLETE: Completing sets the end time to now. Completing a completed
-  session keeps its original end time.
+- R-SES-COMPLETE: Completing first stores, in order, every set not yet
+  stored with **0 reps** ("not performed") and a weight given by the caller
+  for that set, else its seed (R-SES-SEED), else 0; then it sets the end time
+  to now; all in one transaction. The home completion (R-HOME-7) gives no
+  weights, so those sets get their seeds. Completing a completed session
+  changes nothing and keeps its original end time.
 - R-SES-DELETE: Deleting a session removes it with its exercises and sets,
   then applies R-PLAN-DEFERRED to its plan. Discarding the in-progress
   session is a delete.
-- R-SES-HISTORY: The history of exercise E for plan P contains every set of E
-  (0 weights included) in the **completed** sessions of every version of P's
+- R-SES-HISTORY: The history of exercise E for plan P contains every
+  performed set of E (reps > 0; 0 weights included) in the **completed** sessions of every version of P's
   chain, oldest first, each tagged with its plan version. Other chains are
   excluded even when an exercise name matches. An in-progress session
   contributes nothing until completed. The read MAY take a date range, from
   one local calendar day to another, both included: only sets of sessions
   that started inside it are returned (a session belongs to its local day,
   R-SES-DAY; 23:30 on the last day is inside). Without a range, every set of
-  the chain is returned.
+  the chain is returned. Sets with 0 reps (not performed, R-SES-COMPLETE) are
+  left out of the history and of the reads built on it (whether E has any
+  history, the latest session in a window), so completing early never draws
+  sets that were not lifted; seeds (R-SES-SEED) still read them.
 - R-SES-PROGRESS-READS: Day and month reads of sessions (which days of a
   month have sessions; which sessions a day has) consider completed sessions
   only and group by local day (R-SES-DAY), including sessions of archived
@@ -210,40 +230,57 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   it is idle, no timer is running or ringing, and every timer above it on the
   screen (earlier sets, earlier exercises) is done or skipped. A done or
   skipped timer never restarts.
-- R-TRK-10: A set is completed when its timer reaches zero or is skipped; at
-  that moment the displayed reps **and** weight are written (an untouched
-  seed or 0 included). Sets stay editable before and after completion; edits
-  are written immediately (R-SES-RECORD).
+- R-TRK-10: A set is completed when its timer reaches zero (ringing included)
+  or is skipped; at that moment the displayed reps **and** weight are stored
+  (R-SES-RECORD; an untouched seed or 0 included). Before that, reps and
+  weight edits are kept on screen only and nothing is written; leaving the
+  screen drops them (the set shows its seed again), except for a set whose
+  timer is running, which keeps them until it is stored. A completed set is
+  **read-only** on the tracking screen: its − / +, slider and weight label
+  ignore input (corrections go through Replay, R-SESS-4).
 - R-TRK-11: Reaching zero in the foreground rings: repeating vibration, **no
   sound**. Ringing ends on `"Stop"`, volume-down (Android; the volume does
   not change), the app leaving the foreground, or leaving the tracking
   screen. A timer that reached zero while the app or screen was away
   finishes as done without ringing.
-- R-TRK-12: Timer state is kept in memory per session while the app process
-  lives; it is lost when the app restarts (timers return to idle; recorded
-  values are kept).
+- R-TRK-12: Progress comes from the database: on opening, a stored set counts
+  as completed (its timer done, read-only) and an unstored one as open (idle),
+  so the next timer is startable at once, also after an app restart or when
+  timers were never used. Only a running or ringing timer, and the values
+  shown, are kept in memory while the app process lives; a timer running when
+  the app is killed returns to idle with its set unstored.
 
 ### 3.4 Weight input rules
 
-- R-TRK-4: Every set offers a weight slider with step 0.5 and a range of
-  seed × 0.5 … seed × 1.5 (0 … 100 for a seed of 0 and for a set without
-  history, whose weight starts at 0), starting at the stored weight; the
-  value is recorded when the slider is released.
+- R-TRK-4: Every set offers a weight slider starting at its weight (the
+  stored one, else the seed, else 0); the value is set when the slider is
+  released, and stored when the set is completed (R-TRK-10).
+  - Seed > 0: step = the exercise's slider step (R-DB-SLIDER-STEP), range =
+    seed − 10 steps … seed + 10 steps, the lower bound never below 0 (seed
+    100, step 0.5 → 95 … 105; seed 3 → 0 … 8). Bounds are rounded to 3
+    decimals.
+  - No seed (a set without history, whose weight starts at 0, or a seed of
+    0): 0 … 100 in steps of 1, whatever the exercise's slider step.
 - R-TRK-5 (cascade): the first weight change of set 1 of an exercise during a
-  screen visit, when set 1 has no history, records the value for set 1 and
-  every set without history below it, which also take its range. Any other
-  weight change records only that set. Sets with history never receive a
+  screen visit, when set 1 has no history, sets the value for set 1 and
+  every set without history below it, which also take its range and step.
+  Any other
+  weight change sets only that set. Nothing is written: each set is stored
+  with the value it shows when its own timer is consumed (R-TRK-10). Sets with history never receive a
   cascade. Leaving the screen and returning lets set 1 cascade again.
 - R-TRK-6 (typed weight): tapping the weight label turns it into a text
   field holding the current weight. A valid weight ≥ 0 (0 included) is
-  recorded; inside the current range the range is kept, a weight outside it
-  becomes the seed and the range re-centres on it (cascading only when
-  R-TRK-5 applies). Invalid input records nothing and keeps the old weight.
+  set; inside the current range the range is kept, a weight outside it
+  becomes the seed and the range is recomputed from it by R-TRK-4, with the
+  exercise's slider step (seed 80, step 0.5: 75 … 85; typing 140 → 135 …
+  145; typing 0 → 0 … 100 in steps of 1), cascading only when R-TRK-5
+  applies. Invalid input changes nothing and keeps the old weight.
 
 ### 3.5 In-progress session handling
 
 - R-HOME-7: In-progress choice: Resume (open its tracking screen), Complete
-  (R-SES-COMPLETE), Discard (asks `"Discard this session?"`, then
+  (R-SES-COMPLETE with no weights: every unstored set is stored with 0 reps
+  and its seed), Discard (asks `"Discard this session?"`, then
   R-SES-DELETE). It is shown on plan-card tap while a session is in progress
   and on Resume-card hold. It MUST NOT be shown automatically (launch,
   focus).
@@ -252,9 +289,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 ### 3.6 Known limitations
 
-- Timer state does not survive an app restart (R-TRK-12); a set whose timer
-  was running when the app was killed keeps only values written by edits or
-  seeded at start.
+- A timer running when the app is killed is lost (R-TRK-12): its set reopens
+  unstored, at its seed, and its edits are gone.
+- A set whose alarm rings while the user views another set of that exercise
+  shows no Stop button: volume-down, leaving the app or the screen, or
+  stepping back to that set ends the alarm (R-TRK-11, R-TRK-15).
 - A forgotten weight on a set without history is saved as 0 and seeds 0 next
   time; the Complete prompt (R-TRK-14) is the only safeguard.
 - The service layer is synchronous; async is a future item.
@@ -286,8 +325,13 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 ### 4.2 Create [built]
 
-- R-CREATE-1: Form: title; exercise rows with name, tips (optional), sets,
-  reps, rest seconds; add and remove rows; starts with one empty row.
+- R-CREATE-1: Form: title; exercise rows with name, tips (optional), slider
+  step, sets, reps, rest seconds; add and remove rows; starts with one empty
+  row. A row's slider step starts at 0.5. When a row's name is committed
+  (editing ends) and matches, after trimming, a stored exercise, the step is
+  filled with that exercise's slider step, unless the user typed in the step
+  field; a name matching nothing leaves the field as it is. A blank,
+  non-numeric or ≤ 0 step is rejected on save (R-PLAN-VALIDATE).
 - R-CREATE-2: Rows are reorderable by dragging; the saved order is the
   displayed order.
 - R-CREATE-3: Save → R-PLAN-CREATE; on a validation error show a message and
@@ -295,8 +339,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 ### 4.3 Edit [built]
 
-- R-EDIT-1: The create form prefilled with the plan; same reordering and
-  validation. Save → R-PLAN-MODIFY, then leave the screen.
+- R-EDIT-1: The create form prefilled with the plan, each row's slider step
+  from its exercise; same reordering, validation and step prefill on a
+  committed name. Save → R-PLAN-MODIFY, then leave the screen.
 - R-EDIT-2: Plan missing or archived → `"This plan can't be edited"` and no
   form. The UI offers no path to edit an archived plan; the guard covers
   direct links.
@@ -324,22 +369,37 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - R-TRK-1: Opens the in-progress session of the routed plan; it never starts a
   session. No such session → `"No session in progress for this plan"`.
-  Resuming shows the values already recorded.
-- R-TRK-2: One card per exercise: name, tips once (when present), the sets,
-  a feedback field.
-- R-TRK-3: Reps label starting at the stored reps (target on a new session)
-  with − / + buttons; minimum 0; every change is recorded immediately.
+  Resuming shows the values already recorded, read-only, and opens each card
+  on its first unstored set (R-TRK-12, R-TRK-15).
+- R-TRK-2: One card per exercise: name, tips once (when present), **one set
+  at a time** (R-TRK-15), a feedback field below it.
+- R-TRK-3: Reps label starting at the stored reps (the target for a set not
+  yet stored) with − / + buttons; minimum 0; a change is kept on screen until
+  the set is completed (R-TRK-10); read-only once it is.
 - Weight per set: R-TRK-4/5/6 (§3.4). Rest timers: R-TRK-7/8/10/11/12 (§3.3),
   displayed per R-CMP-TIMER.
 - R-TRK-13 (feedback): shows the session's feedback (prefilled at start);
   edits are recorded when editing ends and again on Complete (the field may
   still be focused); a clear button empties it and records empty; an
   untouched prefill stays recorded as-is.
-- R-TRK-14 (complete): a bottom Complete button. If any timer is neither done
-  nor skipped, ask `"Complete workout?"` first, stating how many; cancelling
-  changes nothing. Weights are not checked. On completion → R-SES-COMPLETE
-  and the user leaves the tracking screen. Complete writes no set values
-  itself.
+- R-TRK-14 (complete): a bottom Complete button. If any set is not stored,
+  ask `"Complete workout?"` first, stating how many (`"N sets haven't been
+  recorded. They are saved with 0 reps."`); cancelling changes nothing.
+  Weights are not checked. On completion → R-SES-COMPLETE with the weight
+  each unstored set shows (its seed when untouched, else 0), so those sets
+  are stored with 0 reps, and the user leaves the tracking screen.
+- R-TRK-15 (set carousel): each card shows a header `"Set k / n"` (the shown
+  set and the exercise's set count) with a previous and a next arrow, then
+  that set's reps, weight slider and rest timer; no other set's controls.
+  The card opens on its first set not completed, or on its last set when all
+  are. The previous arrow is disabled on set 1, the next on the last set; an
+  arrow shows the neighbouring set with a horizontal slide (forward from the
+  right, back from the left). Changing the shown set changes no timer, value
+  or other card; a set stepped to ahead keeps its timer locked (R-TRK-8) and
+  stays editable. When the shown set's timer is skipped or done (the alarm
+  stopped, or it ended while the screen was away) the card slides to the
+  next set; not while it runs or rings, not on the last set, and not when
+  the user is viewing a different set from the one whose timer ended.
 
 ### 4.6 Progress — calendar [built]
 
@@ -358,7 +418,7 @@ Only completed sessions count and are listed.
 
 - R-DAY-1: Exactly one session that day → open its detail directly.
 - R-DAY-2: Two or more → one card each with workout title, start time and
-  duration; tap → its detail, in place of the day screen: Back returns to
+  duration (`"N min"`, N ≥ 1, rounded; no `"≈"`, it is recorded); tap → its detail, in place of the day screen: Back returns to
   the calendar.
 - R-DAY-3: Long-press a card → confirm → R-SES-DELETE; the list reloads in
   place (an empty day shows "No sessions on this day").
@@ -434,6 +494,12 @@ Reachable only for completed sessions.
   removed."`, destructive `"Delete"`) → R-SES-DELETE → the Progress calendar
   is shown, also when opened from a day screen (which is closed too).
   Cancel changes nothing; a failed delete shows its error and stays.
+- R-SESS-7 (header): under the title, one line `"<date> · <start time> ·
+  <duration>"` in the device's local timezone (R-DB-TIME), e.g. `"Thu 29 Oct
+  2026 · 14:32 · 45 min"`: the start time and the duration (end − start,
+  whole minutes, at least 1) in the same formats as the day screen's cards
+  (R-DAY-2). After a Replay date edit (R-SESS-4) it shows the saved values. A
+  session without an end (unreachable, R-PROG-2b) shows no duration.
 
 ---
 
@@ -466,6 +532,8 @@ Reachable only for completed sessions.
 
 - Behaviour defined by R-TRK-4/5/6; the live value follows the thumb while
   sliding and the label is tappable to type a value.
+- The thumb's touch target is larger than the platform default, so a drag
+  pressed slightly off the visible thumb still starts.
 
 ### 5.4 R-CMP-DIALOG — In-app dialog [built]
 

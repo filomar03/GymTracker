@@ -1,4 +1,7 @@
 import {
+  durationSeconds,
+  formatDuration,
+  formatStartTime,
   addMonths,
   dateKey,
   atLocalDateTime,
@@ -201,5 +204,44 @@ describe("picked local dates and times", () => {
       const time = new Date("2026-03-03T12:45:17.123Z"); // 18:15 in Kolkata.
       expect(atLocalDateTime(day, time).toISOString()).toBe("2026-10-21T12:45:00.000Z");
     });
+  });
+});
+
+describe("session start and duration", () => {
+  test("U-31 R-DB-TIME R-SESS-7: formatStartTime shows the local time of day of a stored instant", async () => {
+    await withTimeZone("Europe/Rome", () => {
+      expect(formatStartTime("2026-10-29T13:32:10.000Z")).toBe("14:32");
+    });
+    expect(formatStartTime("2026-10-29T13:32:10.000Z")).toBe("13:32");
+  });
+
+  test.each([
+    ["2026-10-29T13:32:00.000Z", "2026-10-29T14:17:00.000Z", 2700],
+    ["2026-10-29T13:32:00.000Z", "2026-10-29T13:32:20.500Z", 20.5],
+    ["2026-10-29T13:32:00.000Z", "2026-10-29T13:32:00.000Z", 0],
+    ["2026-10-29T13:32:00.000Z", "2026-10-29T13:31:00.000Z", 0],
+  ])("U-31 R-SESS-7: durationSeconds(%s, %s) is %d", (start, end, seconds) => {
+    expect(durationSeconds(start, end)).toBe(seconds);
+  });
+
+  test("U-31 R-SESS-7: durationSeconds is undefined without an end or for an unparsable instant", () => {
+    expect(durationSeconds("2026-10-29T13:32:00.000Z", null)).toBeUndefined();
+    expect(durationSeconds("garbage", "2026-10-29T13:32:00.000Z")).toBeUndefined();
+  });
+
+  test.each([
+    [0, "1 min"],
+    [29, "1 min"],
+    [90, "2 min"],
+    [2700, "45 min"],
+    [-30, "1 min"],
+  ])("U-31 R-SESS-7 R-DAY-2: formatDuration(%d) is %s, without the estimate's ≈", (seconds, text) => {
+    expect(formatDuration(seconds)).toBe(text);
+  });
+
+  test("U-31 R-SESS-7: a sub-minute session reads as at least 1 minute, and the seconds are not rounded before the minutes", () => {
+    expect(formatDuration(durationSeconds("2026-10-29T13:32:00.000Z", "2026-10-29T13:32:20.000Z")!)).toBe("1 min");
+    // 89.6 s: rounding the seconds first would give 90 s → "2 min"; the day card shows "1 min".
+    expect(formatDuration(durationSeconds("2026-10-29T13:32:00.000Z", "2026-10-29T13:33:29.600Z")!)).toBe("1 min");
   });
 });

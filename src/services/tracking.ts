@@ -12,9 +12,11 @@
  *   (fixed width, so comparing the text compares the instants) and leave the
  *   service unchanged. A session's day is the local calendar day (device
  *   timezone) of its `started_at`, never the UTC date in the text.
- * - Every `SessionSet` holds a weight from the moment its session starts (the
- *   history seed, else 0); 0 is a recorded weight like any other and counts
- *   as history. Weights are stored rounded to 3 decimals.
+ * - A `SessionSet` row exists only once its set was performed: the screen
+ *   records it (`recordSet`) when the set's rest timer is consumed, strictly in
+ *   order, and completing a session fills the sets still missing with 0 reps.
+ *   0 is a recorded weight like any other and counts as history. Weights are
+ *   stored rounded to 3 decimals.
  */
 import { all, get, run, transaction } from "@/db/client";
 import {
@@ -87,9 +89,8 @@ export function sessionInProgress(): InProgressSession | null {
  * Start tracking an active plan and return the new session id.
  *
  * The session mirrors the plan: one SessionExercise per plan exercise in
- * position order, and one SessionSet per set (`set_idx` 1..n) carrying the
- * target reps and that set's history seed as its weight (R-SES-SEED, 0
- * included), or 0 when it has none. Each SessionExercise starts
+ * position order, and no SessionSet: sets are written as they are performed
+ * (`recordSet`) or when the session is completed. Each SessionExercise starts
  * with the chain's last feedback for that exercise, so a prefilled value the
  * user never touches is persisted as-is, and clearing it stays distinguishable
  * from never having edited it. Everything is written in one transaction.
@@ -118,20 +119,11 @@ export function startSession(planId: number): number {
       ended_at: null,
     });
     for (const exercise of found.exercises) {
-      const seeds = lastWeightsBySet(chainIds, exercise.exercise_id);
-      const sessionExerciseId = insertRow("SessionExercise", {
+      insertRow("SessionExercise", {
         session_id: sessionId,
         wk_ex_id: exercise.id,
         feedback: lastFeedbackIn(chainIds, exercise.exercise_id),
       });
-      for (let setIdx = 1; setIdx <= exercise.sets; setIdx++) {
-        insertRow("SessionSet", {
-          sess_ex_id: sessionExerciseId,
-          set_idx: setIdx,
-          reps: exercise.reps,
-          weight: seeds.get(setIdx) ?? 0,
-        });
-      }
     }
     return sessionId;
   });
@@ -160,6 +152,94 @@ function findSessionExerciseId(sessionId: number, position: number): number {
   return row.id;
 }
 
+/** A session's exercises in plan order, with their set count and stored set indexes. */
+interface SessionExerciseSets {
+  sessionExerciseId: number;
+  exerciseId: number;
+  sets: number;
+  stored: Set<number>;
+}
+
+function sessionExerciseSets(sessionId: number): SessionExerciseSets[] {
+  const exercises = all<{ id: number; exercise_id: number; sets: number }>(
+    `SELECT se.id, we.exercise_id, we.sets
+     FROM SessionExercise se
+     JOIN WorkoutExercise we ON we.id = se.wk_ex_id
+     WHERE se.session_id = ?
+     ORDER BY we.position ASC, se.id ASC`,
+    [sessionId],
+  );
+  return exercises.map((exercise) => ({
+    sessionExerciseId: exercise.id,
+    exerciseId: exercise.exercise_id,
+    sets: exercise.sets,
+    stored: new Set(
+      all<{ set_idx: number }>("SELECT set_idx FROM SessionSet WHERE sess_ex_id = ?", [exercise.id]).map(
+        (row) => row.set_idx,
+      ),
+    ),
+  }));
+}
+
+/** Throws unless `reps` is a whole number ≥ 0 and `weight` a finite number ≥ 0. */
+function checkSetValues(reps: number | undefined, weight: number | undefined): void {
+  if (reps !== undefined && (!Number.isInteger(reps) || reps < 0)) {
+    throw new Error(`Reps must be a whole number of 0 or more, got ${reps}`);
+  }
+  if (weight !== undefined && (!Number.isFinite(weight) || weight < 0)) {
+    throw new Error(`Weight must be 0 or more, got ${weight}`);
+  }
+}
+
+/**
+ * Store the next performed set of an in-progress session: set `setIdx`
+ * (1-based) of the exercise at `position` (1-based, plan order), with `reps`
+ * and `weight` (stored rounded to 3 decimals). Sets are stored strictly in
+ * order: every earlier set of the exercise, and every set of the exercises
+ * before it, must already be stored. Throws, writing nothing, on an unknown or
+ * completed session, an unknown exercise, an index outside the exercise's set
+ * count, a set already stored, a gap, or an invalid value.
+ */
+export function recordSet(
+  sessionId: number,
+  position: number,
+  setIdx: number,
+  reps: number,
+  weight: number,
+): void {
+  checkSetValues(reps, weight);
+  transaction(() => {
+    const session = getRow("Session", sessionId);
+    if (!session) throw new Error(`Session ${sessionId} does not exist`);
+    if (session.ended_at !== null) throw new Error(`Session ${sessionId} is already completed`);
+    const exercises = sessionExerciseSets(sessionId);
+    const exercise = Number.isInteger(position) ? exercises[position - 1] : undefined;
+    if (!exercise) throw new Error(`Session ${sessionId} has no exercise at position ${position}`);
+    if (!Number.isInteger(setIdx) || setIdx < 1 || setIdx > exercise.sets) {
+      throw new Error(`Exercise ${position} has no set ${setIdx} (it has ${exercise.sets})`);
+    }
+    if (exercise.stored.has(setIdx)) {
+      throw new Error(`Set ${setIdx} of exercise ${position} is already stored`);
+    }
+    for (let earlier = 1; earlier < setIdx; earlier++) {
+      if (!exercise.stored.has(earlier)) {
+        throw new Error(`Set ${earlier} of exercise ${position} must be stored before set ${setIdx}`);
+      }
+    }
+    exercises.slice(0, position - 1).forEach((before, index) => {
+      if (before.stored.size < before.sets) {
+        throw new Error(`Exercise ${index + 1} must be finished before exercise ${position}`);
+      }
+    });
+    insertRow("SessionSet", {
+      sess_ex_id: exercise.sessionExerciseId,
+      set_idx: setIdx,
+      reps,
+      weight: roundWeight(weight),
+    });
+  });
+}
+
 /**
  * Record reps and/or weight for one set of a session, addressed by exercise
  * `position` (1-based, plan order) and `setIdx` (1-based). Works on a session
@@ -173,12 +253,7 @@ export function updateSet(
   setIdx: number,
   patch: { reps?: number; weight?: number },
 ): void {
-  if (patch.reps !== undefined && (!Number.isInteger(patch.reps) || patch.reps < 0)) {
-    throw new Error(`Reps must be a whole number of 0 or more, got ${patch.reps}`);
-  }
-  if (patch.weight !== undefined && (!Number.isFinite(patch.weight) || patch.weight < 0)) {
-    throw new Error(`Weight must be 0 or more, got ${patch.weight}`);
-  }
+  checkSetValues(patch.reps, patch.weight);
   const sessionExerciseId = findSessionExerciseId(sessionId, position);
   const set = get<{ id: number }>(
     "SELECT id FROM SessionSet WHERE sess_ex_id = ? AND set_idx = ?",
@@ -266,20 +341,45 @@ export function applyReplayChanges(sessionId: number, changes: ReplayChanges): v
 // ---------------------------------------------------------------------------
 
 /**
- * Complete a session: `ended_at` is set to now. Completing a session that is
- * already completed keeps its original end time. Throws when the session does
- * not exist.
- *
- * Whether to ask the user for confirmation first (timers not consumed) is up
- * to the caller; this only ends the session. Feedback is
- * left exactly as recorded, so a prefilled value the user never touched is
- * kept.
+ * Per exercise in plan order, per set in set order (both 0-based), the weight
+ * a set not yet stored is completed with; a missing entry falls back to the
+ * set's seed.
  */
-export function completeSession(sessionId: number): void {
-  const session = getRow("Session", sessionId);
-  if (!session) throw new Error(`Session ${sessionId} does not exist`);
-  if (session.ended_at !== null) return;
-  updateRow("Session", sessionId, { ended_at: new Date().toISOString() });
+export type CompletionWeights = (number | undefined)[][];
+
+/**
+ * Complete a session: every set not yet stored is stored, in order, with 0
+ * reps ("not performed") and the weight given for it in `weights`, else its
+ * history seed, else 0; then `ended_at` is set to now. One transaction.
+ * Completing a session that is already completed changes nothing and keeps
+ * its original end time. Throws, writing nothing, when the session does not
+ * exist or a given weight is not a finite number ≥ 0.
+ *
+ * Whether to ask the user for confirmation first (sets not stored) is up to
+ * the caller. Feedback is left exactly as recorded, so a prefilled value the
+ * user never touched is kept.
+ */
+export function completeSession(sessionId: number, weights?: CompletionWeights): void {
+  for (const row of weights ?? []) for (const weight of row) checkSetValues(undefined, weight);
+  transaction(() => {
+    const session = getRow("Session", sessionId);
+    if (!session) throw new Error(`Session ${sessionId} does not exist`);
+    if (session.ended_at !== null) return;
+    const chainIds = getChainIds(session.workout_id);
+    sessionExerciseSets(sessionId).forEach((exercise, e) => {
+      const seeds = lastWeightsBySet(chainIds, exercise.exerciseId);
+      for (let setIdx = 1; setIdx <= exercise.sets; setIdx++) {
+        if (exercise.stored.has(setIdx)) continue;
+        insertRow("SessionSet", {
+          sess_ex_id: exercise.sessionExerciseId,
+          set_idx: setIdx,
+          reps: 0,
+          weight: roundWeight(weights?.[e]?.[setIdx - 1] ?? seeds.get(setIdx) ?? 0),
+        });
+      }
+    });
+    updateRow("Session", sessionId, { ended_at: new Date().toISOString() });
+  });
 }
 
 /**
@@ -316,16 +416,18 @@ function buildTrackingSet(
   seed: number | undefined,
   recorded: SessionSetRow | undefined,
 ): TrackingSet {
-  const range = sliderRange(seed ?? 0);
+  const range = sliderRange(seed ?? 0, exercise.slider_step);
   return {
     setIdx,
     targetReps: exercise.reps,
     reps: recorded ? recorded.reps : exercise.reps,
     weight: recorded ? recorded.weight : (seed ?? 0),
+    stored: recorded !== undefined,
     hasHistory: seed !== undefined,
     seed,
     sliderMin: range.min,
     sliderMax: range.max,
+    sliderStep: range.step,
     restSecs: exercise.rest_secs,
     isLast: setIdx === exercise.sets,
   };
@@ -341,6 +443,7 @@ function buildTrackingExercise(
   return {
     name: exercise.name,
     tips: exercise.tips,
+    sliderStep: exercise.slider_step,
     feedback: recorded ? recorded.feedback : lastFeedbackIn(chainIds, exercise.exercise_id),
     sets: Array.from({ length: exercise.sets }, (_, i) =>
       buildTrackingSet(
@@ -359,8 +462,8 @@ function buildTrackingExercise(
  *
  * Per set: the target reps and the current reps (the target until recorded),
  * the weight (what the session holds, else the history seed, else 0),
- * `hasHistory`, the seed (when there is history) and the slider bounds
- * (`sliderRange(seed ?? 0)`), and the rest-timer data
+ * `hasHistory`, the seed (when there is history), the slider bounds and step
+ * (`sliderRange(seed ?? 0, exercise slider step)`), and the rest-timer data
  * (`restSecs`, `isLast`). The seed is the most
  * recent recorded weight of that exercise and set index anywhere in the
  * plan's chain, from completed sessions only, so the bounds stay put while the

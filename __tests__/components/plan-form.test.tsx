@@ -5,7 +5,21 @@ import { PlanForm } from "@/components/plan-form";
 import { Spacing } from "@/constants/theme";
 import type { DraftExercise } from "@/utils/plan-draft";
 
-import { expectDialog, fillPlanForm, findHosts, formRow, numberFields, pressDialogButton, renderWithDialogs } from "../../test/render";
+import { createPlan } from "@/services/workout";
+
+import { ex, planInput } from "../../test/factories";
+import {
+  commitName,
+  expectDialog,
+  fillPlanForm,
+  fillRow,
+  findHosts,
+  formRow,
+  numberFields,
+  pressDialogButton,
+  renderWithDialogs,
+  stepField,
+} from "../../test/render";
 
 /** The latest props of each row, so a test can drive the JS side of its drag gesture. */
 const mockRows: Record<number, ExerciseRowProps> = {};
@@ -21,7 +35,15 @@ jest.mock("@/components/exercise-row", () => {
   };
 });
 
-const draft = (name: string): DraftExercise => ({ name, tips: `${name} tips`, sets: "3", reps: "8", rest: "90" });
+const draft = (name: string): DraftExercise => ({
+  name,
+  tips: `${name} tips`,
+  sliderStep: "0.5",
+  sliderStepEdited: false,
+  sets: "3",
+  reps: "8",
+  rest: "90",
+});
 
 const names = () => screen.getAllByPlaceholderText("Exercise").map((input) => input.props.value);
 const rowCount = () => screen.queryAllByPlaceholderText("Exercise").length;
@@ -62,15 +84,15 @@ describe("PlanForm", () => {
     await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={onSubmit} />);
     await fillPlanForm("  Title  ", [
       { name: "  Bench ", tips: "  ", sets: "3", reps: "abc", rest: "" },
-      { name: "Row", tips: " keep ", sets: "2.5", reps: "8", rest: "60" },
+      { name: "Row", tips: " keep ", sets: "2.5", reps: "8", rest: "60", sliderStep: "1,5" },
     ]);
     await fireEvent.press(screen.getByLabelText("Save"));
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
       title: "  Title  ",
       exercises: [
-        { name: "Bench", tips: undefined, sets: 3, reps: NaN, restSecs: 0 },
-        { name: "Row", tips: "keep", sets: 2.5, reps: 8, restSecs: 60 },
+        { name: "Bench", tips: undefined, sliderStep: 0.5, sets: 3, reps: NaN, restSecs: 0 },
+        { name: "Row", tips: "keep", sliderStep: 1.5, sets: 2.5, reps: 8, restSecs: 60 },
       ],
     });
   });
@@ -160,5 +182,70 @@ describe("PlanForm", () => {
     await act(async () => mockRows[0].onDragStart?.(0));
     await act(async () => mockRows[0].onDragEnd?.());
     expect(names()).toEqual(["A", "B"]);
+  });
+});
+
+describe("PlanForm slider step", () => {
+  const step = (index = 0) => stepField(index).props.value;
+
+  test.each([
+    ["", NaN],
+    ["  ", NaN],
+    ["abc", NaN],
+    ["0", 0],
+    ["2.5", 2.5],
+    ["2,5", 2.5],
+  ])("C-F02 R-CMP-FORM: a slider step typed as %j goes as %d", async (text, value) => {
+    const onSubmit = jest.fn();
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={onSubmit} />);
+    await fillPlanForm("T", [formRow({ sliderStep: text })]);
+    await fireEvent.press(screen.getByLabelText("Save"));
+    expect(onSubmit.mock.calls[0][0].exercises[0].sliderStep).toBe(value);
+  });
+
+  test("C-F07 R-CREATE-1: a new row's slider step starts at 0.5", async () => {
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    expect(step()).toBe("0.5");
+    await fireEvent.press(screen.getByLabelText("Add exercise"));
+    expect(step(1)).toBe("0.5");
+  });
+
+  test("C-F07 R-CREATE-1: a committed name no exercise has keeps the step, which stays editable", async () => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    await fillRow(0, { name: "Lunge" });
+    await commitName(0);
+    expect(step()).toBe("0.5");
+    await fillRow(0, { sliderStep: "1.25" });
+    expect(step()).toBe("1.25");
+  });
+
+  test("C-F07 R-CREATE-1: a committed name matching a stored exercise, after trimming, prefills its step", async () => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    await fireEvent.press(screen.getByLabelText("Add exercise"));
+    await fillRow(1, { name: " Squat " });
+    expect(step(1)).toBe("0.5");
+    await commitName(1);
+    expect([step(0), step(1)]).toEqual(["0.5", "2.5"]);
+  });
+
+  test("C-F07 R-CREATE-1: a typed step is not overwritten by a committed name", async () => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    await fillRow(0, { sliderStep: "1" });
+    await fillRow(0, { name: "Squat" });
+    await commitName(0);
+    expect(step()).toBe("1");
+  });
+
+  test("C-F07 R-CREATE-1: a later name that matches nothing leaves a prefilled step alone", async () => {
+    await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    await fillRow(0, { name: "Squat" });
+    await commitName(0);
+    await fillRow(0, { name: "Lunge" });
+    await commitName(0);
+    expect(step()).toBe("2.5");
   });
 });

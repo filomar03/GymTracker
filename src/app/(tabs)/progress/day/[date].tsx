@@ -10,17 +10,13 @@ import { Spacing } from "@/constants/theme";
 import { useInProgressSessionChange } from "@/hooks/use-in-progress-session";
 import { deleteSession, getDaySessions } from "@/services/tracking";
 import type { SessionSummary } from "@/services/types";
-import { formatFullDate, formatMinutes } from "@/utils/date";
+import { formatDuration, formatFullDate, formatStartTime } from "@/utils/date";
 import { sessionRoute } from "@/utils/routes";
 
 /** Localized long date for a `YYYY-MM-DD` string, or the string itself when invalid. */
 function formatTitle(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   return formatFullDate(new Date(year, month - 1, day)) || date;
-}
-
-function formatStartTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 // Day screen: the sessions that started on `date`, oldest first. Opened
@@ -97,7 +93,7 @@ export default function DayScreen() {
                 title={session.workoutTitle}
                 details={
                   session.durationSeconds !== undefined
-                    ? [formatStartTime(session.startedAt), formatMinutes(session.durationSeconds)]
+                    ? [formatStartTime(session.startedAt), formatDuration(session.durationSeconds)]
                     : [formatStartTime(session.startedAt)]
                 }
                 // Push, not replace: the detail is a root route, so replace

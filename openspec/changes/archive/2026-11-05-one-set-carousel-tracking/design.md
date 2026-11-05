@@ -31,12 +31,18 @@
 - **Tracking state carries `stored`.** `TrackingSet` gains `stored: boolean` (and stored reps/weight when true); unstored sets carry seed and target reps. `getTrackingState` reads the session's rows instead of assuming all exist.
 - **Timers are rebuilt from stored sets.** On load, a stored set gets a `done` timer and the rest `idle`; the existing `canActOn` ordering then makes the first unstored set startable and removes the dependence on in-memory timers for progress. Only the running/ringing state stays in memory (a timer running at the moment of a kill is simply idle again and its set unstored). `firstOpenSet` thus reads stored state (and, live, the timers).
 - **Pending values live in the hook.** `useTrackingSession` keeps `{reps, weight}` for unstored sets (initialised from target reps and seed); reps/weight/cascade edits update this state only; the write happens in `handleTimerSkip` and when a timer reaches zero (the same moment R-TRK-10 already records). The weight cascade (R-TRK-5) now just updates pending weights of unstored sets.
+- **Values of a running set survive leaving the screen.** The hook's pending values are lost when the screen unmounts, but a running timer is not (`timerCache`), so a set whose timer expired while the user was on home would be stored at its seed instead of what it showed. The shown values are cached like the timers (keyed by session); on return they are put back only on unstored sets whose timer is still running. Any other unstored set shows its seed again, as "Edits before the timer are not stored" requires.
 - **Early completion.** The Complete prompt counts unstored sets; confirming calls `completeSession` with the pending weights. 0 reps marks "not performed".
 - **Legacy sessions.** An in-progress session started by the old version already holds all rows and will show every set completed; Complete or Discard handles it. No data migration.
 
 ## Risks / Trade-offs
 
-- [Completed sessions can now hold sets with 0 reps and a seed weight] → graphs, history and seeds (R-SES-SEED takes "the weight of set k") must be checked for 0-rep sets: seeds still use their weight, graph series must not be skewed by never-performed sets (check during apply; adjust the read or document it).
+- [Completed sessions can now hold sets with 0 reps and a seed weight] → checked during apply:
+  - Graphs (`getExerciseHistory`, `hasExerciseHistory`, `getLatestExerciseSessionStart`) leave out sets with 0 reps, so a session's average and heaviest weight come from performed sets and an exercise never performed has no history (SH-23). A set the user really recorded with 0 reps is dropped from the graphs too: it lifted nothing.
+  - Seeds (`lastWeightsBySet`) still read every set: an unperformed set keeps the seed (or the weight shown) for the next session.
+  - Replay shows such sets as stored, "0 reps"; Replay can correct them.
+  - Day cards and the home estimate read durations only: an early completion counts with its real, shorter duration.
+  - Fewer-than-planned sets only exist while a session is in progress, which every completed-session read already excludes.
 - [Edits on an open set are lost if the app is killed mid-set] → accepted by the user; the set reopens at its seed.
 - [A typo in the weight cannot be fixed after the timer started ringing/skipped] → by request; Replay edits the session afterwards.
 - [Timer ringing set is shown read-only while the user is still looking at it] → matches R-TRK-10, which already records at zero.

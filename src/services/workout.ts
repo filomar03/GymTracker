@@ -47,7 +47,15 @@ function validatePlanInput(input: PlanInput): void {
     if (!Number.isInteger(exercise.restSecs) || exercise.restSecs < 0) {
       throw new Error(`${label} (${exercise.name}) needs a rest time of 0 seconds or more`);
     }
+    if (!isValidSliderStep(exercise.sliderStep)) {
+      throw new Error(`${label} (${exercise.name}) needs a slider step greater than 0`);
+    }
   });
+}
+
+/** A slider step is a finite number greater than 0. */
+function isValidSliderStep(step: unknown): step is number {
+  return typeof step === "number" && Number.isFinite(step) && step > 0;
 }
 
 /** Blank tips are stored as NULL; anything else is kept exactly as given. */
@@ -59,8 +67,9 @@ function normalizeTips(tips: string | null): string | null {
  * The `Exercise` row for `block`, per design decision 8: reuse the row
  * preferred by the caller (the plan's own exercises, so chain identity stays
  * stable), else an existing row with exactly the same name, else insert one.
- * When a row is reused and `block.tips` is given, the row's tips follow it
- * (tips belong to the exercise, not to one plan version).
+ * When a row is reused, its slider step follows `block.sliderStep`, and its
+ * tips follow `block.tips` when given (both belong to the exercise, not to one
+ * plan version).
  */
 function resolveExerciseId(block: ExerciseBlock, preferred: Map<string, number>): number {
   const name = block.name.trim();
@@ -69,12 +78,18 @@ function resolveExerciseId(block: ExerciseBlock, preferred: Map<string, number>)
     get<{ id: number }>("SELECT id FROM Exercise WHERE name = ? ORDER BY id ASC LIMIT 1", [name])?.id;
 
   if (reusable === undefined) {
-    return insertRow("Exercise", { name, tips: normalizeTips(block.tips ?? null) });
+    return insertRow("Exercise", {
+      name,
+      tips: normalizeTips(block.tips ?? null),
+      slider_step: block.sliderStep,
+    });
   }
-  if (block.tips !== undefined) {
-    const tips = normalizeTips(block.tips);
-    if (getRow("Exercise", reusable)?.tips !== tips) updateRow("Exercise", reusable, { tips });
-  }
+  const stored = getRow("Exercise", reusable);
+  const tips = block.tips === undefined ? undefined : normalizeTips(block.tips);
+  updateRow("Exercise", reusable, {
+    tips: tips !== undefined && stored?.tips !== tips ? tips : undefined,
+    slider_step: stored?.slider_step !== block.sliderStep ? block.sliderStep : undefined,
+  });
   return reusable;
 }
 
@@ -154,7 +169,8 @@ function sameExerciseList(current: PlanExerciseRow[], incoming: ExerciseBlock[])
  *   hidden, and exercises keep their `exercise_id` (matched by name) so chain
  *   history survives. Past sessions stay attached to the unchanged original.
  * - Only the title changed -> updated in place, no clone, same id.
- * - Only tips changed -> the shared `Exercise` rows are updated, no clone.
+ * - Only tips and/or slider steps changed -> the shared `Exercise` rows are
+ *   updated, no clone.
  *
  * Throws unless `planId` is the active tail of its chain.
  */
@@ -168,7 +184,8 @@ export function modifyPlan(planId: number, input: PlanInput): number {
 
     if (sameExerciseList(current, input.exercises)) {
       if (title !== plan.title) updateRow("WorkoutPlan", planId, { title });
-      // Same members: resolving them only syncs any edited tips on the shared rows.
+      // Same members: resolving them only syncs any edited tips and slider
+      // steps on the shared rows.
       input.exercises.forEach((block) => resolveExerciseId(block, preferred));
       return planId;
     }
@@ -323,6 +340,7 @@ function toExerciseBlock(row: PlanExerciseRow): ExerciseBlock {
   return {
     name: row.name,
     tips: row.tips,
+    sliderStep: row.slider_step,
     sets: row.sets,
     reps: row.reps,
     restSecs: row.rest_secs,
@@ -350,4 +368,18 @@ export function getPlanDetail(planId: number): PlanDetail | null {
     canReactivateParent: parent !== null && parent.hidden !== 0,
     hasChild: getChild(plan.id) !== null,
   };
+}
+
+/**
+ * The stored slider step of the exercise named `name` (compared after
+ * trimming; the lowest id wins, as when a plan is saved), or undefined when no
+ * exercise has that name. The plan form prefills a row's step with it.
+ */
+export function getExerciseSliderStep(name: string): number | undefined {
+  const trimmed = name.trim();
+  if (trimmed === "") return undefined;
+  return get<{ slider_step: number }>(
+    "SELECT slider_step FROM Exercise WHERE name = ? ORDER BY id ASC LIMIT 1",
+    [trimmed],
+  )?.slider_step;
 }

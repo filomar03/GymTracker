@@ -2,11 +2,11 @@
  * The only file for R-PLAN-REACTIVATE service tests (design D13): a planned
  * simplification of reactivation will rewrite them together.
  */
-import { lastWeightForSet, startSession } from "@/services/tracking";
+import { lastWeightForSet } from "@/services/tracking";
 import { createPlan, deletePlan, getPlanDetail, modifyPlan, reactivatePlan } from "@/services/workout";
 
 import { allowNaNBind, expectRejectedUnchanged, recordWrites, sql } from "../../test/db";
-import { createChain, ex, exerciseId, planInput, sessionSets, trackSession } from "../../test/factories";
+import { createChain, ex, exerciseId, planInput, startingSets, trackSession } from "../../test/factories";
 import { allowInconsistentDb, assertDbConsistent } from "../../test/invariants";
 import { getChainIds } from "@/services/chain";
 
@@ -109,7 +109,6 @@ describe("reactivatePlan", () => {
 
     const clone = await reactivatePlan(p);
     expect(await lastWeightForSet(clone, exerciseId("A"), 3)).toBe(30);
-    const session = await startSession(clone);
-    expect(sessionSets(session).map(([, , , weight]) => weight)).toEqual([40, 50, 30]);
+    expect((await startingSets(clone)).map(([, , , weight]) => weight)).toEqual([40, 50, 30]);
   });
 });

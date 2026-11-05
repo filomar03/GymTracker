@@ -9,7 +9,7 @@ import {
 } from "@/services/workout";
 
 import { allowNaNBind, expectRejectedUnchanged, recordWrites, snapshotDb, sql, type Snapshot } from "../../test/db";
-import { createChain, ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
+import { createChain, ex, planInput, sessionFeedback, sessionSets, startingSets, trackSession } from "../../test/factories";
 import { assertDbConsistent } from "../../test/invariants";
 
 const planIds = () => sql<{ id: number }>("SELECT id FROM WorkoutPlan ORDER BY id").map((row) => row.id);
@@ -206,7 +206,8 @@ describe("deleteSession", () => {
     await deleteSession(old);
     const fresh = await startSession(id);
     expect(fresh).toBe(old);
-    expect(sessionSets(fresh)).toEqual([[1, 1, 8, 0]]);
+    expect(sessionSets(fresh)).toEqual([]);
+    expect(await startingSets(id)).toEqual([[1, 1, 8, 0]]);
     expect(sessionFeedback(fresh)).toEqual([null]);
   });
 

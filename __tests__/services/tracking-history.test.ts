@@ -2,6 +2,7 @@ import {
   deleteSession,
   getExerciseHistory,
   getLatestExerciseSessionStart,
+  completeSession,
   getTrackingState,
   hasExerciseHistory,
   lastFeedbackForExercise,
@@ -19,12 +20,10 @@ const day = (d: number, hour = 10) => `2026-10-${String(d).padStart(2, "0")}T${S
 
 const A3 = planInput({ title: "P", exercises: [ex("A", { sets: 3 })] });
 
-/** The weights a new session of `plan` is seeded with. */
+/** The weights a new session of `plan` starts its sets at: their seeds (or 0), in plan and set order. */
 async function seededWeights(plan: number): Promise<number[]> {
-  const session = await startSession(plan);
-  const weights = sessionSets(session).map(([, , , weight]) => weight);
-  await deleteSession(session);
-  return weights;
+  const state = await getTrackingState(plan);
+  return (state?.exercises ?? []).flatMap((exercise) => exercise.sets.map((set) => set.weight));
 }
 
 describe("seeds", () => {
@@ -136,8 +135,8 @@ describe("feedback prefill", () => {
     const withoutB = await modifyPlan(plan, planInput({ title: "P", exercises: [ex("A", { sets: 1 })] }));
     await trackSession(withoutB, { at: day(2), sets: [[11]], feedback: ["a2"] });
     const again = await modifyPlan(withoutB, both);
+    expect(await seededWeights(again)).toEqual([11, 20]);
     const session = await startSession(again);
-    expect(sessionSets(session).map(([, , , weight]) => weight)).toEqual([11, 20]);
     expect(sessionFeedback(session)).toEqual(["a2", "b"]);
   });
 });
@@ -152,7 +151,8 @@ describe("chain scope and identities", () => {
     expect(await lastFeedbackForExercise(mine, a)).toBeNull();
     expect(await getExerciseHistory(mine, a)).toEqual([]);
     const session = await startSession(mine);
-    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(await seededWeights(mine)).toEqual([0]);
+    expect(sessionSets(session)).toEqual([]);
     expect(sessionFeedback(session)).toEqual([null]);
   });
 
@@ -203,12 +203,12 @@ describe("history reads", () => {
     expect(await lastFeedbackForExercise(plan, exerciseId("A"))).toBeNull();
   });
 
-  test("SH-19 R-SES-SEED R-SES-FEEDBACK: lastWeightForSet and lastFeedbackForExercise match what startSession seeded", async () => {
+  test("SH-19 R-SES-SEED R-SES-FEEDBACK: lastWeightForSet and lastFeedbackForExercise match what a new session is seeded with", async () => {
     const plan = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 2 })] }));
     await trackSession(plan, { at: day(1), sets: [[10, 20]], feedback: ["fb"] });
     const a = exerciseId("A");
     const session = await startSession(plan);
-    const seeded = sessionSets(session).map(([, , , weight]) => weight);
+    const seeded = await seededWeights(plan);
     expect(seeded).toEqual([await lastWeightForSet(plan, a, 1), await lastWeightForSet(plan, a, 2)]);
     expect(sessionFeedback(session)).toEqual([await lastFeedbackForExercise(plan, a)]);
     expect(await lastWeightForSet(plan, a, 3)).toBeNull();
@@ -325,5 +325,40 @@ describe("whether any history exists", () => {
     const mine = await createPlan(planInput({ title: "Mine", exercises: [ex("A", { sets: 1 })] }));
     expect(await hasExerciseHistory(mine, exerciseId("A"))).toBe(false);
     expect(await hasExerciseHistory(999, exerciseId("A"))).toBe(false);
+  });
+});
+
+describe("sets not performed", () => {
+  // Completing early stores the sets left with 0 reps, at their seed (or 0).
+  async function completedEarly() {
+    const plan = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 2 }), ex("B", { sets: 1 })] }));
+    await trackSession(plan, { at: day(1), sets: [[50, 60], [{ reps: 0, weight: 0 }]] });
+    const early = await trackSession(plan, { at: day(2), end: null, sets: [[52.5]] });
+    at(day(2, 11));
+    await completeSession(early);
+    return plan;
+  }
+
+  test("SH-23 R-SES-HISTORY R-SES-COMPLETE: graph history leaves out sets with 0 reps, so an early completion does not move a session's weights", async () => {
+    const plan = await completedEarly();
+    expect((await getExerciseHistory(plan, exerciseId("A"))).map(({ date, setIdx, weight }) => [date, setIdx, weight])).toEqual([
+      [day(1), 1, 50],
+      [day(1), 2, 60],
+      [day(2), 1, 52.5],
+    ]);
+  });
+
+  test("SH-23 R-SES-HAS-HISTORY R-SES-LATEST-IN-WINDOW: an exercise whose sets were never performed has no history and no session in a window", async () => {
+    const plan = await completedEarly();
+    const b = exerciseId("B");
+    expect(await hasExerciseHistory(plan, b)).toBe(false);
+    expect(await getExerciseHistory(plan, b)).toEqual([]);
+    expect(await getLatestExerciseSessionStart(plan, b, day(0), day(30))).toBeNull();
+    expect(await getLatestExerciseSessionStart(plan, exerciseId("A"), day(0), day(30))).toBe(day(2));
+  });
+
+  test("SH-23 R-SES-SEED: seeds still come from sets that were not performed", async () => {
+    const plan = await completedEarly();
+    expect(await seededWeights(plan)).toEqual([52.5, 60, 0]);
   });
 });

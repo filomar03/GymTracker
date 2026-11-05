@@ -22,11 +22,11 @@ describe("small shared pieces", () => {
   });
 
   test("C-M05 R-VIEW-1: ExerciseBlock shows '3 × 8 · rest 90 s', and tips only when present", async () => {
-    const view = await render(<ExerciseBlock exercise={{ name: "Bench", tips: "Elbows in", sets: 3, reps: 8, restSecs: 90 }} />);
+    const view = await render(<ExerciseBlock exercise={{ name: "Bench", tips: "Elbows in", sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }} />);
     expect(screen.getByText("Bench")).toBeOnTheScreen();
     expect(screen.getByText("Elbows in")).toBeOnTheScreen();
     expect(screen.getByText("3 × 8 · rest 90 s")).toBeOnTheScreen();
-    await view.rerender(<ExerciseBlock exercise={{ name: "Bench", tips: null, sets: 3, reps: 8, restSecs: 90 }} />);
+    await view.rerender(<ExerciseBlock exercise={{ name: "Bench", tips: null, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }} />);
     expect(screen.queryByText("Elbows in")).not.toBeOnTheScreen();
   });
 

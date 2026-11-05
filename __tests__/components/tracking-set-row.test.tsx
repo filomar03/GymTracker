@@ -1,15 +1,17 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import type { TestInstance } from "test-renderer";
 
 import { TrackingSetRow, type TrackingSetRowProps } from "@/components/tracking-set-row";
 
-import { typeAndSubmit } from "../../test/render";
+import { dragWeight, fireNativeSlider, renderWithDialogs, SLIDER_WIDTH, typeAndSubmit } from "../../test/render";
 
 function props(overrides: Partial<TrackingSetRowProps> = {}): TrackingSetRowProps {
   return {
     setIdx: 2,
     reps: 8,
     weight: 60,
-    range: { min: 30, max: 90 },
+    range: { min: 30, max: 90, step: 0.5 },
     onRepsChange: jest.fn(),
     onWeightChange: jest.fn(),
     ...overrides,
@@ -20,10 +22,10 @@ const slider = () => screen.getByRole("adjustable");
 const label = () => screen.getByLabelText("Type weight for set 2");
 
 describe("TrackingSetRow", () => {
-  test("C-S01 R-TRK-3: the row shows the set and its reps, and +/- report one more or one less", async () => {
+  test("C-S01 R-TRK-3: the row shows its reps, and +/- report one more or one less", async () => {
     const onRepsChange = jest.fn();
-    await render(<TrackingSetRow {...props({ onRepsChange })} />);
-    expect(screen.getByText("Set 2")).toBeOnTheScreen();
+    await renderWithDialogs(<TrackingSetRow {...props({ onRepsChange })} />);
+    expect(screen.queryByText("Set 2")).not.toBeOnTheScreen();
     expect(screen.getByText("8 reps")).toBeOnTheScreen();
     await fireEvent.press(screen.getByLabelText("More reps for set 2"));
     expect(onRepsChange).toHaveBeenLastCalledWith(9);
@@ -33,7 +35,7 @@ describe("TrackingSetRow", () => {
 
   test("C-S01 R-TRK-3: 'Fewer reps' is disabled at 0", async () => {
     const onRepsChange = jest.fn();
-    await render(<TrackingSetRow {...props({ reps: 0, onRepsChange })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ reps: 0, onRepsChange })} />);
     const fewer = screen.getByLabelText("Fewer reps for set 2");
     expect(fewer).toBeDisabled();
     await fireEvent.press(fewer);
@@ -41,9 +43,67 @@ describe("TrackingSetRow", () => {
     expect(screen.getByLabelText("More reps for set 2")).toBeEnabled();
   });
 
-  test("C-S02 R-TRK-4: the slider has the range, step 0.5 and the weight as its value", async () => {
-    await render(<TrackingSetRow {...props()} />);
+  test("C-S02 R-TRK-4: the slider has the range, its step and the weight as its value", async () => {
+    await renderWithDialogs(<TrackingSetRow {...props()} />);
     expect(slider().props).toMatchObject({ minimumValue: 30, maximumValue: 90, step: 0.5, value: 60 });
+  });
+
+  test("C-S06 R-CMP-SLIDER: the thumb is 28 dp, and the drag area is the whole 56 dp box around the slider, which itself takes no touches", async () => {
+    await renderWithDialogs(<TrackingSetRow {...props()} />);
+    expect(slider().props.thumbSize).toBe(28);
+    const detector = (() => {
+      let node: TestInstance | null = slider().parent;
+      while (node && !node.props.handlerTags) node = node.parent;
+      return node as TestInstance;
+    })();
+    const box = detector.children[0] as TestInstance;
+    expect(StyleSheet.flatten(box.props.style)).toMatchObject({ height: 56 });
+    expect((box.children[0] as TestInstance).props.pointerEvents).toBe("none");
+    expect(screen.queryAllByRole("adjustable")).toEqual([slider()]);
+  });
+
+  test("C-S06 R-CMP-SLIDER: a drag started away from the thumb follows the finger in the range's steps, clamped to the track", async () => {
+    const onWeightChange = jest.fn();
+    await renderWithDialogs(<TrackingSetRow {...props({ range: { min: 35, max: 85, step: 2.5 }, onWeightChange })} />);
+    const drag = await dragWeight();
+    await drag.to(40);
+    expect(label()).toHaveTextContent("40");
+    // 1 dp past the middle of the track still snaps to the middle step.
+    await drag.to({ x: SLIDER_WIDTH / 2 + 1 });
+    expect(label()).toHaveTextContent("60");
+    await drag.to({ x: -50 });
+    expect(label()).toHaveTextContent("35");
+    await drag.to({ x: SLIDER_WIDTH + 50 });
+    expect(label()).toHaveTextContent("85");
+    await drag.end();
+    expect(onWeightChange).toHaveBeenCalledTimes(1);
+    expect(onWeightChange).toHaveBeenCalledWith(85);
+  });
+
+  test("C-S06 R-CMP-SLIDER: a cancelled drag records nothing and shows the stored weight again", async () => {
+    const onWeightChange = jest.fn();
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
+    const drag = await dragWeight();
+    await drag.to(80);
+    expect(label()).toHaveTextContent("80");
+    await drag.cancel();
+    expect(onWeightChange).not.toHaveBeenCalled();
+    expect(label()).toHaveTextContent("60");
+    expect(slider().props.value).toBe(60);
+  });
+
+  test("C-S06 R-CMP-SLIDER: the native control's own adjustments (accessibility) still show live and record on release", async () => {
+    const onWeightChange = jest.fn();
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
+    await fireNativeSlider(0, "valueChange", 60.5);
+    expect(label()).toHaveTextContent("60.5");
+    await fireNativeSlider(0, "slidingComplete", 61);
+    expect(onWeightChange).toHaveBeenCalledWith(61);
+  });
+
+  test("C-S02 R-TRK-4: the slider step is the range's, not a fixed 0.5", async () => {
+    await renderWithDialogs(<TrackingSetRow {...props({ range: { min: 35, max: 85, step: 2.5 } })} />);
+    expect(slider().props).toMatchObject({ minimumValue: 35, maximumValue: 85, step: 2.5 });
   });
 
   test.each([
@@ -52,18 +112,20 @@ describe("TrackingSetRow", () => {
     [NaN, 30],
     [Infinity, 30],
   ])("C-S02 R-TRK-4: a weight of %d puts the slider at %d", async (weight, value) => {
-    await render(<TrackingSetRow {...props({ weight })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ weight })} />);
     expect(slider().props.value).toBe(value);
   });
 
   test("C-S03 R-TRK-4 R-CMP-SLIDER: while sliding the label shows the live value, and on release onWeightChange runs exactly once", async () => {
     const onWeightChange = jest.fn();
-    await render(<TrackingSetRow {...props({ onWeightChange })} />);
-    await fireEvent(slider(), "valueChange", 61.5);
-    await fireEvent(slider(), "valueChange", 62.5);
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
+    const drag = await dragWeight();
+    await drag.to(61.5);
+    await drag.to(62.5);
     expect(label()).toHaveTextContent("62.5");
+    expect(slider().props.value).toBe(62.5);
     expect(onWeightChange).not.toHaveBeenCalled();
-    await fireEvent(slider(), "slidingComplete", 62.5);
+    await drag.end();
     expect(onWeightChange).toHaveBeenCalledTimes(1);
     expect(onWeightChange).toHaveBeenCalledWith(62.5);
     // Until the parent stores it, the label is back on the prop.
@@ -71,14 +133,14 @@ describe("TrackingSetRow", () => {
   });
 
   test("C-S04 R-TRK-6: tapping the label opens an input prefilled with the formatted weight", async () => {
-    await render(<TrackingSetRow {...props({ weight: 62.125 })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ weight: 62.125 })} />);
     await fireEvent.press(label());
     expect(screen.getByLabelText("Weight for set 2").props.value).toBe("62.125");
   });
 
   test("C-S04 R-TRK-6: submit plus blur reports a valid value once", async () => {
     const onWeightChange = jest.fn();
-    await render(<TrackingSetRow {...props({ onWeightChange })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
     await fireEvent.press(label());
     const input = screen.getByLabelText("Weight for set 2");
     await typeAndSubmit(input, "72,5");
@@ -90,7 +152,7 @@ describe("TrackingSetRow", () => {
 
   test("C-S04 R-TRK-6: blur alone reports the value", async () => {
     const onWeightChange = jest.fn();
-    await render(<TrackingSetRow {...props({ onWeightChange })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
     await fireEvent.press(label());
     const input = screen.getByLabelText("Weight for set 2");
     await fireEvent.changeText(input, "70");
@@ -100,10 +162,48 @@ describe("TrackingSetRow", () => {
 
   test("C-S04 R-TRK-6: invalid input reports nothing and restores the label", async () => {
     const onWeightChange = jest.fn();
-    await render(<TrackingSetRow {...props({ onWeightChange })} />);
+    await renderWithDialogs(<TrackingSetRow {...props({ onWeightChange })} />);
     await fireEvent.press(label());
     await typeAndSubmit(screen.getByLabelText("Weight for set 2"), "heavy");
     expect(onWeightChange).not.toHaveBeenCalled();
     expect(label()).toHaveTextContent("60");
+  });
+
+  test("C-S07 R-TRK-10: a read-only row shows its values and ignores the reps buttons, the weight label and the slider", async () => {
+    const onRepsChange = jest.fn();
+    const onWeightChange = jest.fn();
+    await renderWithDialogs(<TrackingSetRow {...props({ readOnly: true, onRepsChange, onWeightChange })} />);
+    expect(screen.getByText("8 reps")).toBeOnTheScreen();
+    expect(label()).toHaveTextContent("60");
+    for (const name of ["Fewer reps for set 2", "More reps for set 2"]) {
+      expect(screen.getByLabelText(name)).toBeDisabled();
+      await fireEvent.press(screen.getByLabelText(name));
+    }
+    expect(label()).toBeDisabled();
+    await fireEvent.press(label());
+    expect(screen.queryByLabelText("Weight for set 2")).not.toBeOnTheScreen();
+    expect(slider().props.disabled).toBe(true);
+    const drag = await dragWeight();
+    await drag.to(80);
+    expect(label()).toHaveTextContent("60");
+    await drag.end();
+    expect(onRepsChange).not.toHaveBeenCalled();
+    expect(onWeightChange).not.toHaveBeenCalled();
+  });
+
+  test("C-S07 R-TRK-10: an editable row still reports reps, typed weights and drags", async () => {
+    const onRepsChange = jest.fn();
+    const onWeightChange = jest.fn();
+    await renderWithDialogs(<TrackingSetRow {...props({ readOnly: false, onRepsChange, onWeightChange })} />);
+    await fireEvent.press(screen.getByLabelText("More reps for set 2"));
+    expect(onRepsChange).toHaveBeenCalledWith(9);
+    await fireEvent.press(label());
+    await typeAndSubmit(screen.getByLabelText("Weight for set 2"), "65");
+    expect(onWeightChange).toHaveBeenLastCalledWith(65);
+    const drag = await dragWeight();
+    await drag.to(70);
+    await drag.end();
+    expect(onWeightChange).toHaveBeenLastCalledWith(70);
+    expect(slider().props.disabled).toBe(false);
   });
 });

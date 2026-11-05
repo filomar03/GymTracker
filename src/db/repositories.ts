@@ -50,7 +50,7 @@ export function getPlanWithExercises(workoutId: number): PlanWithExercises | nul
   const plan = getRow("WorkoutPlan", workoutId);
   if (!plan) return null;
   const exercises = all<PlanExerciseRow>(
-    `SELECT we.*, e.name, e.tips
+    `SELECT we.*, e.name, e.tips, e.slider_step
      FROM WorkoutExercise we
      JOIN Exercise e ON e.id = we.exercise_id
      WHERE we.workout_id = ?

@@ -6,7 +6,7 @@ The session detail header shows only the workout title and the date. The start t
 
 ## What Changes
 
-- The session detail header's date line also shows the start time and the duration next to the date, e.g. "29 October 2026 · 14:32 · ≈ 45 min", in the device's local timezone, using the same time and duration formats as the day screen.
+- The session detail header's date line also shows the start time and the duration next to the date, e.g. "29 October 2026 · 14:32 · 45 min", in the device's local timezone, using the same time and duration formats as the day screen. Both show the recorded duration as plain "N min", without the "≈" the home screen's estimate keeps.
 - The duration is the time between the session's start and end (completed sessions only reach this screen). It follows a Replay date edit: after the start or end is changed and saved, the header shows the new values.
 - No data, service or schema change; `SessionReplay` already carries `startedAt` and `endedAt`.
 

@@ -6,6 +6,7 @@ import { createPlan, deletePlan, getPlanDetail } from "@/services/workout";
 import { snapshotDb, sql } from "../../test/db";
 import { ex, planInput } from "../../test/factories";
 import {
+  commitName,
   doubleTap,
   expectDialog,
   fillPlanForm,
@@ -16,6 +17,7 @@ import {
   pressButton,
   pressDialogButton,
   settle,
+  stepField,
 } from "../../test/render";
 
 /** The latest props of each row, so a test can drive the JS side of its drag gesture. */
@@ -56,6 +58,10 @@ describe("create screen", () => {
     ["rest of -1", "Push", [formRow({ rest: "-1" })], "Exercise 1 (Bench) needs a rest time of 0 seconds or more"],
     ["rest of abc", "Push", [formRow({ rest: "abc" })], "Exercise 1 (Bench) needs a rest time of 0 seconds or more"],
     ["rest of 2.5", "Push", [formRow({ rest: "2.5" })], "Exercise 1 (Bench) needs a rest time of 0 seconds or more"],
+    ["a blank slider step", "Push", [formRow({ sliderStep: "" })], "Exercise 1 (Bench) needs a slider step greater than 0"],
+    ["a slider step of abc", "Push", [formRow({ sliderStep: "abc" })], "Exercise 1 (Bench) needs a slider step greater than 0"],
+    ["a slider step of 0", "Push", [formRow({ sliderStep: "0" })], "Exercise 1 (Bench) needs a slider step greater than 0"],
+    ["a slider step of -1", "Push", [formRow({ sliderStep: "-1" })], "Exercise 1 (Bench) needs a slider step greater than 0"],
   ];
 
   test.each(CASES)("UI-C01 R-CREATE-3 R-PLAN-VALIDATE: %s shows 'Could not save plan' with the service message and persists nothing", async (_name, title, rows, message) => {
@@ -127,5 +133,25 @@ describe("create screen", () => {
     await pressDialogButton("View");
     await settle();
     expect(screen.getByText("elbows in")).toBeOnTheScreen();
+  });
+
+  test("UI-C08 R-CREATE-1: the screen starts with one empty row whose slider step is 0.5, and the saved step is stored on the exercise", async () => {
+    await openCreateScreen();
+    expect(screen.getAllByPlaceholderText("Exercise").map((input) => input.props.value)).toEqual([""]);
+    expect(stepField(0).props.value).toBe("0.5");
+    await fillPlanForm("Legs", [formRow({ name: "Squat", sliderStep: "2.5" })]);
+    await pressButton("Save plan");
+    const [{ id }] = plans();
+    expect((await getPlanDetail(id))?.exercises[0].sliderStep).toBe(2.5);
+  });
+
+  test("UI-C08 R-CREATE-1: committing an existing exercise's name prefills its stored step, and saving keeps it", async () => {
+    await createPlan(planInput({ title: "Old", exercises: [ex("Squat", { sliderStep: 2.5 })] }));
+    await openCreateScreen();
+    await fillPlanForm("New", [formRow({ name: "Squat" })]);
+    await commitName(0);
+    expect(stepField(0).props.value).toBe("2.5");
+    await pressButton("Save plan");
+    expect(sql("SELECT name, slider_step FROM Exercise")).toEqual([{ name: "Squat", slider_step: 2.5 }]);
   });
 });

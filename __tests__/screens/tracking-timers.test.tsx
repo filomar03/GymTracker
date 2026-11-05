@@ -6,7 +6,7 @@ import { deleteSession, startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
 import { recordWrites, sql } from "../../test/db";
-import { ex, planInput, sessionFeedback, sessionSets } from "../../test/factories";
+import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
 import { setAppState } from "../../test/mocks/app-state";
 import { isVolumeArmed, pressVolumeDown } from "../../test/mocks/volume-key";
 import {
@@ -26,6 +26,9 @@ const NOW = "2026-10-30T12:00:00.000Z";
 
 const start = (index = 0) => screen.getAllByLabelText("Start rest timer")[index];
 const skip = (index = 0) => screen.getAllByLabelText("Skip rest timer")[index];
+const nextSet = (index = 0) => fireEvent.press(screen.getAllByLabelText("Next set")[index]);
+const previousSet = (index = 0) => fireEvent.press(screen.getAllByLabelText("Previous set")[index]);
+const setWrites = (log: ReturnType<typeof recordWrites>) => log.writes().filter((write) => write.table === "SessionSet");
 
 /** Bench 2 sets at 60 s, then Row 1 set at 30 s, on its tracking screen. */
 async function tracking() {
@@ -63,22 +66,29 @@ describe("gating", () => {
     await tracking();
     expect(start(0)).toBeEnabled();
     expect(skip(0)).toBeEnabled();
+    // Row's set 1, shown in its own block.
     expect(start(1)).toBeDisabled();
     expect(skip(1)).toBeDisabled();
-    expect(start(2)).toBeDisabled();
+    await nextSet(0);
+    expect(start(0)).toBeDisabled();
+    expect(skip(0)).toBeDisabled();
   });
 
   test("UI-TT01 R-TRK-8: timers follow screen order across sets and exercises", async () => {
     await tracking();
     await fireEvent.press(skip(0));
-    // The first timer is now "Skipped": the next one is first in the list.
+    // Bench moved on to set 2, whose timer is now first.
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
     expect(start(0)).toBeEnabled();
     expect(start(1)).toBeDisabled();
     await fireEvent.press(skip(0));
+    // Bench's last set stays shown, skipped: Row's timer is the only one left.
     expect(start(0)).toBeEnabled();
     await fireEvent.press(skip(0));
     expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
-    expect(screen.getAllByText("Skipped")).toHaveLength(3);
+    expect(screen.getAllByText("Skipped")).toHaveLength(2);
+    await previousSet(0);
+    expect(screen.getAllByText("Skipped")).toHaveLength(2);
   });
 
   test("UI-TT01 R-TRK-8: one timer runs at a time", async () => {
@@ -105,18 +115,28 @@ describe("running and ringing", () => {
 
   test("UI-TT02 R-TRK-10 R-TRK-11: at zero the timer rings: it vibrates in a loop, arms volume-down and writes the set", async () => {
     const { session } = await tracking();
-    await typeWeight(2, "50");
+    await typeWeight(1, "50");
     const log = recordWrites();
     await ring();
     expect(screen.getByLabelText("Stop alarm")).toBeOnTheScreen();
     expect(Vibration.vibrate).toHaveBeenCalledTimes(1);
     expect(Vibration.vibrate).toHaveBeenCalledWith([0, 800, 400], true);
     expect(isVolumeArmed()).toBe(true);
-    // An untouched seed is written too: one UPDATE on the first set, with nothing changed.
-    expect(log.writes().filter((write) => write.table === "SessionSet")).toEqual([
-      { table: "SessionSet", operation: "UPDATE", rowId: 1, changed: [] },
-    ]);
-    expect(sessionSets(session)[0]).toEqual([1, 1, 8, 0]);
+    // One INSERT: set 1, with the reps and weight it showed.
+    expect(setWrites(log)).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 50]]);
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+  });
+
+  test("UI-TT02 R-TRK-10: an untouched seeded weight is written when the timer reaches zero", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 1, restSecs: 60 })] }));
+    await trackSession(plan, { at: "2026-10-01T10:00:00.000Z", sets: [[80]] });
+    at(NOW);
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    await ring();
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 80]]);
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
   });
 
@@ -124,7 +144,8 @@ describe("running and ringing", () => {
     await tracking();
     const log = recordWrites();
     await fireEvent.press(skip(0));
-    expect(log.writes()).toEqual([{ table: "SessionSet", operation: "UPDATE", rowId: 1, changed: [] }]);
+    expect(log.writes()).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
+    await previousSet(0);
     expect(screen.getByText("Skipped")).toBeOnTheScreen();
   });
 
@@ -140,6 +161,9 @@ describe("running and ringing", () => {
     await ring();
     expect(Vibration.cancel).not.toHaveBeenCalled();
     await end();
+    // The block moved on to set 2; set 1 is Done.
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    await previousSet(0);
     expect(screen.getByText("Done")).toBeOnTheScreen();
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
     expect(Vibration.cancel).toHaveBeenCalled();
@@ -243,38 +267,54 @@ describe("timer state across visits", () => {
 describe("Complete", () => {
   const complete = () => fireEvent.press(screen.getByLabelText("Complete workout"));
 
-  test("UI-TT10 R-TRK-14: Complete with unfinished timers asks 'Complete workout?', stating how many", async () => {
+  test("UI-TT10 R-TRK-14: Complete with unrecorded sets asks 'Complete workout?', stating how many", async () => {
     await tracking();
     await complete();
-    await expectDialog("Complete workout?", "3 rest timers haven't finished.");
+    await expectDialog("Complete workout?", "3 sets haven't been recorded. They are saved with 0 reps.");
     await pressDialogButton("Cancel");
     await fireEvent.press(skip(0));
     await fireEvent.press(skip(0));
     await complete();
-    await expectDialog("Complete workout?", "1 rest timer hasn't finished.");
+    await expectDialog("Complete workout?", "1 set hasn't been recorded. It is saved with 0 reps.");
     await pressDialogButton("Cancel");
   });
 
+  test("UI-TT10 R-TRK-14: with every set recorded, Complete ends the session without a prompt, also with weights left at 0", async () => {
+    const { session } = await tracking();
+    for (let k = 0; k < 3; k++) await fireEvent.press(skip(0));
+    await complete();
+    await settle();
+    expect(sql<{ ended_at: string | null }>("SELECT ended_at FROM Session")[0].ended_at).not.toBeNull();
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 0],
+      [1, 2, 8, 0],
+      [2, 1, 8, 0],
+    ]);
+  });
+
   test("UI-TT10 R-TRK-14: Cancel changes nothing", async () => {
-    const { plan } = await tracking();
+    const { plan, session } = await tracking();
     await complete();
     await expectDialog("Complete workout?");
     await pressDialogButton("Cancel");
     expect(sql("SELECT ended_at FROM Session")).toEqual([{ ended_at: null }]);
+    expect(sessionSets(session)).toEqual([]);
     expect(screen).toHavePathname(`/workouts/tracking/${plan}`);
   });
 
-  test("UI-TT11 R-TRK-13 R-TRK-14 R-SES-COMPLETE: confirming writes the focused feedback, sets ended_at and writes no set values", async () => {
+  test("UI-TT11 R-TRK-13 R-TRK-14 R-SES-COMPLETE: confirming writes the focused feedback, the unrecorded sets with 0 reps, and sets ended_at", async () => {
     const { session } = await trackingFromHome();
     await fireEvent.changeText(screen.getAllByPlaceholderText("Feedback")[1], "still typing");
-    const log = recordWrites();
     await complete();
     await expectDialog("Complete workout?");
     await pressDialogButton("Complete");
     await settle();
     expect(sessionFeedback(session)).toEqual([null, "still typing"]);
     expect(sql<{ ended_at: string | null }>("SELECT ended_at FROM Session")[0].ended_at).not.toBeNull();
-    expect(log.writes().filter((write) => write.table === "SessionSet")).toEqual([]);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 0, 0],
+      [2, 1, 0, 0],
+    ]);
     expect(screen).toHavePathname("/workouts");
   });
 
@@ -283,7 +323,7 @@ describe("Complete", () => {
     await ring();
     expect(screen.getByLabelText("Stop alarm")).toBeOnTheScreen();
     await complete();
-    await expectDialog("Complete workout?", "1 rest timer hasn't finished.");
+    await expectDialog("Complete workout?", "1 set hasn't been recorded. It is saved with 0 reps.");
     await pressDialogButton("Complete");
     await settle();
     expect(Vibration.cancel).toHaveBeenCalled();
@@ -328,5 +368,126 @@ describe("Complete", () => {
     await advance(1000);
     await settle();
     expect(Vibration.vibrate).not.toHaveBeenCalled();
+  });
+});
+
+describe("auto-advance", () => {
+  /** Bench 3 sets at 60 s, on its tracking screen. */
+  async function bench3() {
+    at(NOW);
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 3, restSecs: 60 })] }));
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    return session;
+  }
+
+  test("UI-TT14 R-TRK-10: skipping the shown set records it, read-only, and moves to the next set", async () => {
+    const session = await bench3();
+    await fireEvent.press(skip(0));
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    await previousSet();
+    expect(screen.getByLabelText("More reps for set 1")).toBeDisabled();
+  });
+
+  test("UI-TT14 R-TRK-10 R-TRK-11: a ringing set stays shown, read-only, until Stop, then the block moves on", async () => {
+    await bench3();
+    await ring();
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(screen.getByLabelText("More reps for set 1")).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+  });
+
+  test("UI-TT14 R-TRK-10: the last set stays shown when its timer finishes", async () => {
+    await bench3();
+    await fireEvent.press(skip(0));
+    await fireEvent.press(skip(0));
+    await ring();
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    expect(screen.getByText("Set 3 / 3")).toBeOnTheScreen();
+    expect(screen.getByText("Done")).toBeOnTheScreen();
+  });
+
+  test("UI-TT14 R-TRK-2: viewing another set, the block stays there when the running timer finishes", async () => {
+    await bench3();
+    await fireEvent.press(start(0));
+    await nextSet();
+    await advance(60_000 + 250);
+    // Set 1 rings out of view (its Stop button with it); volume-down ends it.
+    expect(isVolumeArmed()).toBe(true);
+    await act(async () => pressVolumeDown());
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+  });
+
+  test("UI-TT14 R-TRK-11: a timer that ended while the screen was away opens on the next set", async () => {
+    at(NOW);
+    await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 2, restSecs: 60 })] }));
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Push"));
+    await settle();
+    await fireEvent.press(start(0));
+    await goBack();
+    advanceClock(120_000);
+    await pressButton(/^Resume Push/);
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+  });
+
+  test("UI-TT14 R-TRK-10 R-TRK-12: a set left running keeps the values it showed, and is stored with them when its timer ends away", async () => {
+    at(NOW);
+    await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 2, restSecs: 60 })] }));
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Push"));
+    await settle();
+    await typeWeight(1, "55");
+    await fireEvent.press(screen.getByLabelText("More reps for set 1"));
+    await fireEvent.press(start(0));
+    await goBack();
+    advanceClock(120_000);
+    await pressButton(/^Resume Push/);
+    expect(sessionSets(1)).toEqual([[1, 1, 9, 55]]);
+  });
+});
+
+describe("early completion", () => {
+  test("UI-TT15 R-TRK-14 R-SES-COMPLETE: Complete records the rest with 0 reps, the shown set at the weight it shows and the others at their seeds", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 4, restSecs: 60 })] }));
+    await trackSession(plan, { at: "2026-10-01T10:00:00.000Z", sets: [[50, 55, 60, 65]] });
+    at(NOW);
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    await fireEvent.press(skip(0));
+    await fireEvent.press(skip(0));
+    await typeWeight(3, "62.5");
+    await fireEvent.press(screen.getByLabelText("Complete workout"));
+    await expectDialog("Complete workout?", "2 sets haven't been recorded. They are saved with 0 reps.");
+    await pressDialogButton("Complete");
+    await settle();
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 50],
+      [1, 2, 8, 55],
+      [1, 3, 0, 62.5],
+      [1, 4, 0, 65],
+    ]);
+  });
+
+  test("UI-TT15 R-HOME-7 R-SES-COMPLETE: completing from home's in-progress choice stores every unrecorded set with 0 reps and its seed", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 2 })] }));
+    await trackSession(plan, { at: "2026-10-01T10:00:00.000Z", sets: [[40, 45]] });
+    at(NOW);
+    const session = await trackSession(plan, { at: NOW, end: null, sets: [[42.5]] });
+    await renderApp("/");
+    await fireEvent(screen.getByRole("button", { name: /^Resume Push/ }), "longPress");
+    await expectDialog("In progress: Push");
+    await pressDialogButton("Complete");
+    await settle();
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 42.5],
+      [1, 2, 0, 45],
+    ]);
   });
 });

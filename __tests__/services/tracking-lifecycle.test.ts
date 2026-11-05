@@ -1,6 +1,7 @@
 import {
   completeSession,
   getTrackingState,
+  recordSet,
   setFeedback,
   startSession,
   updateSet,
@@ -21,17 +22,22 @@ async function started(input = planInput({ exercises: [ex("A", { sets: 2 }), ex(
   return { plan, session };
 }
 
+/** A started session of A (2 sets) and B (1 set) with every set stored at the target reps and 0, as Replay edits them. */
+async function recorded() {
+  const started_ = await started();
+  await recordSet(started_.session, 1, 1, 8, 0);
+  await recordSet(started_.session, 1, 2, 8, 0);
+  await recordSet(started_.session, 2, 1, 8, 0);
+  return started_;
+}
+
 const sessionRow = (id: number) => sql<{ started_at: string; ended_at: string | null; workout_id: number }>("SELECT * FROM Session WHERE id = ?", [id])[0];
 
 describe("session lifecycle", () => {
-  test("SS-01 R-SES-START: a start mirrors the plan, with sets 1..n at the target reps, started_at now and ended_at NULL", async () => {
+  test("SS-01 R-SES-START: a start mirrors the plan with one session exercise each, no set, started_at now and ended_at NULL", async () => {
     const { plan, session } = await started(planInput({ exercises: [ex("A", { sets: 2, reps: 5 }), ex("B", { sets: 1, reps: 3 })] }));
     expect(sessionRow(session)).toMatchObject({ workout_id: plan, started_at: NOW, ended_at: null });
-    expect(sessionSets(session)).toEqual([
-      [1, 1, 5, 0],
-      [1, 2, 5, 0],
-      [2, 1, 3, 0],
-    ]);
+    expect(sessionSets(session)).toEqual([]);
     expect(sql("SELECT id FROM SessionExercise WHERE session_id = ?", [session])).toHaveLength(2);
   });
 
@@ -58,7 +64,7 @@ describe("session lifecycle", () => {
   });
 
   test("SS-03 R-SES-RECORD: updateSet with reps only, weight only, both and nothing touches only what is given", async () => {
-    const { session } = await started();
+    const { session } = await recorded();
     await updateSet(session, 1, 1, { reps: 5 });
     expect(sessionSets(session)[0]).toEqual([1, 1, 5, 0]);
     await updateSet(session, 1, 1, { weight: 40 });
@@ -71,13 +77,13 @@ describe("session lifecycle", () => {
   });
 
   test.each([62.12345, 0.0005, 99.9996, 1.0005, 0.0004])("SS-04 R-DB-WEIGHT: a weight of %d is stored rounded to 3 decimals", async (weight) => {
-    const { session } = await started();
+    const { session } = await recorded();
     await updateSet(session, 1, 1, { weight });
     expect(sessionSets(session)[0][3]).toBe(Math.round(weight * 1000) / 1000);
   });
 
   test("SS-04 R-DB-WEIGHT: the examples of the spec round as expected", async () => {
-    const { session } = await started();
+    const { session } = await recorded();
     await updateSet(session, 1, 1, { weight: 62.12345 });
     expect(sessionSets(session)[0][3]).toBe(62.123);
     await updateSet(session, 1, 1, { weight: 0.0005 });
@@ -85,7 +91,7 @@ describe("session lifecycle", () => {
   });
 
   test("SS-05 R-DB-WEIGHT: weight 0 is accepted, and -0 is accepted and reads back as 0", async () => {
-    const { session } = await started();
+    const { session } = await recorded();
     await updateSet(session, 1, 1, { weight: 5 });
     await updateSet(session, 1, 1, { weight: 0 });
     expect(sessionSets(session)[0][3]).toBe(0);
@@ -148,7 +154,7 @@ describe("session lifecycle", () => {
   });
 
   test("SS-08 R-SES-RECORD: position follows plan order, not insertion order", async () => {
-    const { plan, session } = await started();
+    const { plan, session } = await recorded();
     const swap = (a: number, b: number) =>
       sql("UPDATE WorkoutExercise SET position = ? WHERE workout_id = ? AND position = ?", [b, plan, a]);
     swap(1, 9);
@@ -188,6 +194,119 @@ describe("session lifecycle", () => {
     await expectRejectedUnchanged(() => completeSession(999), "Session 999 does not exist");
   });
 
+  test("SS-23 R-SES-RECORD: recordSet stores the next set in order, with its reps and the weight rounded to 3 decimals", async () => {
+    const { session } = await started();
+    await recordSet(session, 1, 1, 8, 60);
+    await recordSet(session, 1, 2, 8, 62.12345);
+    await recordSet(session, 2, 1, 0, 0);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 60],
+      [1, 2, 8, 62.123],
+      [2, 1, 0, 0],
+    ]);
+  });
+
+  test("SS-23 R-SES-RECORD: a gap in the exercise is refused, writing nothing", async () => {
+    const { session } = await started();
+    await expectRejectedUnchanged(
+      () => recordSet(session, 1, 2, 8, 60),
+      "Set 1 of exercise 1 must be stored before set 2",
+    );
+  });
+
+  test("SS-23 R-SES-RECORD: an exercise is refused while an earlier one has an unstored set", async () => {
+    const { session } = await started();
+    await expectRejectedUnchanged(() => recordSet(session, 2, 1, 8, 60), "Exercise 1 must be finished before exercise 2");
+    await recordSet(session, 1, 1, 8, 60);
+    await expectRejectedUnchanged(() => recordSet(session, 2, 1, 8, 60), "Exercise 1 must be finished before exercise 2");
+  });
+
+  test("SS-23 R-SES-RECORD: a set already stored is refused and keeps its values", async () => {
+    const { session } = await started();
+    await recordSet(session, 1, 1, 8, 60);
+    await expectRejectedUnchanged(() => recordSet(session, 1, 1, 5, 70), "Set 1 of exercise 1 is already stored");
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 60]]);
+  });
+
+  test.each([0, 3, 1.5, NaN])("SS-23 R-SES-RECORD: set %p of a 2-set exercise is refused unchanged", async (setIdx) => {
+    const { session } = await started();
+    await expectRejectedUnchanged(() => recordSet(session, 1, setIdx, 8, 60), `Exercise 1 has no set ${setIdx} (it has 2)`);
+  });
+
+  test.each([0, 3, 1.5, NaN])("SS-23 R-SES-RECORD: position %p is refused unchanged", async (position) => {
+    const { session } = await started();
+    await expectRejectedUnchanged(
+      () => recordSet(session, position, 1, 8, 60),
+      `Session ${session} has no exercise at position ${position}`,
+    );
+  });
+
+  test.each(INVALID_PATCHES)("SS-23 R-SES-RECORD: %s is refused unchanged with its message", async (_name, patch, message) => {
+    const { session } = await started();
+    const reps = "reps" in patch ? (patch.reps as number) : 8;
+    const weight = "weight" in patch ? (patch.weight as number) : 60;
+    await expectRejectedUnchanged(() => recordSet(session, 1, 1, reps, weight), message);
+  });
+
+  test("SS-23 R-SES-RECORD: an unknown or a completed session is refused unchanged", async () => {
+    await expectRejectedUnchanged(() => recordSet(999, 1, 1, 8, 60), "Session 999 does not exist");
+    const { session } = await started();
+    await completeSession(session);
+    await expectRejectedUnchanged(() => recordSet(session, 1, 1, 8, 60), `Session ${session} is already completed`);
+  });
+
+  test("SS-24 R-SES-COMPLETE: completing stores every unstored set with 0 reps and the supplied weight, else the seed, else 0", async () => {
+    at("2026-10-14T10:00:00.000Z");
+    const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 4 }), ex("B", { sets: 2 })] }));
+    await trackSession(plan, { at: "2026-10-14T10:00:00.000Z", sets: [[50, 55, 60, 65], [30]] });
+    at(NOW);
+    const session = await startSession(plan);
+    await recordSet(session, 1, 1, 8, 52.5);
+    await recordSet(session, 1, 2, 8, 57.5);
+    at("2026-10-21T11:00:00.000Z");
+    await completeSession(session, [[undefined, undefined, 62.5], [undefined, 0]]);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 52.5],
+      [1, 2, 8, 57.5],
+      [1, 3, 0, 62.5],
+      [1, 4, 0, 65],
+      [2, 1, 0, 30],
+      [2, 2, 0, 0],
+    ]);
+    expect(sessionRow(session).ended_at).toBe("2026-10-21T11:00:00.000Z");
+  });
+
+  test("SS-24 R-SES-COMPLETE R-HOME-7: completing with no values stores every set with 0 reps and its seed, or 0 without one", async () => {
+    const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 1 })] }));
+    await trackSession(plan, { at: "2026-10-14T10:00:00.000Z", sets: [[40]] });
+    const clone = await modifyPlan(plan, planInput({ exercises: [ex("A", { sets: 2 })] }));
+    at(NOW);
+    const session = await startSession(clone);
+    await completeSession(session);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 0, 40],
+      [1, 2, 0, 0],
+    ]);
+  });
+
+  test("SS-24 R-SES-COMPLETE: completing an already completed session stores nothing and keeps its end", async () => {
+    const { session } = await started();
+    at("2026-10-21T11:00:00.000Z");
+    await completeSession(session);
+    const before = sessionSets(session);
+    at("2026-10-21T12:00:00.000Z");
+    const log = recordWrites();
+    await completeSession(session, [[99, 99], [99]]);
+    expect(log.writes()).toEqual([]);
+    expect(sessionSets(session)).toEqual(before);
+    expect(sessionRow(session).ended_at).toBe("2026-10-21T11:00:00.000Z");
+  });
+
+  test.each([-1, NaN, Infinity])("SS-24 R-SES-COMPLETE: a supplied weight of %d is refused, storing nothing and leaving the session in progress", async (weight) => {
+    const { session } = await started();
+    await expectRejectedUnchanged(() => completeSession(session, [[weight]]), `Weight must be 0 or more, got ${weight}`);
+  });
+
   test.failing("SS-11 KB-12 R-SES-COMPLETE R-DB-TIME: completing after the clock moved back does not store an end before the start", async () => {
     allowInconsistentDb("ended-before-started");
     const { session } = await started();
@@ -214,15 +333,32 @@ describe("tracking state", () => {
       targetReps: 8,
       reps: 3,
       weight: 20,
+      stored: true,
       hasHistory: false,
       seed: undefined,
       sliderMin: 0,
       sliderMax: 100,
+      sliderStep: 1,
       restSecs: 45,
       isLast: false,
     });
-    expect(state?.exercises[0].sets[1]).toMatchObject({ setIdx: 2, reps: 8, weight: 0, isLast: true });
+    expect(state?.exercises[0].sets[1]).toMatchObject({ setIdx: 2, reps: 8, weight: 0, stored: false, isLast: true });
     expect(session).toBeGreaterThan(0);
+  });
+
+  test("SS-12 R-TRK-1 R-SES-RECORD: stored sets report stored with their values, the others unstored with seed and target reps", async () => {
+    const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 4, reps: 6 }), ex("B", { sets: 1 })] }));
+    await trackSession(plan, { at: "2026-10-14T10:00:00.000Z", sets: [[50, 55, 60, 65], [30]] });
+    const session = await trackSession(plan, { at: NOW, end: null, sets: [[{ reps: 5, weight: 52.5 }, 57.5]] });
+    const [a, b] = (await getTrackingState(plan))!.exercises;
+    expect(a.sets.map(({ stored, reps, weight }) => ({ stored, reps, weight }))).toEqual([
+      { stored: true, reps: 5, weight: 52.5 },
+      { stored: true, reps: 6, weight: 57.5 },
+      { stored: false, reps: 6, weight: 60 },
+      { stored: false, reps: 6, weight: 65 },
+    ]);
+    expect(b.sets[0]).toMatchObject({ stored: false, reps: 8, weight: 30 });
+    expect(sessionSets(session)).toHaveLength(2);
   });
 
   test("SS-12 R-TRK-1: another plan's in-progress session gives the fresh state", async () => {
@@ -239,13 +375,32 @@ describe("tracking state", () => {
     const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 1 })] }));
     await trackSession(plan, { at: "2026-10-20T10:00:00.000Z", sets: [[60]] });
     const session = await trackSession(plan, { at: NOW, end: null });
-    await updateSet(session, 1, 1, { weight: 200 });
+    await recordSet(session, 1, 1, 8, 200);
     expect((await getTrackingState(plan))?.exercises[0].sets[0]).toMatchObject({
       weight: 200,
       seed: 60,
       hasHistory: true,
-      sliderMin: 30,
-      sliderMax: 90,
+      sliderMin: 55,
+      sliderMax: 65,
+      sliderStep: 0.5,
+    });
+  });
+
+  test("SS-12 R-TRK-4: a seeded set spans seed ± 10 of its exercise's slider step", async () => {
+    const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 1 }), ex("B", { sets: 1, sliderStep: 2.5 })] }));
+    await trackSession(plan, { at: "2026-10-20T10:00:00.000Z", sets: [[100], [60]] });
+    const [a, b] = (await getTrackingState(plan))!.exercises;
+    expect(a.sets[0]).toMatchObject({ seed: 100, sliderMin: 95, sliderMax: 105, sliderStep: 0.5 });
+    expect(b.sets[0]).toMatchObject({ seed: 60, sliderMin: 35, sliderMax: 85, sliderStep: 2.5 });
+  });
+
+  test("SS-12 R-TRK-4: an unseeded set is 0..100 in steps of 1, whatever its exercise's slider step", async () => {
+    const plan = await createPlan(planInput({ exercises: [ex("A", { sets: 1, sliderStep: 2.5 })] }));
+    expect((await getTrackingState(plan))!.exercises[0].sets[0]).toMatchObject({
+      hasHistory: false,
+      sliderMin: 0,
+      sliderMax: 100,
+      sliderStep: 1,
     });
   });
 
@@ -254,7 +409,7 @@ describe("tracking state", () => {
     await trackSession(plan, { at: "2026-10-20T10:00:00.000Z", sets: [[0]] });
     const clone = await modifyPlan(plan, planInput({ exercises: [ex("A", { sets: 2, reps: 6, restSecs: 40 })] }));
     const [first, second] = (await getTrackingState(clone))!.exercises[0].sets;
-    expect(first).toMatchObject({ hasHistory: true, seed: 0, targetReps: 6, restSecs: 40, isLast: false, sliderMin: 0, sliderMax: 100 });
+    expect(first).toMatchObject({ hasHistory: true, seed: 0, targetReps: 6, restSecs: 40, isLast: false, sliderMin: 0, sliderMax: 100, sliderStep: 1 });
     expect(second).toMatchObject({ hasHistory: false, seed: undefined, targetReps: 6, restSecs: 40, isLast: true });
   });
 

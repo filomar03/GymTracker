@@ -15,6 +15,7 @@ import { Spacing } from "@/constants/theme";
 import { useReorderDrag } from "@/hooks/use-reorder-drag";
 import { useTheme } from "@/hooks/use-theme";
 import type { PlanInput } from "@/services/types";
+import { getExerciseSliderStep } from "@/services/workout";
 import { moveItem, updateAt } from "@/utils/array";
 import { blankExercise, draftToPlanInput, type DraftExercise } from "@/utils/plan-draft";
 
@@ -34,7 +35,9 @@ export interface PlanFormProps {
  * (placeholder only), an editable exercise list (add, remove, drag to
  * reorder), and a Save that hands the plan to `onSubmit`. Form fields are
  * strings; the service owns validation, and the only form-side rule is that
- * a plan needs at least one exercise. Dragging is `useReorderDrag`'s.
+ * a plan needs at least one exercise. Committing a row's name prefills its
+ * slider step from the stored exercise of that name, unless the user typed
+ * one. Dragging is `useReorderDrag`'s.
  */
 export function PlanForm({
   initialTitle = "",
@@ -55,6 +58,18 @@ export function PlanForm({
 
   const patchExercise = useCallback((index: number, patch: Partial<DraftExercise>) => {
     setExercises((prev) => updateAt(prev, index, (ex) => ({ ...ex, ...patch })));
+  }, []);
+
+  // A committed name that matches a stored exercise prefills the row's slider
+  // step with that exercise's, unless the user typed a step in the row.
+  const commitName = useCallback((index: number, name: string) => {
+    const stored = getExerciseSliderStep(name);
+    if (stored === undefined) return;
+    setExercises((prev) =>
+      updateAt(prev, index, (ex) =>
+        ex.sliderStepEdited ? ex : { ...ex, sliderStep: String(stored) },
+      ),
+    );
   }, []);
 
   // Adding/removing is frozen while a drag is in flight: the drag's slot
@@ -99,6 +114,7 @@ export function PlanForm({
             key={index}
             value={ex}
             onChange={(patch) => patchExercise(index, patch)}
+            onNameCommit={() => commitName(index, ex.name)}
             onDelete={() => deleteExercise(index)}
             index={index}
             {...rowProps(index)}

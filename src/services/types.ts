@@ -21,6 +21,12 @@
 export interface ExerciseBlock {
   name: string;
   tips?: string | null;
+  /**
+   * Granularity of the exercise's weight slider, in weight units (> 0). It
+   * belongs to the shared `Exercise` row, like tips: saving it changes it for
+   * every plan using the exercise, and a change of it alone is no new version.
+   */
+  sliderStep: number;
   sets: number;
   reps: number;
   restSecs: number;
@@ -76,7 +82,7 @@ export interface TrackingSet {
   /** 1-based set index within the exercise. */
   setIdx: number;
   targetReps: number;
-  /** Current reps: the plan's target until the session records something else. */
+  /** Current reps: the stored reps once `stored`, else the plan's target. */
   reps: number;
   /**
    * (additive) Current weight: the value stored in the session, else the
@@ -84,14 +90,25 @@ export interface TrackingSet {
    * the pinned list had no field for it.
    */
   weight: number;
+  /**
+   * Whether the session holds a row for this set (it was performed: its timer
+   * was consumed). Stored sets carry their stored reps and weight; the others
+   * their target reps and seed.
+   */
+  stored: boolean;
   /** False => the set's weight cascades to the sets without history below it. */
   hasHistory: boolean;
   /** The history seed (0 included). Present only when `hasHistory`. */
   seed?: number;
-  /** Lower slider bound (`sliderRange(seed ?? 0)`). */
+  /** Lower slider bound (`sliderRange(seed ?? 0, exercise slider step)`). */
   sliderMin: number;
-  /** Upper slider bound (`sliderRange(seed ?? 0)`). */
+  /** Upper slider bound (`sliderRange(seed ?? 0, exercise slider step)`). */
   sliderMax: number;
+  /**
+   * Slider step (`sliderRange(seed ?? 0, exercise slider step)`): the
+   * exercise's slider step when seeded, 1 without a seed.
+   */
+  sliderStep: number;
   restSecs: number;
   isLast: boolean;
 }
@@ -99,6 +116,11 @@ export interface TrackingSet {
 export interface TrackingExercise {
   name: string;
   tips?: string | null;
+  /**
+   * The exercise's stored slider step. A set's own `sliderStep` is 1 while it
+   * has no seed; this is the step its range takes once a typed weight seeds it.
+   */
+  sliderStep: number;
   /** The session's feedback; prefilled from the chain's last session when the session starts. */
   feedback: string | null;
   /** In set order. */

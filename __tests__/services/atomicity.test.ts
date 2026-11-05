@@ -1,4 +1,4 @@
-import { completeSession, deleteSession, setFeedback, startSession, updateSet } from "@/services/tracking";
+import { completeSession, deleteSession, recordSet, setFeedback, startSession, updateSet } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan, reactivatePlan } from "@/services/workout";
 
 import { expectRejectedUnchanged, failOn } from "../../test/db";
@@ -7,10 +7,17 @@ import { createChain, ex, planInput, trackSession } from "../../test/factories";
 const THREE_SETS = planInput({ exercises: [ex("A", { sets: 3 }), ex("B", { sets: 3 })] });
 
 describe("every multi-row operation is all or nothing", () => {
-  test("SA-01 R-SES-START: the 3rd SessionSet insert of startSession", async () => {
+  test("SA-01 R-SES-START: the 2nd SessionExercise insert of startSession", async () => {
     const plan = await createPlan(THREE_SETS);
-    failOn("SessionSet", "INSERT", "NEW.set_idx = 3");
+    failOn("SessionExercise", "INSERT", "(SELECT COUNT(*) FROM SessionExercise) = 1");
     await expectRejectedUnchanged(() => startSession(plan), "injected");
+  });
+
+  test("SA-01 R-SES-COMPLETE: the 3rd SessionSet insert of completeSession's fill", async () => {
+    const plan = await createPlan(THREE_SETS);
+    const session = await trackSession(plan, { at: "2026-10-21T10:00:00.000Z", end: null, sets: [[10]] });
+    failOn("SessionSet", "INSERT", "NEW.set_idx = 3");
+    await expectRejectedUnchanged(() => completeSession(session), "injected");
   });
 
   test("SA-01 R-PLAN-CREATE: the 2nd WorkoutExercise insert of createPlan", async () => {
@@ -74,9 +81,16 @@ describe("a single-statement write", () => {
   }
 
   test("SA-02 R-SES-RECORD: an updateSet that fails leaves its row unchanged", async () => {
-    const id = await session();
+    const plan = await createPlan(THREE_SETS);
+    const id = await trackSession(plan, { at: "2026-10-21T10:00:00.000Z" });
     failOn("SessionSet", "UPDATE");
     await expectRejectedUnchanged(() => updateSet(id, 1, 1, { reps: 1, weight: 1 }), "injected");
+  });
+
+  test("SA-02 R-SES-RECORD: a recordSet that fails stores nothing", async () => {
+    const id = await session();
+    failOn("SessionSet", "INSERT");
+    await expectRejectedUnchanged(() => recordSet(id, 1, 1, 8, 60), "injected");
   });
 
   test("SA-02 R-SES-RECORD: a setFeedback that fails leaves its row unchanged", async () => {

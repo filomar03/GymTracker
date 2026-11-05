@@ -161,8 +161,8 @@ Tests: UI-SD09 (__tests__/screens/session-detail.test.tsx)
 
 ## SG-7: No upper bound on sets, reps or rest
 Rules: R-PLAN-VALIDATE
-Symptom: sets of 1000 are accepted, and starting the plan creates 1000 set rows; a typo like 1000000 would freeze the start.
-Repro: create a plan with 1000 sets and start it.
+Symptom: sets of 1000 are accepted, and completing a session of the plan creates 1000 set rows (the unperformed ones with 0 reps); a typo like 1000000 would freeze the completion and fill the card's carousel with that many sets.
+Repro: create a plan with 1000 sets, start it and complete it.
 Where: src/services/workout.ts, validatePlanInput
 Tests: SV-11 (__tests__/services/workout-create.test.ts)
 

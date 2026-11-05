@@ -6,20 +6,20 @@ import { attempt, showConfirm } from "@/components/dialog";
 import {
   completeSession,
   getTrackingState,
+  recordSet as storeSet,
   sessionInProgress,
   setFeedback,
-  updateSet,
 } from "@/services/tracking";
-import type { TrackingSet } from "@/services/types";
+import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
 import { updateAt } from "@/utils/array";
 import {
   anyTimer,
   canActOn,
   expireTimers,
-  idleTimers,
+  firstOpenSet,
   initialSeed,
-  isFinished,
+  isCompleted,
   silenced,
   timerCache,
   timerKeyFor,
@@ -28,6 +28,7 @@ import {
   withSets,
   withTimer,
   type Loaded,
+  type TimerState,
   type Timers,
 } from "@/utils/tracking-timers";
 
@@ -41,10 +42,62 @@ const TICK_MS = 250;
  */
 const ALARM_PATTERN = [0, 800, 400];
 
-/** Record set `i` of exercise `e` with its displayed reps and weight. */
+/** Store set `i` of exercise `e` with its displayed reps and weight. */
 function recordSet(data: Loaded, e: number, i: number) {
   const set = data.state.exercises[e].sets[i];
-  updateSet(data.sessionId, e + 1, set.setIdx, { reps: set.reps, weight: set.weight });
+  storeSet(data.sessionId, e + 1, set.setIdx, set.reps, set.weight);
+}
+
+/** Reps and weight shown for each set, per exercise, as the screen last held them. */
+type ShownValues = { reps: number; weight: number }[][];
+
+/**
+ * The values on screen outlive it like the timers do (keyed alike): a set
+ * whose timer is running when the user leaves is stored, once its timer ends,
+ * with what it showed. On return only those sets get their values back; any
+ * other unstored set shows its seed again (edits are kept on screen only).
+ */
+const shownValuesCache = new Map<string, ShownValues>();
+
+function shownValuesOf(state: TrackingState): ShownValues {
+  return state.exercises.map((exercise) => exercise.sets.map(({ reps, weight }) => ({ reps, weight })));
+}
+
+/** `state` with the cached values put back on the unstored sets whose timer is running. */
+function withRunningValues(state: TrackingState, timers: Timers, cached: ShownValues | undefined): TrackingState {
+  if (!cached) return state;
+  return {
+    ...state,
+    exercises: state.exercises.map((exercise, e) => ({
+      ...exercise,
+      sets: exercise.sets.map((set, i) => {
+        const values = cached[e]?.[i];
+        return !set.stored && timers[e]?.[i]?.status === "running" && values ? { ...set, ...values } : set;
+      }),
+    })),
+  };
+}
+
+/** Done or skipped: what a timer becomes when its set is over (a ringing one is not, yet). */
+function isOver(t: TimerState | undefined): boolean {
+  return t?.status === "done" || t?.status === "skipped";
+}
+
+/**
+ * The timers a session opens with, from the database: a stored set's timer
+ * is finished (as cached, else done), the others idle, or still running when
+ * the cache has them running (a countdown survives leaving the screen). A
+ * ringing timer in the cache ended its alarm when the screen was left.
+ */
+function timersFromState(state: TrackingState, cached: Timers | undefined): Timers {
+  const fits = cached !== undefined && timersFit(cached, state);
+  return state.exercises.map((exercise, e) =>
+    exercise.sets.map((set, i): TimerState => {
+      const t = fits ? silenced(cached)[e][i] : undefined;
+      if (set.stored) return isOver(t) ? t! : { status: "done" };
+      return t?.status === "running" ? t : { status: "idle" };
+    }),
+  );
 }
 
 /**
@@ -52,26 +105,38 @@ function recordSet(data: Loaded, e: number, i: number) {
  * plan `planId`. `loaded` is undefined until the first load and null when no
  * session for this plan is in progress.
  *
- * Every edit updates local state first and writes through the service; a
- * failed write alerts and refetches. A set is recorded with its displayed
- * reps and weight when its rest timer reaches zero or is skipped; every set,
- * the last of each exercise included, has a timer. A timer that reaches zero
- * rings (a looping vibration) until Stop, volume-down (Android), the app
- * leaving the foreground, or the screen losing focus.
+ * A set is stored, with its displayed reps and weight, only when its rest
+ * timer reaches zero or is skipped (every set, the last of each exercise
+ * included, has a timer); until then reps and weight edits stay on screen.
+ * Progress comes from the database: a stored set is completed and read-only,
+ * and each exercise shows one set (`shownSets`), opened on its first open set
+ * and moved on when the shown set's timer is skipped or done. A failed write
+ * alerts and refetches. A timer that reaches zero rings (a looping vibration)
+ * until Stop, volume-down (Android), the app leaving the foreground, or the
+ * screen losing focus.
  */
 export function useTrackingSession(planId: number) {
   // undefined until the first load; null when no session for this plan.
   const [loaded, setLoadedState] = useState<Loaded | null | undefined>(undefined);
   const [timers, setTimersState] = useState<Timers>([]);
+  // Per exercise, the index of the set shown.
+  const [shownSets, setShownSetsState] = useState<number[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
   // Mirrors of the state for callbacks that run outside a render (the tick
   // interval, focus). Always written together with the state.
   const loadedRef = useRef<Loaded | null | undefined>(undefined);
   const timersRef = useRef<Timers>([]);
+  const shownSetsRef = useRef<number[]>([]);
+
+  const setShownSets = useCallback((next: number[]) => {
+    shownSetsRef.current = next;
+    setShownSetsState(next);
+  }, []);
 
   const setLoaded = useCallback((next: Loaded | null) => {
     loadedRef.current = next;
+    if (next) shownValuesCache.set(next.timerKey, shownValuesOf(next.state));
     setLoadedState(next);
   }, []);
 
@@ -80,6 +145,31 @@ export function useTrackingSession(planId: number) {
     const current = loadedRef.current;
     if (current) timerCache.set(current.timerKey, next);
     setTimersState(next);
+  }, []);
+
+  /**
+   * Apply a timer change and move each exercise whose shown set's timer just
+   * became skipped or done to its next set (not past the last one).
+   */
+  const advanceTimers = useCallback(
+    (next: Timers) => {
+      const before = timersRef.current;
+      setTimers(next);
+      const shown = shownSetsRef.current;
+      const moved = shown.map((i, e) =>
+        !isOver(before[e]?.[i]) && isOver(next[e]?.[i]) && i < (next[e]?.length ?? 0) - 1 ? i + 1 : i,
+      );
+      if (moved.some((i, e) => i !== shown[e])) setShownSets(moved);
+    },
+    [setTimers, setShownSets],
+  );
+
+  /** Mark set `i` of exercise `e` stored in the local state, once its write succeeded. */
+  const markStored = useCallback((data: Loaded, e: number, i: number): Loaded => {
+    const next = withSets(data, e, (sets) => updateAt(sets, i, (s) => ({ ...s, stored: true })));
+    loadedRef.current = next;
+    setLoadedState(next);
+    return next;
   }, []);
 
   /**
@@ -94,49 +184,55 @@ export function useTrackingSession(planId: number) {
       if (!data) return false;
       const { next, expired } = expireTimers(timersRef.current, Date.now(), silent);
       if (expired.length === 0) return false;
-      setTimers(next);
+      advanceTimers(next);
       return !attempt("Could not save set", () => {
-        for (const [e, i] of expired) recordSet(data, e, i);
+        let current = data;
+        for (const [e, i] of expired) {
+          recordSet(current, e, i);
+          current = markStored(current, e, i);
+        }
       });
     },
-    [setTimers],
+    [advanceTimers, markStored],
   );
 
   /** End the alarm: every ringing timer becomes done. */
   const stopRinging = useCallback(() => {
-    if (anyTimer(timersRef.current, "ringing")) setTimers(silenced(timersRef.current));
-  }, [setTimers]);
+    if (anyTimer(timersRef.current, "ringing")) advanceTimers(silenced(timersRef.current));
+  }, [advanceTimers]);
 
   const load = useCallback(() => {
     attempt("Could not load workout", () => {
       const session = sessionInProgress();
-      const state = session && session.planId === planId ? getTrackingState(planId) : null;
-      if (!session || !state) {
+      const stored = session && session.planId === planId ? getTrackingState(planId) : null;
+      if (!session || !stored) {
         setLoaded(null);
         setTimers([]);
+        setShownSets([]);
         return;
       }
       const timerKey = timerKeyFor(session);
       // Only one session is ever in progress: drop the timers of any other
       // (completed or discarded) session.
       for (const key of timerCache.keys()) if (key !== timerKey) timerCache.delete(key);
+      for (const key of shownValuesCache.keys()) if (key !== timerKey) shownValuesCache.delete(key);
+      const opened = timersFromState(stored, timerCache.get(timerKey));
+      const state = withRunningValues(stored, opened, shownValuesCache.get(timerKey));
       setLoaded({
         sessionId: session.id,
         timerKey,
         state,
-        seeds: state.exercises.map((ex) => ex.sets.map(initialSeed)),
+        seeds: state.exercises.map((ex) => ex.sets.map((set) => initialSeed(set, ex.sliderStep))),
         feedback: state.exercises.map((ex) => ex.feedback ?? ""),
         cascaded: state.exercises.map(() => false),
       });
-      const cached = timerCache.get(timerKey);
-      // A timer still ringing in the cache ended its alarm when the screen
-      // was left.
-      setTimers(cached && timersFit(cached, state) ? silenced(cached) : idleTimers(state));
+      setTimers(opened);
+      setShownSets(opened.map(firstOpenSet));
       setNow(Date.now());
       // A write failure inside reloads would loop; the alert is enough here.
       finishExpired(true);
     });
-  }, [planId, setLoaded, setTimers, finishExpired]);
+  }, [planId, setLoaded, setTimers, setShownSets, finishExpired]);
 
   // Load on focus; leaving the screen (blur or unmount) ends the alarm.
   useFocusEffect(
@@ -202,28 +298,34 @@ export function useTrackingSession(planId: number) {
     [setLoaded],
   );
 
+  /** Whether set `i` of exercise `e` is completed, hence read-only. */
+  const isLocked = (e: number, i: number) => {
+    const t = timersRef.current[e]?.[i];
+    return t !== undefined && isCompleted(t);
+  };
+
+  // Reps and weight edits stay on screen until the set's timer is consumed.
   const handleRepsChange = useCallback(
     (e: number, i: number, reps: number) => {
-      const data = patchSet(e, i, { reps });
-      if (!data) return;
-      write("Could not save reps", () =>
-        updateSet(data.sessionId, e + 1, data.state.exercises[e].sets[i].setIdx, { reps }),
-      );
+      if (isLocked(e, i)) return;
+      patchSet(e, i, { reps });
     },
-    [patchSet, write],
+    [patchSet],
   );
 
   const handleWeightChange = useCallback(
     (e: number, i: number, weight: number) => {
       const data = loadedRef.current;
-      if (!data) return;
-      const { next, writes } = weightChange(data, e, i, weight);
-      setLoaded(next);
-      write("Could not save weight", () =>
-        writes.forEach((setIdx) => updateSet(data.sessionId, e + 1, setIdx, { weight })),
-      );
+      if (!data || isLocked(e, i)) return;
+      setLoaded(weightChange(data, e, i, weight).next);
     },
-    [setLoaded, write],
+    [setLoaded],
+  );
+
+  /** An arrow was pressed: show set `i` of exercise `e`. */
+  const showSet = useCallback(
+    (e: number, i: number) => setShownSets(updateAt(shownSetsRef.current, e, () => i)),
+    [setShownSets],
   );
 
   const handleTimerStart = useCallback(
@@ -245,10 +347,13 @@ export function useTrackingSession(planId: number) {
       if (!canActOn(timersRef.current, e, i)) return;
       const data = loadedRef.current;
       if (!data) return;
-      setTimers(withTimer(timersRef.current, e, i, { status: "skipped" }));
-      write("Could not save set", () => recordSet(data, e, i));
+      advanceTimers(withTimer(timersRef.current, e, i, { status: "skipped" }));
+      write("Could not save set", () => {
+        recordSet(data, e, i);
+        markStored(data, e, i);
+      });
     },
-    [setTimers, write],
+    [advanceTimers, markStored, write],
   );
 
   const setFeedbackText = useCallback(
@@ -286,14 +391,16 @@ export function useTrackingSession(planId: number) {
       // Feedback is otherwise written when editing ends, which may not happen
       // when Complete is tapped with the keyboard still open.
       data.feedback.forEach((text, e) => setFeedback(data.sessionId, e + 1, text));
-      // Sets are completed by their timers; completing the session records
-      // nothing more, so sets whose timer never finished keep only the edits
-      // the user made.
-      completeSession(data.sessionId);
+      // Sets not stored yet are stored with 0 reps and the weight they show.
+      completeSession(
+        data.sessionId,
+        data.state.exercises.map((exercise) => exercise.sets.map((set) => set.weight)),
+      );
       // End the alarm before dropping the cache, so leaving the screen has
       // nothing left to write back.
       stopRinging();
       timerCache.delete(data.timerKey);
+      shownValuesCache.delete(data.timerKey);
       router.back();
     });
   }, [write, stopRinging]);
@@ -301,14 +408,16 @@ export function useTrackingSession(planId: number) {
   const handleComplete = useCallback(() => {
     const data = loadedRef.current;
     if (!data) return;
-    const pendingTimers = timersRef.current.flat().filter((t) => !isFinished(t)).length;
-    if (pendingTimers === 0) {
+    const unstored = data.state.exercises.flatMap((exercise) => exercise.sets).filter((set) => !set.stored).length;
+    if (unstored === 0) {
       finish();
       return;
     }
     showConfirm(
       "Complete workout?",
-      `${pendingTimers} rest ${pendingTimers === 1 ? "timer hasn't" : "timers haven't"} finished.`,
+      `${unstored} ${unstored === 1 ? "set hasn't" : "sets haven't"} been recorded. ${
+        unstored === 1 ? "It is" : "They are"
+      } saved with 0 reps.`,
       "Complete",
       finish,
     );
@@ -317,6 +426,8 @@ export function useTrackingSession(planId: number) {
   return {
     loaded,
     timers,
+    shownSets,
+    showSet,
     now,
     handleRepsChange,
     handleWeightChange,

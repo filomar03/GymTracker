@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { useState } from "react";
 
 import { TrackingExercise, type TrackingExerciseProps } from "@/components/tracking-exercise";
+import { renderWithDialogs, slideWeight } from "../../test/render";
 
 function props(overrides: Partial<TrackingExerciseProps> = {}): TrackingExerciseProps {
   const timer = { totalSecs: 90, status: "idle" as const, remainingMs: 0, canAct: true };
@@ -8,9 +10,11 @@ function props(overrides: Partial<TrackingExerciseProps> = {}): TrackingExercise
     name: "Bench",
     tips: "Elbows in",
     sets: [
-      { setIdx: 1, reps: 8, weight: 60, range: { min: 30, max: 90 }, timer },
-      { setIdx: 2, reps: 8, weight: 60, range: { min: 30, max: 90 }, timer: { ...timer, canAct: false } },
+      { setIdx: 1, reps: 8, weight: 60, range: { min: 30, max: 90, step: 0.5 }, timer },
+      { setIdx: 2, reps: 8, weight: 60, range: { min: 30, max: 90, step: 0.5 }, timer: { ...timer, canAct: false } },
     ],
+    shownSet: 0,
+    onShownSetChange: jest.fn(),
     feedback: "",
     onRepsChange: jest.fn(),
     onWeightChange: jest.fn(),
@@ -26,38 +30,41 @@ function props(overrides: Partial<TrackingExerciseProps> = {}): TrackingExercise
 
 describe("TrackingExercise", () => {
   test("C-S05 R-TRK-2: tips appear once when present", async () => {
-    await render(<TrackingExercise {...props()} />);
+    await renderWithDialogs(<TrackingExercise {...props()} />);
     expect(screen.getByText("Bench")).toBeOnTheScreen();
     expect(screen.getAllByText("Elbows in")).toHaveLength(1);
   });
 
   test.each([null, undefined, ""])("C-S05 R-TRK-2: tips of %p show nothing", async (tips) => {
-    await render(<TrackingExercise {...props({ tips })} />);
+    await renderWithDialogs(<TrackingExercise {...props({ tips })} />);
     expect(screen.queryByText("Elbows in")).not.toBeOnTheScreen();
     expect(screen.getByText("Bench")).toBeOnTheScreen();
   });
 
-  test("C-S05 R-TRK-7: a timer follows every set, and its callbacks report the set's index", async () => {
+  test("C-S05 R-TRK-7: the shown set has its timer, and its callbacks report the set's index", async () => {
     const onRepsChange = jest.fn();
     const onWeightChange = jest.fn();
     const onTimerStart = jest.fn();
     const onTimerSkip = jest.fn();
-    await render(<TrackingExercise {...props({ onRepsChange, onWeightChange, onTimerStart, onTimerSkip })} />);
-    expect(screen.getAllByLabelText("Start rest timer")).toHaveLength(2);
-    await fireEvent.press(screen.getAllByLabelText("Start rest timer")[0]);
+    const handlers = { onRepsChange, onWeightChange, onTimerStart, onTimerSkip };
+    await renderWithDialogs(<TrackingExercise {...props(handlers)} />);
+    expect(screen.getAllByLabelText("Start rest timer")).toHaveLength(1);
+    await fireEvent.press(screen.getByLabelText("Start rest timer"));
     expect(onTimerStart).toHaveBeenCalledWith(0);
-    await fireEvent.press(screen.getAllByLabelText("Skip rest timer")[0]);
+    await fireEvent.press(screen.getByLabelText("Skip rest timer"));
     expect(onTimerSkip).toHaveBeenCalledWith(0);
+
+    await renderWithDialogs(<TrackingExercise {...props({ ...handlers, shownSet: 1 })} />);
     await fireEvent.press(screen.getByLabelText("More reps for set 2"));
     expect(onRepsChange).toHaveBeenCalledWith(1, 9);
-    await fireEvent(screen.getAllByRole("adjustable")[1], "slidingComplete", 65);
+    await slideWeight(0, 65);
     expect(onWeightChange).toHaveBeenCalledWith(1, 65);
   });
 
   test("C-S05 R-TRK-13: typing calls onFeedbackChange, and ending the edit calls onFeedbackCommit", async () => {
     const onFeedbackChange = jest.fn();
     const onFeedbackCommit = jest.fn();
-    await render(<TrackingExercise {...props({ onFeedbackChange, onFeedbackCommit })} />);
+    await renderWithDialogs(<TrackingExercise {...props({ onFeedbackChange, onFeedbackCommit })} />);
     const input = screen.getByPlaceholderText("Feedback");
     await fireEvent.changeText(input, "Heavy");
     expect(onFeedbackChange).toHaveBeenCalledWith("Heavy");
@@ -68,7 +75,7 @@ describe("TrackingExercise", () => {
 
   test("C-S05 R-TRK-13: Clear is disabled when empty, and otherwise calls onFeedbackClear", async () => {
     const onFeedbackClear = jest.fn();
-    await render(<TrackingExercise {...props({ feedback: "", onFeedbackClear })} />);
+    await renderWithDialogs(<TrackingExercise {...props({ feedback: "", onFeedbackClear })} />);
     const clear = screen.getByLabelText("Clear feedback for Bench");
     expect(clear).toBeDisabled();
     await fireEvent.press(clear);
@@ -77,8 +84,71 @@ describe("TrackingExercise", () => {
 
   test("C-S05 R-TRK-13: Clear with text calls onFeedbackClear", async () => {
     const onFeedbackClear = jest.fn();
-    await render(<TrackingExercise {...props({ feedback: "text", onFeedbackClear })} />);
+    await renderWithDialogs(<TrackingExercise {...props({ feedback: "text", onFeedbackClear })} />);
     await fireEvent.press(screen.getByLabelText("Clear feedback for Bench"));
     expect(onFeedbackClear).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The card with its own shown-set state, as the screen holds it. */
+function Navigable(overrides: Partial<TrackingExerciseProps>) {
+  const [shownSet, setShownSet] = useState(overrides.shownSet ?? 0);
+  return <TrackingExercise {...props(overrides)} shownSet={shownSet} onShownSetChange={setShownSet} />;
+}
+
+describe("TrackingExercise sets", () => {
+  const range = { min: 30, max: 90, step: 0.5 };
+  const four = [1, 2, 3, 4].map((setIdx) => ({ setIdx, reps: 8, weight: 60 + setIdx, range }));
+  const shownWeight = () => screen.getByLabelText(/^Type weight for set \d$/);
+
+  test("C-S08 R-TRK-2: the card shows one set, with a 'Set k / n' header, the previous arrow disabled on set 1", async () => {
+    await renderWithDialogs(<Navigable sets={four} />);
+    expect(screen.getByText("Set 1 / 4")).toBeOnTheScreen();
+    expect(screen.getAllByRole("adjustable")).toHaveLength(1);
+    expect(shownWeight()).toHaveTextContent("61");
+    expect(screen.getByLabelText("Previous set")).toBeDisabled();
+    expect(screen.getByLabelText("Next set")).toBeEnabled();
+  });
+
+  test("C-S08 R-TRK-2: the arrows move between sets, and the next arrow is disabled on the last set", async () => {
+    await renderWithDialogs(<Navigable sets={four} />);
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    expect(screen.getByText("Set 2 / 4")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Type weight for set 2")).toHaveTextContent("62");
+    expect(screen.getByLabelText("Previous set")).toBeEnabled();
+    expect(screen.getByLabelText("Next set")).toBeEnabled();
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    expect(screen.getByText("Set 4 / 4")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Next set")).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    expect(screen.getByText("Set 4 / 4")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText("Previous set"));
+    expect(screen.getByText("Set 3 / 4")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Type weight for set 4")).not.toBeOnTheScreen();
+  });
+
+  test("C-S08 R-TRK-2: an arrow asks for the neighbouring set, and the feedback field stays below", async () => {
+    const onShownSetChange = jest.fn();
+    await renderWithDialogs(<TrackingExercise {...props({ sets: four, shownSet: 2, onShownSetChange })} />);
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    expect(onShownSetChange).toHaveBeenLastCalledWith(3);
+    await fireEvent.press(screen.getByLabelText("Previous set"));
+    expect(onShownSetChange).toHaveBeenLastCalledWith(1);
+    expect(screen.getByPlaceholderText("Feedback")).toBeOnTheScreen();
+  });
+
+  test("C-S08 R-TRK-10: a read-only set reaches its row", async () => {
+    await renderWithDialogs(<Navigable sets={four.map((set, i) => ({ ...set, readOnly: i === 0 }))} />);
+    expect(screen.getByLabelText("More reps for set 1")).toBeDisabled();
+    await fireEvent.press(screen.getByLabelText("Next set"));
+    expect(screen.getByLabelText("More reps for set 2")).toBeEnabled();
+  });
+
+  test("C-S08 R-TRK-2: a single set has both arrows disabled", async () => {
+    await renderWithDialogs(<Navigable sets={four.slice(0, 1)} />);
+    expect(screen.getByText("Set 1 / 1")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Previous set")).toBeDisabled();
+    expect(screen.getByLabelText("Next set")).toBeDisabled();
   });
 });

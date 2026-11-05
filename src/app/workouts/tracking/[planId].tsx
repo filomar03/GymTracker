@@ -8,18 +8,22 @@ import { TrackingExercise, type TrackingExerciseSet } from "@/components/trackin
 import { Spacing } from "@/constants/theme";
 import { useTrackingSession } from "@/hooks/use-tracking-session";
 import { sliderRange } from "@/services/tracking";
-import { canActOn } from "@/utils/tracking-timers";
+import { canActOn, isCompleted } from "@/utils/tracking-timers";
 
 /**
- * Tracking screen for the in-progress session of the routed plan. The screen
- * never starts a session (home does); without one for this plan it shows a
- * message. State, timers and writes live in `useTrackingSession`.
+ * Tracking screen for the in-progress session of the routed plan: one card
+ * per exercise, each showing one set at a time; a completed set is
+ * read-only. The screen never starts a session (home does); without one for
+ * this plan it shows a message. State, timers, the shown sets and writes live
+ * in `useTrackingSession`.
  */
 export default function TrackingScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const {
     loaded,
     timers,
+    shownSets,
+    showSet,
     now,
     handleRepsChange,
     handleWeightChange,
@@ -53,7 +57,8 @@ export default function TrackingScreen() {
             setIdx: set.setIdx,
             reps: set.reps,
             weight: set.weight,
-            range: sliderRange(loaded.seeds[e][i]),
+            range: sliderRange(loaded.seeds[e][i], ex.sliderStep),
+            readOnly: timer !== undefined && isCompleted(timer),
             timer: timer && {
               totalSecs: set.restSecs,
               status: timer.status,
@@ -68,6 +73,8 @@ export default function TrackingScreen() {
             name={ex.name}
             tips={ex.tips}
             sets={sets}
+            shownSet={shownSets[e] ?? 0}
+            onShownSetChange={(i) => showSet(e, i)}
             feedback={loaded.feedback[e]}
             onRepsChange={(i, reps) => handleRepsChange(e, i, reps)}
             onWeightChange={(i, weight) => handleWeightChange(e, i, weight)}

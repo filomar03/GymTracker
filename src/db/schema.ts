@@ -16,7 +16,8 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS Exercise (
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
-    tips TEXT
+    tips TEXT,
+    slider_step REAL NOT NULL DEFAULT 0.5
   );
 
   CREATE TABLE IF NOT EXISTS WorkoutExercise (
@@ -52,3 +53,16 @@ export const SCHEMA = `
     weight REAL NOT NULL
   );
 `;
+
+/**
+ * In-place upgrades for databases created by an older `SCHEMA`, which
+ * `CREATE ... IF NOT EXISTS` leaves untouched. Each step checks the current
+ * shape first, so running them again is a no-op.
+ */
+export const UPGRADES: { needed: string; sql: string }[] = [
+  {
+    // `Exercise.slider_step` (add-exercise-slider-step): existing rows get 0.5.
+    needed: "SELECT COUNT(*) AS n FROM pragma_table_info('Exercise') WHERE name = 'slider_step'",
+    sql: "ALTER TABLE Exercise ADD COLUMN slider_step REAL NOT NULL DEFAULT 0.5",
+  },
+];

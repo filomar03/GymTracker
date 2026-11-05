@@ -1,12 +1,13 @@
-import { sliderRange } from "@/services/tracking";
+import { sliderRange, sliderValueAt, sliderXOf } from "@/utils/slider";
 import type { TrackingSet, TrackingState } from "@/services/types";
 import {
   anyTimer,
   canActOn,
   expireTimers,
+  firstOpenSet,
   idleTimers,
   initialSeed,
-  isFinished,
+  isCompleted,
   outsideRange,
   silenced,
   timerKeyFor,
@@ -31,9 +32,11 @@ function set(overrides: Partial<TrackingSet> = {}): TrackingSet {
     targetReps: 8,
     reps: 8,
     weight: 0,
+    stored: false,
     hasHistory: false,
     sliderMin: 0,
     sliderMax: 100,
+    sliderStep: 0.5,
     restSecs: 90,
     isLast: false,
     ...overrides,
@@ -44,6 +47,7 @@ const state = (shape: number[]): TrackingState => ({
   plan: { id: 1, title: "P" },
   exercises: shape.map((sets, e) => ({
     name: `E${e}`,
+    sliderStep: 0.5,
     feedback: null,
     sets: Array.from({ length: sets }, (_, i) => set({ setIdx: i + 1 })),
   })),
@@ -81,8 +85,8 @@ describe("canActOn", () => {
 });
 
 describe("timer state machine", () => {
-  test("U-10 R-TRK-7: isFinished is ringing, done or skipped", () => {
-    expect([idle, running, ringing, done, skipped].map(isFinished)).toEqual([false, false, true, true, true]);
+  test("U-10 R-TRK-7: isCompleted is ringing, done or skipped", () => {
+    expect([idle, running, ringing, done, skipped].map(isCompleted)).toEqual([false, false, true, true, true]);
   });
 
   test("U-10 R-TRK-7: anyTimer looks across every exercise", () => {
@@ -126,19 +130,22 @@ describe("timer state machine", () => {
 
 describe("seeds and keys", () => {
   test("U-11 R-TRK-4: outsideRange bounds are inclusive", () => {
-    expect(outsideRange(60, 30)).toBe(false);
-    expect(outsideRange(60, 90)).toBe(false);
-    expect(outsideRange(60, 29.5)).toBe(true);
-    expect(outsideRange(60, 90.5)).toBe(true);
-    expect(outsideRange(0, 100)).toBe(false);
-    expect(outsideRange(0, 100.5)).toBe(true);
+    expect(outsideRange(60, 0.5, 55)).toBe(false);
+    expect(outsideRange(60, 0.5, 65)).toBe(false);
+    expect(outsideRange(60, 0.5, 54.5)).toBe(true);
+    expect(outsideRange(60, 0.5, 65.5)).toBe(true);
+    expect(outsideRange(60, 2.5, 35)).toBe(false);
+    expect(outsideRange(60, 2.5, 85.5)).toBe(true);
+    expect(outsideRange(0, 2.5, 100)).toBe(false);
+    expect(outsideRange(0, 2.5, 100.5)).toBe(true);
   });
 
   test("U-11 R-TRK-6: initialSeed is 0 without history, re-centres outside the range and keeps the seed inside it", () => {
-    expect(initialSeed(set({ weight: 50 }))).toBe(0);
-    expect(initialSeed(set({ weight: 150 }))).toBe(150);
-    expect(initialSeed(set({ seed: 60, hasHistory: true, weight: 70 }))).toBe(60);
-    expect(initialSeed(set({ seed: 60, hasHistory: true, weight: 200 }))).toBe(200);
+    expect(initialSeed(set({ weight: 50 }), 0.5)).toBe(0);
+    expect(initialSeed(set({ weight: 150 }), 0.5)).toBe(150);
+    expect(initialSeed(set({ seed: 60, hasHistory: true, weight: 64 }), 0.5)).toBe(60);
+    expect(initialSeed(set({ seed: 60, hasHistory: true, weight: 70 }), 0.5)).toBe(70);
+    expect(initialSeed(set({ seed: 60, hasHistory: true, sliderStep: 2.5, weight: 70 }), 2.5)).toBe(60);
   });
 
   test("U-11 R-TRK-12: timerKeyFor differs for the same id with a different start", () => {
@@ -149,12 +156,26 @@ describe("seeds and keys", () => {
   });
 
   test.each([
-    [60, 30, 90],
-    [0, 0, 100],
-    [0.5, 0.25, 0.75],
-    [0.001, 0.0005, 0.0015],
-  ])("U-12 R-TRK-4: sliderRange(%d) is %d..%d", (seed, min, max) => {
-    expect(sliderRange(seed)).toEqual({ min, max });
+    [100, 0.5, 95, 105, 0.5],
+    [60, 2.5, 35, 85, 2.5],
+    [3, 0.5, 0, 8, 0.5],
+    [0.1, 0.3, 0, 3.1, 0.3],
+    [82.3, 0.5, 77.3, 87.3, 0.5],
+  ])("U-12 R-TRK-4: sliderRange(%d, %d) is %d..%d in steps of %d", (seed, step, min, max, rangeStep) => {
+    expect(sliderRange(seed, step)).toEqual({ min, max, step: rangeStep });
+  });
+
+  test.each([
+    [0, 0.5],
+    [0, 2.5],
+    [-1, 0.5],
+    [NaN, 0.5],
+  ])("U-12 R-TRK-4: without a seed (%d) sliderRange is 0..100 in steps of 1, whatever the step (%d)", (seed, step) => {
+    expect(sliderRange(seed, step)).toEqual({ min: 0, max: 100, step: 1 });
+  });
+
+  test.each([0, -2, NaN, Infinity])("U-12 R-TRK-4 R-DB-SLIDER-STEP: an unusable step (%d) counts as 0.5", (step) => {
+    expect(sliderRange(100, step)).toEqual({ min: 95, max: 105, step: 0.5 });
   });
 });
 
@@ -198,6 +219,7 @@ describe("weightChange", () => {
       plan: { id: 1, title: "P" },
       exercises: exercises.map((sets, e) => ({
         name: `E${e}`,
+        sliderStep: 0.5,
         feedback: null,
         sets: sets.map(([weight, hasHistory], i) => set({ setIdx: i + 1, weight, hasHistory })),
       })),
@@ -249,10 +271,21 @@ describe("weightChange", () => {
 
   test("U-24 R-TRK-4 R-TRK-6: a weight outside the range re-centres its set, one inside keeps the centre", () => {
     const data = loaded([[60, true], [60, true]]);
-    expect(weightChange(data, 0, 1, 90).next.seeds).toEqual([[60, 60]]);
-    expect(weightChange(data, 0, 1, 30).next.seeds).toEqual([[60, 60]]);
-    expect(weightChange(data, 0, 1, 90.5).next.seeds).toEqual([[60, 90.5]]);
-    expect(weightChange(data, 0, 1, 29.5).next.seeds).toEqual([[60, 29.5]]);
+    expect(weightChange(data, 0, 1, 65).next.seeds).toEqual([[60, 60]]);
+    expect(weightChange(data, 0, 1, 55).next.seeds).toEqual([[60, 60]]);
+    expect(weightChange(data, 0, 1, 65.5).next.seeds).toEqual([[60, 65.5]]);
+    expect(weightChange(data, 0, 1, 54.5).next.seeds).toEqual([[60, 54.5]]);
+  });
+
+  test("U-24 R-TRK-4 R-TRK-6: a set re-centred without history uses its exercise's step, not the unseeded step 1", () => {
+    const data = loaded([[0, false]]);
+    data.state.exercises[0].sets[0].sliderStep = 1;
+    data.state.exercises[0].sliderStep = 2.5;
+    const centred = weightChange(data, 0, 0, 140).next;
+    expect(centred.seeds).toEqual([[140]]);
+    expect(weightChange(centred, 0, 0, 165).next.seeds).toEqual([[140]]);
+    expect(weightChange(centred, 0, 0, 165.5).next.seeds).toEqual([[165.5]]);
+    expect(initialSeed(set({ sliderStep: 1, weight: 140 }), 2.5)).toBe(140);
   });
 
   test("U-24 R-TRK-5 R-TRK-6: a cascade carries the centre to the sets it reaches", () => {
@@ -266,5 +299,73 @@ describe("weightChange", () => {
     const copy = JSON.parse(JSON.stringify(data));
     weightChange(data, 0, 0, 50);
     expect(data).toEqual(copy);
+  });
+});
+
+describe("slider finger mapping", () => {
+  // 232 dp wide with a 16 dp inset: a 200 dp track.
+  const W = 232;
+  const I = 16;
+
+  test.each([
+    [16, 95],
+    [116, 100],
+    [216, 105],
+    [121, 100.5],
+    [0, 95],
+    [232, 105],
+    [-40, 95],
+    [400, 105],
+  ])("U-30 R-CMP-SLIDER R-TRK-4: on 95..105 in steps of 0.5, a finger at %d dp is %d", (x, value) => {
+    expect(sliderValueAt(x, W, I, { min: 95, max: 105, step: 0.5 })).toBe(value);
+  });
+
+  test("U-30 R-CMP-SLIDER R-TRK-4: values land on the native grid, the last position being max even off the grid", () => {
+    // 0..8.2 in steps of 0.5: 17 positions after min (ceil(16.4)), the 17th being 8.2.
+    const range = { min: 0, max: 8.2, step: 0.5 };
+    expect(sliderValueAt(216, W, I, range)).toBe(8.2);
+    expect(sliderValueAt(16 + (16 / 17) * 200, W, I, range)).toBe(8);
+    expect(sliderValueAt(16 + (1 / 17) * 200, W, I, { min: 0.1, max: 3.1, step: 0.3 })).toBe(0.4);
+  });
+
+  test("U-30 R-CMP-SLIDER: an unmeasured slider or an empty range gives min, and sliderXOf the track's start", () => {
+    expect(sliderValueAt(100, 0, I, { min: 95, max: 105, step: 0.5 })).toBe(95);
+    expect(sliderValueAt(100, W, I, { min: 5, max: 5, step: 0.5 })).toBe(5);
+    expect(sliderXOf(5, W, I, { min: 5, max: 5, step: 0.5 })).toBe(I);
+  });
+
+  test("U-30 R-CMP-SLIDER: sliderXOf clamps values outside the range to the track's ends", () => {
+    expect(sliderXOf(50, W, I, { min: 95, max: 105, step: 0.5 })).toBe(I);
+    expect(sliderXOf(500, W, I, { min: 95, max: 105, step: 0.5 })).toBe(W - I);
+  });
+
+  test.each([
+    [{ min: 95, max: 105, step: 0.5 }, [95, 97.5, 100, 104.5, 105]],
+    [{ min: 0, max: 100, step: 1 }, [0, 1, 50, 99, 100]],
+    [{ min: 35, max: 85, step: 2.5 }, [35, 37.5, 60, 85]],
+    [{ min: 0, max: 8.2, step: 0.5 }, [0, 0.5, 8, 8.2]],
+  ])("U-30 R-CMP-SLIDER: sliderXOf is the inverse of sliderValueAt on %o", (range, values) => {
+    for (const value of values) {
+      expect(sliderValueAt(sliderXOf(value, W, I, range), W, I, range)).toBe(value);
+    }
+  });
+});
+
+describe("the set a block opens on", () => {
+  test("U-32 R-TRK-2: isCompleted is true for ringing, done and skipped, false for idle and running", () => {
+    expect([idle, running, ringing, done, skipped].map(isCompleted)).toEqual([false, false, true, true, true]);
+  });
+
+  test.each([
+    ["none completed", [idle, idle, idle], 0],
+    ["the first done", [done, idle, idle], 1],
+    ["skipped then running", [skipped, running, idle], 1],
+    ["a ringing set counts as completed", [done, ringing, idle], 2],
+    ["all completed: the last set", [done, skipped, done], 2],
+    ["a gap: the first open one", [done, idle, done], 1],
+    ["one set, completed", [done], 0],
+    ["no sets", [], 0],
+  ] as [string, TimerState[], number][])("U-32 R-TRK-2: firstOpenSet with %s is %d", (_name, row, index) => {
+    expect(firstOpenSet(row)).toBe(index);
   });
 });

@@ -25,6 +25,8 @@ export interface ExerciseRowProps {
   value: DraftExercise;
   /** Apply a partial patch to this row's draft. */
   onChange: (patch: Partial<DraftExercise>) => void;
+  /** The name field's editing ended (blur / submit): the name is committed. */
+  onNameCommit?: () => void;
   /** Remove this row from the list. */
   onDelete: () => void;
   /** This row's position in the list. */
@@ -68,8 +70,8 @@ export interface ExerciseRowProps {
 }
 
 /**
- * Editable exercise row for the create (later edit) screens: a drag handle,
- * a single-line name field, three numeric sets / reps / rest fields, a
+ * Editable exercise row for the create and edit screens: a drag handle, a
+ * single-line name field, numeric sets / reps / rest / slider step fields, a
  * multiline tips field at the bottom, and a delete icon.
  *
  * Drag behaviour (the row's part of it):
@@ -85,6 +87,7 @@ export interface ExerciseRowProps {
 export function ExerciseRow({
   value,
   onChange,
+  onNameCommit,
   onDelete,
   index,
   targetOffset,
@@ -216,6 +219,7 @@ export function ExerciseRow({
           <TextInput
             value={value.name}
             onChangeText={(name) => onChange({ name })}
+            onEndEditing={onNameCommit}
             placeholder="Exercise"
             placeholderTextColor={theme.textSecondary}
             style={[styles.input, { color: theme.text }]}
@@ -249,6 +253,13 @@ export function ExerciseRow({
             value={value.rest}
             onTextChange={(rest) => onChange({ rest })}
           />
+          <NumberField
+            label="Slider step"
+            value={value.sliderStep}
+            onTextChange={(sliderStep) => onChange({ sliderStep, sliderStepEdited: true })}
+            keyboardType="decimal-pad"
+            accessibilityLabel="Slider step"
+          />
         </View>
         {/* Tips sits at the bottom and is multiline: it grows with its
             content, and because the card has no fixed height the whole card
@@ -271,10 +282,14 @@ function NumberField({
   label,
   value,
   onTextChange,
+  keyboardType = "numeric",
+  accessibilityLabel,
 }: {
   label: string;
   value: string;
   onTextChange: (text: string) => void;
+  keyboardType?: "numeric" | "decimal-pad";
+  accessibilityLabel?: string;
 }) {
   const theme = useTheme();
   return (
@@ -285,7 +300,8 @@ function NumberField({
       <TextInput
         value={value}
         onChangeText={onTextChange}
-        keyboardType="numeric"
+        keyboardType={keyboardType}
+        accessibilityLabel={accessibilityLabel}
         style={[styles.numberInput, { color: theme.text }]}
       />
     </View>

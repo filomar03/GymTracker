@@ -11,6 +11,8 @@ function toDraft(ex: ExerciseBlock): DraftExercise {
   return {
     name: ex.name,
     tips: ex.tips ?? "",
+    sliderStep: String(ex.sliderStep),
+    sliderStepEdited: false,
     sets: String(ex.sets),
     reps: String(ex.reps),
     rest: String(ex.restSecs),

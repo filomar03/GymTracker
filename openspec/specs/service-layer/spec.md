@@ -74,11 +74,11 @@ WorkoutService SHALL return screen-ready shapes: a plan card (id, title, estimat
 - **THEN** the detail indicates that the plan itself is archived, so its view can offer reactivation
 
 ### Requirement: TrackingService owns the session lifecycle
-TrackingService SHALL expose startSession, set and feedback recording, completeSession, deleteSession, sessionInProgress, and session reads, and SHALL enforce the session-creation, single-in-progress-session, and session-structure rules of `guidelines/SPEC-LLM.md` (R-INV-4, R-SES-*). Starting a new session SHALL be refused while any session has no `ended_at`.
+TrackingService SHALL expose startSession, ordered set recording, feedback recording, completeSession, deleteSession, sessionInProgress, and session reads, and SHALL enforce the session-creation, single-in-progress-session, and session-structure rules of `guidelines/SPEC-LLM.md` (R-INV-4, R-SES-*). Starting a new session SHALL be refused while any session has no `ended_at`.
 
 #### Scenario: Starting a session mirrors the plan
 - **WHEN** a session is started for a plan
-- **THEN** a session row is created with `started_at` set and `ended_at` null, one session exercise per plan exercise in position order, and one set row per set carrying the target reps and a weight equal to that set's history seed, or 0 when it has none
+- **THEN** a session row is created with `started_at` set and `ended_at` null and one session exercise per plan exercise in position order, with the prefilled feedback, and no set rows
 
 #### Scenario: Start is refused while a session is in progress
 - **WHEN** a session is started while an in-progress session exists
@@ -104,7 +104,7 @@ TrackingService SHALL return screen-ready shapes: tracking state (per set, the t
 - **THEN** each summary contains the workout title, the start time, and the duration when the session is completed
 
 ### Requirement: Exercise history is resolved across the chain
-For an exercise of a plan, the service layer SHALL resolve history across the plan's entire version chain by matching exercise id: every set of that exercise in any completed session of any version of the chain is returned, weights of 0 included, and each point is marked with the plan version it belongs to. Only versions of the same chain are included. A session in progress SHALL NOT contribute. The request MAY give a date range, from one local calendar day to another, both included: only the sets of sessions that started inside it are returned, and a session belongs to the local day of its start. Without a range every set of the chain is returned.
+For an exercise of a plan, the service layer SHALL resolve history across the plan's entire version chain by matching exercise id: every performed set (reps greater than 0) of that exercise in any completed session of any version of the chain is returned, weights of 0 included, and each point is marked with the plan version it belongs to. Only versions of the same chain are included. A session in progress SHALL NOT contribute. The request MAY give a date range, from one local calendar day to another, both included: only the sets of sessions that started inside it are returned, and a session belongs to the local day of its start. Without a range every performed set of the chain is returned. Sets stored with 0 reps (not performed, as completing a session early stores the remaining sets) SHALL NOT be returned, so they move no session's weights on the graphs; seeds still use them.
 
 #### Scenario: History includes parent versions
 - **WHEN** history is requested for an exercise that also exists in the plan's archived parent versions
@@ -134,8 +134,12 @@ For an exercise of a plan, the service layer SHALL resolve history across the pl
 - **WHEN** history is requested without a range
 - **THEN** every set of the chain is returned, as before
 
+#### Scenario: Sets not performed are left out
+- **WHEN** a session of the chain was completed early, so its last sets were stored with 0 reps at their seed
+- **THEN** those sets do not appear in the history, and the sets performed in that session do
+
 ### Requirement: Latest exercise session in a window
-For an exercise of a plan, the service layer SHALL return the start time of the most recent completed session of any version of the plan's chain in which the exercise has at least one recorded set, that started after a given instant and no later than a second given instant, or nothing when there is none. Sessions in progress, sessions of other chains and sessions without a recorded set of the exercise SHALL NOT count.
+For an exercise of a plan, the service layer SHALL return the start time of the most recent completed session of any version of the plan's chain in which the exercise has at least one performed set (reps greater than 0), that started after a given instant and no later than a second given instant, or nothing when there is none. Sessions in progress, sessions of other chains and sessions without a performed set of the exercise SHALL NOT count.
 
 #### Scenario: Latest session in the window
 - **WHEN** the chain has completed sessions with sets of the exercise 10, 40 and 100 days after the given instant and the window ends 60 days after it
@@ -157,8 +161,12 @@ For an exercise of a plan, the service layer SHALL return the start time of the 
 - **WHEN** the only qualifying completed session of the chain started exactly at the given instant
 - **THEN** nothing is returned
 
+#### Scenario: A session whose sets were not performed does not count
+- **WHEN** the only completed session of the chain in the window stored the exercise's sets with 0 reps
+- **THEN** nothing is returned
+
 ### Requirement: Presence of exercise history
-For an exercise of a plan, the service layer SHALL tell whether the exercise has any recorded set in a completed session of any version of the plan's chain, whatever the date range of any history read.
+For an exercise of a plan, the service layer SHALL tell whether the exercise has any performed set (reps greater than 0) in a completed session of any version of the plan's chain, whatever the date range of any history read.
 
 #### Scenario: History exists
 - **WHEN** a completed session of the chain recorded a set of the exercise
@@ -166,6 +174,10 @@ For an exercise of a plan, the service layer SHALL tell whether the exercise has
 
 #### Scenario: No history
 - **WHEN** the exercise has no recorded set in any completed session of the chain, or only in a session in progress, or only in another chain
+- **THEN** the exercise has no history
+
+#### Scenario: Only sets not performed
+- **WHEN** every stored set of the exercise in the chain's completed sessions has 0 reps
 - **THEN** the exercise has no history
 
 ### Requirement: Weights are stored to three decimals
@@ -223,3 +235,107 @@ The service reads that list the days of a month with sessions and the sessions o
 #### Scenario: Day with a clock change
 - **WHEN** a session started at 23:30 local time on the day the clocks go back (a 25-hour day)
 - **THEN** it belongs to that day, not to the next one
+
+### Requirement: Rewriting a completed session's dates
+The service layer SHALL offer a write that sets the start and end instants of a completed session. It SHALL reject, writing nothing, a session that does not exist, a session in progress, an instant that is not a valid ISO-8601 instant, an end before the start, and an end after the current time. A replay edit that carries a start or end SHALL apply it together with its set and feedback changes. Changing the start SHALL move the session to the local calendar day of the new start in every date-based read.
+
+#### Scenario: Valid rewrite
+- **WHEN** the dates of a completed session are set to a start and a later end in the past
+- **THEN** reading the session returns them, and the day reads list it on the local day of the new start only
+
+#### Scenario: End before start rejected
+- **WHEN** the end given is before the start given
+- **THEN** the call fails and the stored start and end are unchanged
+
+#### Scenario: In-progress session rejected
+- **WHEN** the dates of the session in progress are rewritten
+- **THEN** the call fails and the session stays in progress
+
+#### Scenario: Future end rejected
+- **WHEN** the end given is after the current time
+- **THEN** the call fails and the stored start and end are unchanged
+
+### Requirement: Exercises carry a slider step
+Every exercise SHALL have a slider step: a finite number greater than 0, in weight units, defaulting to 0.5. Databases created before this field existed SHALL gain it on first use with 0.5 for every existing exercise, without losing data. The step belongs to the exercise, so every plan using the exercise shares it.
+
+#### Scenario: New exercise defaults to 0.5
+- **WHEN** an exercise is created without a slider step
+- **THEN** its slider step is 0.5
+
+#### Scenario: Existing database is upgraded
+- **WHEN** the app opens a database whose exercises have no slider step
+- **THEN** every exercise reads a slider step of 0.5 and all other data is unchanged
+
+### Requirement: Tracking sets expose their slider bounds and step
+Each set in the tracking view model SHALL carry the slider minimum, maximum and step that the seeded or unseeded slider rules give for that set's seed and its exercise's slider step.
+
+#### Scenario: Seeded set
+- **WHEN** a set has seed 100 and its exercise's slider step is 0.5
+- **THEN** its view model has minimum 95, maximum 105 and step 0.5
+
+#### Scenario: Unseeded set
+- **WHEN** a set has no history
+- **THEN** its view model has minimum 0, maximum 100 and step 1
+
+### Requirement: Plan create and modify carry the slider step
+Each exercise block given to plan create or modify SHALL carry a slider step, and plan detail and exercise blocks returned by the service SHALL report it. Create and modify SHALL reject, persisting nothing, a step that is not a finite number greater than 0. A step SHALL be stored on the exercise's shared `Exercise` row, so a changed step applies to every plan using that exercise. A modify whose only change is an exercise's slider step (and/or tips and title) SHALL NOT create a new plan version.
+
+#### Scenario: Step stored on a new exercise
+- **WHEN** a plan is created with a new exercise whose slider step is 2.5
+- **THEN** the exercise's stored slider step is 2.5 and the plan detail reports 2.5
+
+#### Scenario: Step-only edit does not clone
+- **WHEN** an active plan is saved with the same exercises and only one exercise's slider step changed
+- **THEN** the plan stays the active tail with no new version, and every plan using that exercise reads the new step
+
+#### Scenario: Invalid step rejected
+- **WHEN** a plan is created or modified with a slider step of 0, -1 or NaN
+- **THEN** the call fails and nothing is stored
+
+### Requirement: Stored slider step can be looked up by exercise name
+The service layer SHALL offer a read that returns the stored slider step of the exercise with a given name (compared after trimming), or nothing when no such exercise exists.
+
+#### Scenario: Existing name
+- **WHEN** the step is looked up for " Squat " and an exercise "Squat" has step 2.5
+- **THEN** 2.5 is returned
+
+#### Scenario: Unknown name
+- **WHEN** the step is looked up for a name no exercise has
+- **THEN** nothing is returned
+
+### Requirement: Sets are inserted in order
+The service SHALL offer a write that inserts the next set of an in-progress session, given the exercise position, the set index, reps (an integer of 0 or more) and weight (a finite number of 0 or more, stored to three decimals). It SHALL accept a set only when every earlier set of the session (earlier sets of the same exercise, then all sets of earlier exercises) is already stored, and only for an index within the exercise's set count; otherwise it SHALL fail and write nothing. Storing a set that already exists SHALL fail.
+
+#### Scenario: Next set is accepted
+- **WHEN** set 1 of the first exercise is stored and set 2 is inserted with 8 reps and 60
+- **THEN** set 2 is stored with 8 reps and 60
+
+#### Scenario: Gap is refused
+- **WHEN** no set of the first exercise is stored and set 2 is inserted
+- **THEN** the call fails and nothing is stored
+
+#### Scenario: Earlier exercise first
+- **WHEN** the first exercise has an unstored set and the second exercise's set 1 is inserted
+- **THEN** the call fails and nothing is stored
+
+#### Scenario: Duplicate refused
+- **WHEN** set 1 is already stored and set 1 is inserted again
+- **THEN** the call fails and the stored set is unchanged
+
+### Requirement: Completing a session fills the unstored sets
+Completing an in-progress session SHALL first insert, in order, every set of every exercise that has no stored row, with 0 reps and a weight taken from a per-set value supplied by the caller when given, else the set's history seed, else 0, then end the session, all in one transaction. The home screen's completion path, which supplies no values, SHALL therefore store seeds with 0 reps. Completing an already completed session SHALL change nothing.
+
+#### Scenario: Remaining sets get 0 reps and the supplied weight
+- **WHEN** an exercise has sets 1 and 2 stored out of 4 and the session is completed with weight 62.5 supplied for set 3
+- **THEN** sets 3 and 4 are stored with 0 reps, set 3 at 62.5 and set 4 at its seed, and the session is ended
+
+#### Scenario: Completing without values uses seeds
+- **WHEN** a session with no stored set is completed with no values supplied
+- **THEN** every set is stored with 0 reps and its seed, or 0 when it has none
+
+### Requirement: Tracking state reports stored sets
+The tracking state SHALL tell, for every set, whether it is stored, with its stored reps and weight when it is, and its seed and target reps otherwise, so the screen can open on the first unstored set and rebuild finished timers without keeping any timer state.
+
+#### Scenario: Stored flag
+- **WHEN** the tracking state is read for a session with sets 1 and 2 of an exercise stored
+- **THEN** those two sets are reported stored with their values and the others are reported unstored with their seed and target reps

@@ -59,8 +59,22 @@ function isOver(t: TimerState): boolean {
   return t.status === "done" || t.status === "skipped";
 }
 
-export function isFinished(t: TimerState): boolean {
+/**
+ * Whether the set behind timer `t` is completed: its timer reached zero
+ * (ringing, then done) or was skipped. From that moment the set is recorded
+ * and read-only on the tracking screen.
+ */
+export function isCompleted(t: TimerState): boolean {
   return t.status === "ringing" || isOver(t);
+}
+
+/**
+ * Index of the set an exercise's block opens on: the first set whose timer
+ * is not completed, or the last set when every one is (0 for no sets).
+ */
+export function firstOpenSet(row: TimerState[]): number {
+  const open = row.findIndex((t) => !isCompleted(t));
+  return open === -1 ? Math.max(0, row.length - 1) : open;
 }
 
 /** Whether `timers` has the given status anywhere. */
@@ -137,20 +151,21 @@ export function timersFit(timers: Timers, state: TrackingState): boolean {
   );
 }
 
-/** Whether `weight` lies outside the slider range around `seed`. */
-export function outsideRange(seed: number, weight: number): boolean {
-  const range = sliderRange(seed);
+/** Whether `weight` lies outside the slider range around `seed` for an exercise's slider `step`. */
+export function outsideRange(seed: number, step: number, weight: number): boolean {
+  const range = sliderRange(seed, step);
   return weight < range.min || weight > range.max;
 }
 
 /**
  * The slider centre a set starts with: the history seed (0 without history),
  * unless the session holds a weight outside its range (typed earlier), which
- * then re-centres it, as it did when typed.
+ * then re-centres it, as it did when typed. `step` is the exercise's slider
+ * step.
  */
-export function initialSeed(set: TrackingSet): number {
+export function initialSeed(set: TrackingSet, step: number): number {
   const seed = set.seed ?? 0;
-  return outsideRange(seed, set.weight) ? set.weight : seed;
+  return outsideRange(seed, step, set.weight) ? set.weight : seed;
 }
 
 /**
@@ -167,8 +182,8 @@ export function weightChange(
   i: number,
   weight: number,
 ): { next: Loaded; writes: number[] } {
-  const sets = data.state.exercises[e].sets;
-  const centre = outsideRange(data.seeds[e][i], weight) ? weight : data.seeds[e][i];
+  const { sets, sliderStep } = data.state.exercises[e];
+  const centre = outsideRange(data.seeds[e][i], sliderStep, weight) ? weight : data.seeds[e][i];
   const cascades = i === 0 && !sets[0].hasHistory && !data.cascaded[e];
   const touched = (j: number) => j === i || (cascades && j > i && !sets[j].hasHistory);
   return {

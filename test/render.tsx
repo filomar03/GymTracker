@@ -7,10 +7,13 @@ import { renderRouter } from "expo-router/testing-library";
 import path from "node:path";
 import type { ReactElement } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { createGestureController } from "react-native-gesture-handler/jest-utils";
 import type { TestInstance } from "test-renderer";
 
 import { DialogHost } from "@/components/dialog";
 import { ToastHost } from "@/components/toast";
+import { SLIDER_TRACK_INSET } from "@/components/tracking-set-row";
+import { sliderXOf } from "@/utils/slider";
 
 import { fakeClock } from "./time";
 
@@ -205,6 +208,7 @@ export interface FormRow {
   sets?: string;
   reps?: string;
   rest?: string;
+  sliderStep?: string;
 }
 
 /** The Sets, Reps and Rest inputs of row `index`. They carry no label, only their keyboard. */
@@ -227,6 +231,17 @@ export async function fillRow(index: number, row: FormRow): Promise<void> {
     const text = row[key];
     if (text !== undefined) await fireEvent.changeText(fields[key], text);
   }
+  if (row.sliderStep !== undefined) await fireEvent.changeText(stepField(index), row.sliderStep);
+}
+
+/** The slider step input of row `index`. */
+export function stepField(index: number): TestInstance {
+  return screen.getAllByLabelText("Slider step")[index];
+}
+
+/** Ends editing of row `index`'s name field, committing the name. */
+export async function commitName(index: number): Promise<void> {
+  await fireEvent(screen.getAllByPlaceholderText("Exercise")[index], "endEditing");
 }
 
 /** Types a title and one row per entry, adding rows as needed. */
@@ -241,4 +256,70 @@ export async function fillPlanForm(title: string, rows: FormRow[]): Promise<void
 /** A complete row: 3 × 8 with 90 s of rest, unless overridden. */
 export function formRow(overrides: FormRow = {}): FormRow {
   return { name: "Bench", sets: "3", reps: "8", rest: "90", ...overrides };
+}
+
+/** The layout width a weight slider is given before a test drags it. */
+export const SLIDER_WIDTH = 300;
+
+/**
+ * Drives weight slider `index` (in screen order) through its real gesture
+ * callbacks, a finger moving to where a value sits on the track: `to` drags
+ * (the label shows the live value, nothing is recorded), `end` lifts the
+ * finger, `cancel` aborts the drag. The slider's box is laid out
+ * `SLIDER_WIDTH` wide first, as the native layout would.
+ */
+export async function dragWeight(index = 0) {
+  const native = screen.getAllByRole("adjustable")[index];
+  let detector: TestInstance | null = native;
+  while (detector && !detector.props.handlerTags) detector = detector.parent;
+  if (!detector) throw new Error(`Weight slider ${index} has no gesture detector`);
+  const box = detector.children[0] as TestInstance;
+  await fireEvent(box, "layout", { nativeEvent: { layout: { width: SLIDER_WIDTH, height: 56 } } });
+  const controller = createGestureController({
+    type: "PanGestureHandler",
+    handlerTag: detector.props.handlerTags[0],
+    config: {},
+    detectorCallbacks: { jsEventHandler: detector.props.onGestureHandlerStateChange },
+  } as never);
+  const step = (run: () => void) => act(async () => run());
+  const xOf = (value: number) => {
+    const { minimumValue: min, maximumValue: max, step: grid } = native.props;
+    return sliderXOf(value, SLIDER_WIDTH, SLIDER_TRACK_INSET, { min, max, step: grid });
+  };
+  let active = false;
+  return {
+    /** Moves the finger to `value` (or to `x` dp, with `{ x }`), activating the drag on the first move. */
+    to: (target: number | { x: number }) => {
+      const x = typeof target === "number" ? xOf(target) : target.x;
+      const first = !active;
+      active = true;
+      return step(() => {
+        if (first) {
+          controller.begin({ x } as never);
+          controller.activate({ x } as never);
+        } else {
+          controller.update({ x } as never);
+        }
+      });
+    },
+    end: () => step(() => controller.end()),
+    cancel: () => step(() => controller.cancel()),
+  };
+}
+
+/** A whole drag of weight slider `index` to `value`, released there. */
+export async function slideWeight(index: number, value: number): Promise<void> {
+  const drag = await dragWeight(index);
+  await drag.to(value);
+  await drag.end();
+}
+
+/**
+ * Fires `event` on weight slider `index`'s native control, as its
+ * accessibility actions do (it takes no touches, so `fireEvent` would skip it).
+ */
+export async function fireNativeSlider(index: number, event: "valueChange" | "slidingComplete", value: number): Promise<void> {
+  const native = screen.getAllByRole("adjustable")[index];
+  const handler = event === "valueChange" ? native.props.onValueChange : native.props.onSlidingComplete;
+  await act(async () => handler?.(value));
 }

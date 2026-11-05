@@ -1,8 +1,9 @@
-import { Fragment } from "react";
+import { SymbolView } from "expo-symbols";
 import { Pressable, StyleSheet, TextInput, View } from "react-native";
 
 import { Spacing } from "@/constants/theme";
 import { RestTimer, type RestTimerProps } from "@/components/rest-timer";
+import { SetCarousel } from "@/components/set-carousel";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import { TrackingSetRow } from "@/components/tracking-set-row";
@@ -12,8 +13,10 @@ export interface TrackingExerciseSet {
   setIdx: number;
   reps: number;
   weight: number;
-  /** Slider range. */
-  range: { min: number; max: number };
+  /** Slider range and step. */
+  range: { min: number; max: number; step: number };
+  /** The set is completed (recorded): shown, but its controls ignore input. */
+  readOnly?: boolean;
   /** The rest timer after this set (every set has one, the last included). */
   timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "canAct">;
 }
@@ -22,6 +25,10 @@ export interface TrackingExerciseProps {
   name: string;
   tips?: string | null;
   sets: TrackingExerciseSet[];
+  /** Index in `sets` of the set shown. */
+  shownSet: number;
+  /** An arrow was pressed: show set `index`. */
+  onShownSetChange: (index: number) => void;
   feedback: string;
   /** `index` is the 0-based position of the set in `sets`. */
   onRepsChange: (index: number, reps: number) => void;
@@ -37,14 +44,18 @@ export interface TrackingExerciseProps {
 }
 
 /**
- * Tracking-screen exercise card: name, tips (once, when present), one row per
- * set with a rest timer after every set, and a feedback field
- * with a clear button. All values and callbacks come from props.
+ * Tracking-screen exercise card: name, tips (once, when present), a "Set k /
+ * n" header with previous / next arrows (disabled at the ends), the shown set
+ * (its row and its rest timer, every set having one) in a carousel that
+ * slides between sets, and a feedback field with a clear button. All values
+ * and callbacks come from props; the screen owns which set is shown.
  */
 export function TrackingExercise({
   name,
   tips,
   sets,
+  shownSet,
+  onShownSetChange,
   feedback,
   onRepsChange,
   onWeightChange,
@@ -67,26 +78,53 @@ export function TrackingExercise({
         ) : null}
       </View>
 
-      {sets.map((set, index) => (
-        <Fragment key={set.setIdx}>
-          <TrackingSetRow
-            setIdx={set.setIdx}
-            reps={set.reps}
-            weight={set.weight}
-            range={set.range}
-            onRepsChange={(reps) => onRepsChange(index, reps)}
-            onWeightChange={(weight) => onWeightChange(index, weight)}
+      {sets.length > 0 && (
+        <View style={styles.setHeader}>
+          <SetArrow
+            direction="previous"
+            disabled={shownSet <= 0}
+            onPress={() => onShownSetChange(shownSet - 1)}
           />
-          {set.timer && (
-            <RestTimer
-              {...set.timer}
-              onStart={() => onTimerStart(index)}
-              onSkip={() => onTimerSkip(index)}
-              onStop={onTimerStop}
-            />
-          )}
-        </Fragment>
-      ))}
+          <ThemedText style={styles.setTitle}>
+            Set {sets[shownSet]?.setIdx ?? shownSet + 1} / {sets.length}
+          </ThemedText>
+          <SetArrow
+            direction="next"
+            disabled={shownSet >= sets.length - 1}
+            onPress={() => onShownSetChange(shownSet + 1)}
+          />
+        </View>
+      )}
+
+      <SetCarousel
+        index={shownSet}
+        renderItem={(index) => {
+          const set = sets[index];
+          if (!set) return null;
+          return (
+            <View style={styles.set}>
+              <TrackingSetRow
+                key={set.setIdx}
+                setIdx={set.setIdx}
+                reps={set.reps}
+                weight={set.weight}
+                range={set.range}
+                readOnly={set.readOnly}
+                onRepsChange={(reps) => onRepsChange(index, reps)}
+                onWeightChange={(weight) => onWeightChange(index, weight)}
+              />
+              {set.timer && (
+                <RestTimer
+                  {...set.timer}
+                  onStart={() => onTimerStart(index)}
+                  onSkip={() => onTimerSkip(index)}
+                  onStop={onTimerStop}
+                />
+              )}
+            </View>
+          );
+        }}
+      />
 
       <View style={styles.feedbackRow}>
         <TextInput
@@ -120,6 +158,44 @@ export function TrackingExercise({
   );
 }
 
+/** A previous / next arrow of the set header. */
+function SetArrow({
+  direction,
+  disabled,
+  onPress,
+}: {
+  direction: "previous" | "next";
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const previous = direction === "previous";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={previous ? "Previous set" : "Next set"}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [
+        styles.arrow,
+        { borderColor: theme.textSecondary },
+        (pressed || disabled) && { opacity: 0.3 },
+      ]}
+    >
+      <SymbolView
+        name={
+          previous
+            ? { ios: "chevron.left", android: "chevron_left" }
+            : { ios: "chevron.right", android: "chevron_right" }
+        }
+        size={18}
+        tintColor={theme.text}
+      />
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     borderRadius: 12,
@@ -135,6 +211,26 @@ const styles = StyleSheet.create({
   },
   tips: {
     fontSize: 14,
+  },
+  setHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  setTitle: {
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  arrow: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  set: {
+    gap: Spacing.three,
   },
   feedbackRow: {
     flexDirection: "row",

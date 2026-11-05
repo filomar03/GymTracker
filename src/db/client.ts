@@ -1,5 +1,5 @@
 import { openDatabaseSync, SQLiteDatabase } from "expo-sqlite";
-import { SCHEMA } from "./schema";
+import { SCHEMA, UPGRADES } from "./schema";
 
 const DB_NAME = "gymtracker.db";
 
@@ -14,7 +14,19 @@ export function getDb(): SQLiteDatabase {
   db = openDatabaseSync(DB_NAME);
   // Enforce referential integrity for this connection, then migrate.
   db.execSync(`PRAGMA foreign_keys = ON; ${SCHEMA}`);
+  upgradeSchema(db);
   return db;
+}
+
+/**
+ * Bring a database created by an older schema up to date (`UPGRADES`, in
+ * order), keeping its data. Idempotent: an upgrade whose column already
+ * exists is skipped.
+ */
+export function upgradeSchema(database: SQLiteDatabase): void {
+  for (const upgrade of UPGRADES) {
+    if (database.getFirstSync<{ n: number }>(upgrade.needed)?.n === 0) database.execSync(upgrade.sql);
+  }
 }
 
 export type Value = string | number | null;

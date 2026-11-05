@@ -161,4 +161,25 @@ describe("modifyPlan", () => {
     expect(plan(id).hidden).toBe(0);
     expect(sql("SELECT id FROM WorkoutPlan")).toEqual([{ id }]);
   });
+
+  test("SM-13 R-PLAN-MODIFY R-DB-EXERCISE R-DB-SLIDER-STEP: a slider-step-only change keeps the version and updates the shared row for every plan", async () => {
+    const id = await createPlan(BASE());
+    const other = await createPlan(planInput({ title: "Other", exercises: [ex("A")] }));
+    const log = recordWrites();
+    const input = planInput({ title: "Push", exercises: [ex("A", { tips: "a tips", sliderStep: 2.5 }), ex("B")] });
+    expect(await modifyPlan(id, input)).toBe(id);
+    expect(log.writes()).toEqual([{ table: "Exercise", operation: "UPDATE", rowId: 1, changed: ["slider_step"] }]);
+    expect(plan(id).hidden).toBe(0);
+    expect(sql("SELECT id FROM WorkoutPlan ORDER BY id")).toEqual([{ id }, { id: other }]);
+    expect((await getPlanDetail(other))?.exercises[0].sliderStep).toBe(2.5);
+  });
+
+  test.each([0, -1, NaN])("SM-14 R-PLAN-VALIDATE: a slider step of %p is rejected on modify and nothing changes", async (sliderStep) => {
+    const id = await createPlan(BASE());
+    await expectRejectedUnchanged(
+      () => modifyPlan(id, planInput({ title: "Push", exercises: [ex("A", { tips: "a tips", sliderStep }), ex("B")] })),
+      "Exercise 1 (A) needs a slider step greater than 0",
+    );
+    expect(plan(id).hidden).toBe(0);
+  });
 });

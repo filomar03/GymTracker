@@ -6,6 +6,7 @@ import { createPlan, getPlanDetail } from "@/services/workout";
 import { allowNaNBind, snapshotDb, sql } from "../../test/db";
 import { createChain, ex, planInput, trackSession } from "../../test/factories";
 import {
+  commitName,
   expectDialog,
   fillRow,
   longPressCard,
@@ -14,6 +15,7 @@ import {
   pressDialogButton,
   renderApp,
   settle,
+  stepField,
 } from "../../test/render";
 import { at } from "../../test/time";
 
@@ -22,7 +24,10 @@ const NOW = "2026-10-30T12:00:00.000Z";
 const PLAN = () =>
   planInput({
     title: "Push",
-    exercises: [ex("Bench", { sets: 3, reps: 8, restSecs: 90, tips: "elbows in" }), ex("Row", { sets: 4, reps: 10, restSecs: 60 })],
+    exercises: [
+      ex("Bench", { sets: 3, reps: 8, restSecs: 90, tips: "elbows in", sliderStep: 2.5 }),
+      ex("Row", { sets: 4, reps: 10, restSecs: 60 }),
+    ],
   });
 
 const planRows = () => sql<{ id: number; hidden: number; parent_id: number | null; title: string }>("SELECT * FROM WorkoutPlan ORDER BY id");
@@ -37,7 +42,7 @@ async function openEdit(title = "Push") {
 }
 
 describe("edit screen", () => {
-  test("UI-E01 R-EDIT-1: the form is prefilled with title, exercises, numbers and tips", async () => {
+  test("UI-E01 R-EDIT-1: the form is prefilled with title, exercises, numbers, slider steps and tips", async () => {
     await createPlan(PLAN());
     await openEdit();
     expect(screen.getByPlaceholderText("Plan name").props.value).toBe("Push");
@@ -47,6 +52,29 @@ describe("edit screen", () => {
     expect([first.sets.props.value, first.reps.props.value, first.rest.props.value]).toEqual(["3", "8", "90"]);
     const second = numberFields(1);
     expect([second.sets.props.value, second.reps.props.value, second.rest.props.value]).toEqual(["4", "10", "60"]);
+    expect([stepField(0).props.value, stepField(1).props.value]).toEqual(["2.5", "0.5"]);
+  });
+
+  test("UI-E08 R-EDIT-1 R-PLAN-MODIFY: a step-only save keeps the version and stores the step on the exercise", async () => {
+    const id = await createPlan(PLAN());
+    await openEdit();
+    await fillRow(1, { sliderStep: "1.25" });
+    await pressButton("Save changes");
+    expect(planRows()).toEqual([{ id, title: "Push", parent_id: null, hidden: 0 }]);
+    expect((await getPlanDetail(id))?.exercises.map((e) => e.sliderStep)).toEqual([2.5, 1.25]);
+  });
+
+  test("UI-E08 R-EDIT-1: renaming a row to an existing exercise prefills its step, unless the step was typed", async () => {
+    await createPlan(planInput({ title: "Other", exercises: [ex("Squat", { sliderStep: 5 })] }));
+    await createPlan(PLAN());
+    await openEdit();
+    await fillRow(1, { name: "Squat" });
+    await commitName(1);
+    expect(stepField(1).props.value).toBe("5");
+    await fillRow(0, { sliderStep: "1" });
+    await fillRow(0, { name: "Squat" });
+    await commitName(0);
+    expect(stepField(0).props.value).toBe("1");
   });
 
   test("UI-E02 R-PLAN-MODIFY R-EDIT-1: a title-only save keeps the id and returns back", async () => {

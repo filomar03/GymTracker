@@ -5,7 +5,7 @@ logging a livcello sia service che ui: PROPOSAL DONE
 
 NEW UI: coherent look (tracking less visual clutter, like buttons/inputs borders, timer buttons should stay same color, just change timer bar color accordingly)
     progress index graph toggle style coherent, clickable program title of the same them color in session detail and view (for the ancestor) + modern coherent look
-refactoring
+refactoring, titoli meno grandi
 
 graph colors in theme
 

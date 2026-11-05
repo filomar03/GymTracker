@@ -27,7 +27,7 @@ import { isVolumeArmed, pressVolumeDown } from "../../test/mocks/volume-key";
 import { at, withTimeZone } from "../../test/time";
 import { showDialog } from "@/components/dialog";
 import { captureVolumeDown } from "@/modules/volume-key";
-import { deleteSession, startSession, updateSet } from "@/services/tracking";
+import { completeSession, deleteSession, recordSet, startSession, updateSet } from "@/services/tracking";
 import { createPlan, getActivePlans, getPlanDetail } from "@/services/workout";
 
 const { assertDayFirst24h, probe } = require("../../test/setup/locale");
@@ -107,9 +107,12 @@ describe("failure injection and write audit", () => {
   test("H-03: failOn('SessionSet','INSERT','NEW.set_idx = 2') aborts only the second insert", async () => {
     const oneSet = await createPlan(planInput({ title: "One", exercises: [ex("A", { sets: 1 })] }));
     const twoSets = await createPlan(planInput({ title: "Two", exercises: [ex("B", { sets: 2 })] }));
+    const two = await startSession(twoSets);
     failOn("SessionSet", "INSERT", "NEW.set_idx = 2");
-    await expectRejectedUnchanged(() => startSession(twoSets), "injected");
+    await expectRejectedUnchanged(() => completeSession(two), "injected");
+    await deleteSession(two);
     const session = await startSession(oneSet);
+    await completeSession(session);
     expect(sessionSets(session)).toHaveLength(1);
   });
 
@@ -129,6 +132,7 @@ describe("failure injection and write audit", () => {
     expect(log.writes()).toEqual([]);
 
     const session = await startSession(plan);
+    await recordSet(session, 1, 1, 8, 0);
     expect(log.writes()).toEqual([
       { table: "Session", operation: "INSERT", rowId: session, changed: [] },
       { table: "SessionExercise", operation: "INSERT", rowId: 1, changed: [] },

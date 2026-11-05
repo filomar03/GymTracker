@@ -17,7 +17,7 @@ import {
   settle,
   toastText,
 } from "../../test/render";
-import { at } from "../../test/time";
+import { at, withTimeZone } from "../../test/time";
 
 const START = "2026-10-21T10:00:00.000Z";
 const NOW = "2026-10-30T12:00:00.000Z";
@@ -79,10 +79,20 @@ describe("the header", () => {
     expect(active[0].parent_id).toBe(clone);
   });
 
-  test("UI-SD02 R-SESS-1: the date header shows the start date", async () => {
+  test("UI-SD02 R-SESS-7: the date header shows the start date", async () => {
     const { session } = await sessionWithHistory();
     await renderApp(route(session));
-    expect(screen.getByText(/^Wed,? 21 Oct 2026$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Wed,? 21 Oct 2026 · 10:00 · 60 min$/)).toBeOnTheScreen();
+  });
+
+  test("UI-SD18 R-SESS-7 R-DB-TIME: the header shows the local start time and the duration beside the date", async () => {
+    await withTimeZone("Europe/Rome", async () => {
+      const plan = await createPlan(PLAN());
+      const session = await trackSession(plan, { at: "2026-10-29T13:32:00.000Z", end: "2026-10-29T14:17:00.000Z" });
+      at(NOW);
+      await renderApp(route(session));
+      expect(screen.getByText(/^Thu,? 29 Oct 2026 · 14:32 · 45 min$/)).toBeOnTheScreen();
+    });
   });
 });
 
@@ -194,7 +204,7 @@ describe("editing the dates", () => {
     await save();
 
     expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
-    expect(screen.getByText(/^Tue,? 20 Oct 2026$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Tue,? 20 Oct 2026 · 18:00 · 75 min$/)).toBeOnTheScreen();
     expect(stored(session)).toEqual({ started_at: "2026-10-20T18:00:00.000Z", ended_at: "2026-10-20T19:15:00.000Z" });
     expect(getDaySessions("2026-10-20").map((entry) => entry.id)).toEqual([session]);
     expect(getDaySessions("2026-10-21")).toEqual([]);
@@ -205,10 +215,23 @@ describe("editing the dates", () => {
     expect(screen.queryByLabelText("Wednesday 21 October")).not.toBeOnTheScreen();
     await pressButton("Tuesday 20 October");
     expect(screen).toHavePathname(`/progress/session/${session}`);
-    expect(screen.getByText(/^Tue,? 20 Oct 2026$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Tue,? 20 Oct 2026 · 18:00 · 75 min$/)).toBeOnTheScreen();
     await edit();
     expect(screen.getByLabelText("Started").props.value).toEqual(new Date("2026-10-20T18:00:00.000Z"));
     expect(screen.getByLabelText("Ended").props.value).toEqual(new Date("2026-10-20T19:15:00.000Z"));
+  });
+
+  test("UI-SD19 R-SESS-7 R-SESS-4: the header follows a Replay end edit", async () => {
+    const plan = await createPlan(PLAN());
+    const session = await trackSession(plan, { at: START, end: "2026-10-21T10:45:00.000Z" });
+    at(NOW);
+    await renderApp(route(session));
+    expect(screen.getByText(/^Wed,? 21 Oct 2026 · 10:00 · 45 min$/)).toBeOnTheScreen();
+    await edit();
+    await pick("Ended", "2026-10-21T11:00:00.000Z");
+    await save();
+    expect(screen.getByText(/^Wed,? 21 Oct 2026 · 10:00 · 60 min$/)).toBeOnTheScreen();
+    expect(screen.queryByText(/ 45 min$/)).not.toBeOnTheScreen();
   });
 
   test("UI-SD13 R-SESS-3 R-CMP-GRAPH-4: after moving the start, the still-mounted Graphs tab keeps the opened session's dots", async () => {
@@ -284,7 +307,7 @@ describe("editing the dates", () => {
     await pick("Started", "2026-10-20T10:00:00.000Z");
     await fireEvent.press(screen.getByLabelText("Cancel"));
     expect(stored(session)).toEqual(before);
-    expect(screen.getByText(/^Wed,? 21 Oct 2026$/)).toBeOnTheScreen();
+    expect(screen.getByText(/^Wed,? 21 Oct 2026 · 10:00 · 60 min$/)).toBeOnTheScreen();
     await edit();
     expect(screen.getByLabelText("Started").props.value).toEqual(new Date(START));
   });

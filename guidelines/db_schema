@@ -9,6 +9,7 @@ Table Exercise {
   id integer [pk]
   name text [not null]
   tips text
+  slider_step real [not null, default: 0.5, note: 'weight slider step, > 0']
 }
 
 Table WorkoutExercise {

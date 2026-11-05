@@ -1,7 +1,8 @@
-import { getDb } from "@/db/client";
+import { getDb, upgradeSchema } from "@/db/client";
 import { SCHEMA } from "@/db/schema";
 
-import { sql } from "../../test/db";
+import { snapshotDb, sql } from "../../test/db";
+import { __resetDatabase } from "../../test/sqlite/expo-sqlite";
 import { allowInconsistentDb } from "../../test/invariants";
 
 /** One row in each table, ids 1, with a session that ended. */
@@ -33,6 +34,7 @@ describe("schema", () => {
     ["WorkoutPlan", "title", "INSERT INTO WorkoutPlan (title) VALUES (NULL)"],
     ["WorkoutPlan", "hidden", "INSERT INTO WorkoutPlan (title, hidden) VALUES ('x', NULL)"],
     ["Exercise", "name", "INSERT INTO Exercise (name) VALUES (NULL)"],
+    ["Exercise", "slider_step", "INSERT INTO Exercise (name, slider_step) VALUES ('x', NULL)"],
     ["WorkoutExercise", "exercise_id", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (NULL, 1, 2, 1, 8, 90)"],
     ["WorkoutExercise", "workout_id", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (1, NULL, 2, 1, 8, 90)"],
     ["WorkoutExercise", "position", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (1, 1, NULL, 1, 8, 90)"],
@@ -82,5 +84,35 @@ describe("schema", () => {
     seedRows();
     sql("INSERT INTO SessionSet (sess_ex_id, set_idx, reps, weight) VALUES (1, 1, 8, 61)");
     expect(sql("SELECT set_idx FROM SessionSet")).toEqual([{ set_idx: 1 }, { set_idx: 1 }]);
+  });
+
+  test("DB-S08 R-SCOPE-2 R-DB-EXERCISE R-DB-SLIDER-STEP: a database without Exercise.slider_step is upgraded in place, keeping its rows", () => {
+    // The schema as it was before the column existed.
+    const before = SCHEMA.replace(",\n    slider_step REAL NOT NULL DEFAULT 0.5", "");
+    expect(before).not.toContain("slider_step");
+    __resetDatabase(`PRAGMA foreign_keys = ON; ${before}`);
+    seedRows();
+    sql("INSERT INTO Exercise (id, name, tips) VALUES (2, 'F', 'tip')");
+    const old = snapshotDb();
+
+    upgradeSchema(getDb());
+    upgradeSchema(getDb());
+
+    const upgraded = snapshotDb();
+    expect(upgraded.Exercise).toEqual(old.Exercise.map((row) => ({ ...row, slider_step: 0.5 })));
+    expect({ ...upgraded, Exercise: [] }).toEqual({ ...old, Exercise: [] });
+  });
+
+  test("DB-S09 R-DB-EXERCISE R-DB-SLIDER-STEP: a fresh database has Exercise.slider_step, 0.5 by default", () => {
+    sql("INSERT INTO Exercise (name) VALUES ('x')");
+    sql("INSERT INTO Exercise (name, slider_step) VALUES ('y', 2.5)");
+    expect(sql("SELECT name, slider_step FROM Exercise ORDER BY id")).toEqual([
+      { name: "x", slider_step: 0.5 },
+      { name: "y", slider_step: 2.5 },
+    ]);
+    // Already current: the upgrade changes nothing.
+    const current = snapshotDb();
+    upgradeSchema(getDb());
+    expect(snapshotDb()).toEqual(current);
   });
 });

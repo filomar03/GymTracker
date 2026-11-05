@@ -12,7 +12,7 @@ import { TopTabBar } from "@/components/top-tab-bar";
 import { Accent, Spacing } from "@/constants/theme";
 import { applyReplayChanges, deleteSession, getSessionReplay } from "@/services/tracking";
 import type { ReplayChanges, SessionReplay } from "@/services/types";
-import { formatFullDate } from "@/utils/date";
+import { durationSeconds, formatDuration, formatFullDate, formatStartTime } from "@/utils/date";
 
 type TabKey = "replay" | "graphs";
 
@@ -22,7 +22,8 @@ const TABS: { key: TabKey; label: string }[] = [
 ];
 
 /**
- * Session detail: a Replay tab (recorded values, editable) and a Graphs tab
+ * Session detail: a header with the workout title and the session's date,
+ * start time and duration, then a Replay tab (recorded values, editable) and a Graphs tab
  * (per-exercise progress across the plan chain). The title links to the view
  * of the session's plan version, where an archived version can be reactivated. Switch tabs from the tab
  * bar or by swiping horizontally; both slide between the pages. Deleting from
@@ -61,6 +62,14 @@ export default function SessionScreen() {
 
   if (replay === null) return <CenteredMessage text="Session not found" />;
 
+  // "date · start time · duration", local time; no duration without an end.
+  const duration = durationSeconds(replay.startedAt, replay.endedAt);
+  const when = [
+    formatFullDate(new Date(replay.startedAt)),
+    formatStartTime(replay.startedAt),
+    ...(duration === undefined ? [] : [formatDuration(duration)]),
+  ].join(" · ");
+
   // Confirm, delete, then back to the calendar: dismissTo also pops a day
   // screen below, so its list never changes under the user.
   const confirmDelete = () =>
@@ -82,7 +91,7 @@ export default function SessionScreen() {
             {replay.workoutTitle}
           </ThemedText>
         </Pressable>
-        <ThemedText themeColor="textSecondary">{formatFullDate(new Date(replay.startedAt))}</ThemedText>
+        <ThemedText themeColor="textSecondary">{when}</ThemedText>
       </View>
       <TopTabBar tabs={TABS} selected={tab} onSelect={setTab} />
       <SwipePager

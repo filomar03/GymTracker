@@ -15,9 +15,9 @@ import { createPlan } from "@/services/workout";
 
 describe("repositories", () => {
   test("DB-R01: insertRow inserts exactly the given columns and returns the id", async () => {
-    const id = await insertRow("Exercise", { name: "A", tips: null });
+    const id = await insertRow("Exercise", { name: "A", tips: null, slider_step: 2.5 });
     expect(id).toBe(1);
-    expect(sql("SELECT * FROM Exercise")).toEqual([{ id: 1, name: "A", tips: null }]);
+    expect(sql("SELECT * FROM Exercise")).toEqual([{ id: 1, name: "A", tips: null, slider_step: 2.5 }]);
     const plan = await insertRow("WorkoutPlan", { title: "P", parent_id: null, hidden: 0 });
     expect(await getRow("WorkoutPlan", plan)).toEqual({ id: plan, title: "P", parent_id: null, hidden: 0 });
   });
@@ -27,24 +27,24 @@ describe("repositories", () => {
   });
 
   test("DB-R03 R-SESS-4: updateRow skips undefined fields, and an empty patch issues no SQL", async () => {
-    const id = await insertRow("Exercise", { name: "A", tips: "t" });
+    const id = await insertRow("Exercise", { name: "A", tips: "t", slider_step: 0.5 });
     const log = recordWrites();
     await updateRow("Exercise", id, {});
     await updateRow("Exercise", id, { name: undefined, tips: undefined });
     expect(log.writes()).toEqual([]);
     await updateRow("Exercise", id, { name: undefined, tips: "new" });
     expect(log.writes()).toEqual([{ table: "Exercise", operation: "UPDATE", rowId: id, changed: ["tips"] }]);
-    expect(await getRow("Exercise", id)).toEqual({ id, name: "A", tips: "new" });
+    expect(await getRow("Exercise", id)).toEqual({ id, name: "A", tips: "new", slider_step: 0.5 });
   });
 
   test("DB-R04: updateRow writes NULL for a null value in a nullable column", async () => {
-    const id = await insertRow("Exercise", { name: "A", tips: "t" });
+    const id = await insertRow("Exercise", { name: "A", tips: "t", slider_step: 0.5 });
     await updateRow("Exercise", id, { tips: null });
     expect((await getRow("Exercise", id))?.tips).toBeNull();
   });
 
   test("DB-R05: updateRow with null on a NOT NULL column throws, and everything in the transaction rolls back", async () => {
-    const id = await insertRow("Exercise", { name: "A", tips: "t" });
+    const id = await insertRow("Exercise", { name: "A", tips: "t", slider_step: 0.5 });
     await expectRejectedUnchanged(() => updateRow("Exercise", id, { name: null as unknown as string }), /NOT NULL/);
     await expectRejectedUnchanged(
       () =>

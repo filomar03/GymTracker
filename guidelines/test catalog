@@ -21,7 +21,7 @@ Writing rules that apply to every entry:
 
 - **H-01** Two consecutive tests both start with all six tables empty. *Why:* results must not depend on test order.
 - **H-02** For each consistency check, a database corrupted in exactly that way makes the checker name the violation and the row ids. *Why:* a checker that never fails gives false confidence to every other test.
-- **H-03** `failOn('SessionSet','INSERT','NEW.set_idx = 2')` aborts only the second insert. *Why:* the atomicity tests depend on failing exactly the nth write.
+- **H-03** `failOn('SessionSet','INSERT','NEW.set_idx = 2')` aborts only the second insert (of a completion's fill). *Why:* the atomicity tests depend on failing exactly the nth write.
 - **H-04** `recordWrites` logs table, operation, row id and changed columns, and logs nothing for a read. *Why:* the "only changed values are written" rules are checked against this log.
 - **H-05** A test that leaves an alert open fails with the alert's title. *Why:* an unexpected error dialog must never pass silently.
 - **H-06** Global setup fails fast unless the locale formats day-first and 24 h. *Why:* every display-string assertion depends on it.
@@ -76,6 +76,8 @@ Pins the expo-sqlite semantics the services rely on, so the `node:sqlite` adapte
 - **DB-S05** Running `SCHEMA` twice keeps existing data. *Why:* the migration runs on every app start.
 - **DB-S06** Several plans with `parent_id` NULL are allowed (many roots). *Why:* a change to the index semantics would make the second chain impossible.
 - **DB-S07** Duplicate `set_idx` values are possible at the DB level (characterization). *Why:* the consistency checker is the only guard; this documents that.
+- **DB-S08** A database created before `Exercise.slider_step` existed is upgraded in place: every exercise reads 0.5, every other row is unchanged, and running the upgrade again changes nothing. *Why:* `CREATE ... IF NOT EXISTS` never adds a column to an existing table, and installed apps hold real history.
+- **DB-S09** A fresh database has `Exercise.slider_step` with default 0.5, and the upgrade is a no-op on it. *Why:* new installs and upgraded ones must end up with the same schema.
 
 ### 2.5 Async readiness (DB-X) [async]
 They pass trivially while everything is synchronous. Once the service layer is async, they become the regression guard for interleaving.
@@ -100,12 +102,15 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SV-08** Rest of `-1`, `1.5`, `NaN` or `Infinity` is rejected; `0` is accepted; `-0` is stored as 0. *Why:* rest 0 is a legitimate "no rest".
 - **SV-09** With several invalid exercises, the first one is reported. *Why:* stable messages.
 - **SV-10** An input invalid at exercise 3 of 5 writes nothing, not even `Exercise` rows for exercises 1–2. *Why:* validation must run before any insert.
-- **SV-11** Sets of 1000 are accepted, and starting the plan creates 1000 set rows [SG-7]. *Why:* there is no upper bound; a typo like 1000000 would freeze the start.
+- **SV-11** Sets of 1000 are accepted, and completing a session of the plan creates 1000 set rows [SG-7]. *Why:* there is no upper bound; a typo like 1000000 would freeze the completion.
 - **SV-12** A name of only a zero-width space (`​`) is accepted [SG-8]. *Why:* `trim()` does not remove it, so a name that looks blank is stored.
 - **SV-13** An existing `Exercise` row is reused by exact trimmed name; a new name inserts a row. *Why:* R-DB-EXERCISE identity by name.
 - **SV-14** The same new name twice in one create gives one `Exercise` row used by both positions; the second block's tips win [SG-3]. *Why:* identity merges within one plan.
 - **SV-15** Two plans with the same title are two independent chains. *Why:* nothing may deduplicate by title.
 - **SV-16** A 1000-character title, emoji, right-to-left text and SQL-like strings (`'); DROP TABLE WorkoutPlan;--`) round-trip exactly, with every table intact. *Why:* parameterized SQL and no hidden truncation.
+- **SV-17** The slider step of each exercise is stored on its `Exercise` row and reported by the plan detail. *Why:* the step belongs to the exercise (R-DB-EXERCISE).
+- **SV-18** A slider step of `0`, `-1`, `NaN`, `Infinity`, `null` or the string `"1"` (cast) is rejected on create, naming the exercise. *Why:* R-PLAN-VALIDATE; a step ≤ 0 would make the slider unusable.
+- **SV-19** Creating a plan with an existing exercise writes its slider step to the shared row, so the other plan reads it too. *Why:* the step is shared like tips (R-DB-EXERCISE).
 
 ### 3.2 Modify (SM) — R-PLAN-MODIFY
 - **SM-01** A title-only change keeps the id and writes only `WorkoutPlan.title`. *Why:* no version for cosmetic edits.
@@ -120,6 +125,8 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SM-10** A list change together with a tips change clones *and* updates the shared tips, so the archived version also shows the new tips. *Why:* R-DB-EXERCISE; surprising, so pinned.
 - **SM-11** An empty list on modify is rejected; the plan keeps its exercises and no clone is created [KB-1 until fixed]. *Why:* an empty clone would make an untrackable plan.
 - **SM-12** A failed validation on modify leaves the original active and creates no clone. *Why:* the validation runs before the transaction.
+- **SM-13** A slider-step-only change keeps the id, writes only `Exercise.slider_step`, and every plan using the exercise reads the new step. *Why:* the step is not versioned (R-PLAN-MODIFY).
+- **SM-14** A slider step of `0`, `-1` or `NaN` is rejected on modify, nothing changes and the plan stays active. *Why:* R-PLAN-VALIDATE.
 
 ### 3.3 Name resolution (SN) — R-DB-EXERCISE, R-PLAN-MODIFY
 - **SN-01** `Squat` → `squat` is a rename: it clones, creates a new `Exercise` row and seeds restart [SG-2]. *Why:* SQLite `=` is case-sensitive; users may not expect that.
@@ -134,6 +141,8 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SN-10** The plan's own row wins over another row with the same name and a lower id. *Why:* chain identity must stay stable even with duplicate rows.
 - **SN-11** The same name twice in one plan with different tips, through modify: one row, the last tips win [SG-3]. *Why:* shows the merge on the edit path too.
 - **SN-12** Names containing `%`, `_` or `'` match literally. *Why:* guards a future switch to `LIKE` or `COLLATE NOCASE`.
+- **SN-13** `getExerciseSliderStep` finds the stored step by trimmed name; with two rows of that name the lowest id wins. *Why:* the plan form prefills from it, and must agree with the row a save will reuse.
+- **SN-14** An unknown name, a name differing only in case, and a blank name give no step. *Why:* the form then keeps its own value.
 
 ### 3.4 Reactivate (SR) — R-PLAN-REACTIVATE
 Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these tests will be rewritten together.
@@ -174,7 +183,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SD-13** With two sessions on an archived tail, the first delete keeps the plan and the second removes it. *Why:* the count must reach exactly zero.
 - **SD-14** Discarding the in-progress session leaves `sessionInProgress()` null and runs the deferred delete. *Why:* discard is a delete (R-SES-DELETE).
 - **SD-15** Deleting a missing session is rejected unchanged. *Why:* stale UI must not corrupt data.
-- **SD-16** After the newest session is deleted, a new session may reuse its id, but its rows are fresh (no stale sets or feedback). *Why:* SQLite reuses the highest rowid.
+- **SD-16** After the newest session is deleted, a new session may reuse its id, but its rows are fresh (no stale sets or feedback, and its starting values are the seeds). *Why:* SQLite reuses the highest rowid.
 - **SD-17** After the newest plan is hard-deleted, a new plan may reuse its id, and nothing of the old plan leaks (exercises, sessions). *Why:* navigation and caches are keyed by id.
 - **SD-18** Deleting a session of an active plan never hides or deletes a plan. *Why:* an active plan stops the walk immediately.
 - **SD-19** `Exercise` rows are never deleted, even when no plan uses them [SG-10]. *Why:* their tips come back when the name is reused (UI-C07).
@@ -197,9 +206,9 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SC-15** `updateSet` on a completed session after its plan was archived or cloned still works. *Why:* Replay editing of old versions.
 
 ### 3.8 Session lifecycle (SS) — R-SES-START, R-SES-RECORD, R-SES-COMPLETE
-- **SS-01** A start mirrors the plan: one session exercise per exercise in position order; sets 1..n with the target reps; `started_at` = now; `ended_at` NULL. *Why:* R-SES-START.
+- **SS-01** A start mirrors the plan: one session exercise per exercise in position order and **no set** (sets are stored as they are performed); `started_at` = now; `ended_at` NULL. *Why:* R-SES-START.
 - **SS-02** A start is rejected while any session is in progress (same plan or another), and for an archived, missing or `NaN` plan. *Why:* R-INV-4 and active-only.
-- **SS-03** `updateSet` with reps only, weight only, both, and `{}` (no write). *Why:* partial patches must not overwrite the other field.
+- **SS-03** `updateSet` on stored sets (the Replay edit) with reps only, weight only, both, and `{}` (no write). *Why:* partial patches must not overwrite the other field.
 - **SS-04** Weights are rounded to 3 decimals: 62.12345 → 62.123 and 0.0005 → 0.001. Expectations are computed with the same `Math.round` formula, never literal decimals near a tie. *Why:* R-DB-WEIGHT; binary floats make ties like 1.0005 unreliable.
 - **SS-05** Weight 0 is accepted; `-0` is accepted and reads back as 0 (DB-A08). *Why:* 0 is a real recorded weight.
 - **SS-06** Rejected unchanged, each with its message:
@@ -218,12 +227,15 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-12** `getTrackingState`:
   - a missing plan gives null
   - the plan's own in-progress values are overlaid
+  - stored sets report `stored` with their stored reps and weight; the others are unstored with their seed and target reps (a resume read)
   - another plan's in-progress session gives the fresh state
   - slider bounds come from the seed, not the current weight
+  - a seeded set spans seed ± 10 of its exercise's slider step, in that step (100, 0.5 → 95..105; 60, 2.5 → 35..85)
+  - an unseeded set (no history, or seed 0) is 0..100 in steps of 1, whatever its exercise's slider step
   - `hasHistory`, `seed`, `isLast`, `restSecs` and `targetReps` are correct
   - it works on an archived plan that holds the session
 
-  *Why:* R-TRK-1 data.
+  *Why:* R-TRK-1 data, R-TRK-4.
 - **SS-13** `getTrackingState` for a clone whose chain's in-progress session sits on an older version gives the fresh state, not that session. *Why:* tracking is routed by plan id; the Resume card must target the session's own version.
 
 - **SS-14** `setSessionDates` writes a start and a later end, keeps a date left out exactly as stored, and accepts an end equal to the start or to the current time. *Why:* R-SES-RECORD.
@@ -235,6 +247,8 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-20** Anything but the stored form is rejected, as start and as end: not a date, blank, a day alone, a day that does not exist, no milliseconds, a local offset. *Why:* R-DB-TIME; the range queries compare the fixed-width text.
 - **SS-21** `applyReplayChanges` applies dates with the set and feedback changes, and leaves the session row alone without dates. *Why:* R-SES-RECORD.
 - **SS-22** Rejected dates, or a date write that fails, leave the sets and feedback unwritten too. *Why:* R-SESS-4, dates are validated and written first.
+- **SS-23** `recordSet(session, position, setIdx, reps, weight)` stores the next performed set: in order it accepts and rounds the weight to 3 decimals; it refuses, writing nothing, a gap in the exercise, an exercise while an earlier one has an unstored set, a set already stored (which keeps its values), a set index or position out of range (0, n + 1, 1.5, NaN), invalid reps or weight, and an unknown or completed session. *Why:* R-SES-RECORD: sets are written strictly in order when their timer is consumed.
+- **SS-24** `completeSession(session, weights?)` stores every unstored set with 0 reps and the supplied weight, else the seed, else 0, then ends the session; without values (the home path) every set gets its seed; an already completed session gets nothing and keeps its end; an invalid supplied weight is refused, storing nothing. *Why:* R-SES-COMPLETE: no unstored set is left in a completed session.
 
 ### 3.9 Data from previous sessions (SH) — R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY
 - **SH-01** Each set's seed comes from the most recent completed session that has that set index. *Why:* R-SES-SEED.
@@ -253,9 +267,9 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SH-14** Nothing (seed, feedback, history) comes from another chain using the same `Exercise` row. *Why:* history is chain-scoped although identity is global.
 - **SH-15** A renamed exercise has no seeds [SG-2]; renamed back, the seeds return (SN-05). *Why:* identity by exact name.
 - **SH-16** The same exercise twice in one plan: both positions share seeds, and set 1 of position 1 takes position 2's set 1 of the newest session [SG-3]. *Why:* shows exactly how identities merge.
-- **SH-17** `getExerciseHistory` returns every set of the completed sessions of all versions, oldest first, tagged with the plan version, 0 weights included, in-progress and other chains excluded. *Why:* R-SES-HISTORY feeds the graphs.
+- **SH-17** `getExerciseHistory` returns every performed set (reps > 0, SH-23) of the completed sessions of all versions, oldest first, tagged with the plan version, 0 weights included, in-progress and other chains excluded. *Why:* R-SES-HISTORY feeds the graphs.
 - **SH-18** A deleted session disappears from history and seeds. *Why:* no stale history after R-SES-DELETE.
-- **SH-19** `lastWeightForSet` and `lastFeedbackForExercise` match what `startSession` seeded. *Why:* the screen and the start must agree.
+- **SH-19** `lastWeightForSet` and `lastFeedbackForExercise` match what a new session is seeded with (the tracking state's weights and the session's feedback). *Why:* the screen and the start must agree.
 - **SH-20** `getExerciseHistory` with a range built by `localDaysRange(from, to)`, over the ST time-zone table:
   - completed sessions on 31 Dec, 1 Jan, 31 Mar and 1 Apr with the range 1 Jan–31 Mar → only the 1 Jan and 31 Mar sets, oldest first
   - Rome: a session at 00:30 local on 1 Jan (31 Dec in the UTC text) is inside a range starting 1 Jan, and outside one ending 31 Dec
@@ -273,6 +287,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 
   *Why:* R-SES-LATEST-IN-WINDOW, which ends each graph's window in R-SESS-3.
 - **SH-22** `hasExerciseHistory`: true for sets on any version of the chain, whatever their date; false when the only sets are in a session in progress, only in another chain using the same `Exercise` row, or the plan does not exist. *Why:* R-SES-HAS-HISTORY separates "No recorded weights yet" from "… in this period" (R-SESS-3).
+- **SH-23** Sets not performed (0 reps, as an early completion stores the rest): the graph history leaves them out, so a session's average and heaviest weight come from performed sets only; an exercise with only such sets has no history and no session in a window; seeds still come from them (their weight carries forward). *Why:* R-SES-HISTORY, R-SES-COMPLETE: completing early must not draw sets that were never lifted.
 
 ### 3.10 Date and time locality (ST) — R-DB-TIME, R-SES-DAY, R-SES-PROGRESS-READS
 Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30), Asia/Kathmandu (+5:45) and Pacific/Kiritimati (+14), unless the entry names one.
@@ -298,7 +313,8 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### 3.11 Atomicity and random sequences (SA)
 - **SA-01** With `failOn`, each of the following throws and leaves the snapshot unchanged:
-  - the 3rd `SessionSet` insert of `startSession`
+  - the 2nd `SessionExercise` insert of `startSession`
+  - the 3rd `SessionSet` insert of `completeSession`'s fill of the unstored sets
   - the 2nd `WorkoutExercise` insert of `createPlan`
   - the `hidden = 1` update of `modifyPlan` (clone path)
   - the tips update of `modifyPlan` (in-place path)
@@ -308,7 +324,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - the plan delete inside `deleteSession`'s deferred walk
 
   *Why:* every multi-row operation is all or nothing.
-- **SA-02** A single-statement write (`updateSet`, `setFeedback`, `completeSession`) that fails leaves its row unchanged. *Why:* no partial UPDATE.
+- **SA-02** A single-row write (`updateSet` on a stored set, `recordSet`, `setFeedback`, `completeSession` with nothing to fill) that fails leaves the database unchanged. *Why:* no partial write.
 - **SA-03** 6 fixed seeds × 250 weighted random operations:
   - valid and invalid input
   - ids that exist, are archived, or are bogus
@@ -334,8 +350,8 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **B-08** Saving with every row deleted shows "Add at least one exercise" (wording to match the service once KB-1 is fixed) and calls no service. *Why:* the courtesy check of R-CMP-FORM.
 
 ### Typed weight on the tracking screen
-- **B-09** `"1,5"` → 1.5, `"62.5"` → 62.5 and `" 0 "` → 0 are written. `""`, `"abc"`, `"-1"`, `"1,5,5"` and `"Infinity"` write nothing and restore the label. *Why:* R-TRK-6.
-- **B-10** `"1e3"` writes 1000 [SG-13]; `"1e306"` must not store `Infinity` [KB-6]. *Why:* exponent input reaches the overflow.
+- **B-09** `"1,5"` → 1.5, `"62.5"` → 62.5 and `" 0 "` → 0 are shown and, once the timer is skipped, stored. `""`, `"abc"`, `"-1"`, `"1,5,5"` and `"Infinity"` write nothing and restore the label. *Why:* R-TRK-6.
+- **B-10** `"1e3"` stores 1000 [SG-13]; `"1e306"` must not store `Infinity` [KB-6]. *Why:* exponent input reaches the overflow.
 - **B-11** A typed 62.12345 is stored as 62.123, and after leaving and returning the label shows 62.123. *Why:* the screen keeps the unrounded value until it reloads.
 - **B-12** A slider release with float noise (62.50000000001) is stored as 62.5. *Why:* step arithmetic in the slider is not exact.
 
@@ -381,9 +397,15 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - an out-of-range `e` or `i` → false
 
   *Why:* R-TRK-8.
-- **U-10** `isFinished`, `anyTimer`, `silenced` (only `ringing` → `done`), `timersFit`, `idleTimers`, and the immutability of `withTimer` and `withSets`. *Why:* the timer state machine (R-TRK-7).
-- **U-11** `outsideRange` bounds are inclusive (seed 60 → 30 and 90 are inside). `initialSeed`: without history → 0; a stored weight outside the range re-centres; one inside keeps the seed. `timerKeyFor` differs for the same id with a different `startedAt`. *Why:* R-TRK-4/6 and rowid reuse.
-- **U-12** `sliderRange`: 60 → 30..90, 0 → 0..100, 0.5 → 0.25..0.75, 0.001 → 0.0005..0.0015. *Why:* R-TRK-4.
+- **U-10** `isCompleted`, `anyTimer`, `silenced` (only `ringing` → `done`), `timersFit`, `idleTimers`, and the immutability of `withTimer` and `withSets`. *Why:* the timer state machine (R-TRK-7).
+- **U-11** `outsideRange` bounds are inclusive (seed 60, step 0.5 → 55 and 65 are inside; step 2.5 → 35 and 85). `initialSeed(set, step)`: without history → 0; a stored weight outside the range (for the exercise's step) re-centres; one inside keeps the seed. `timerKeyFor` differs for the same id with a different `startedAt`. *Why:* R-TRK-4/6 and rowid reuse.
+- **U-12** `sliderRange(seed, step)`:
+  - seeded: seed ± 10 steps in steps of `step` (100, 0.5 → 95..105; 60, 2.5 → 35..85; 82.3, 0.5 → 77.3..87.3, rounded to 3 decimals)
+  - the lower bound is clamped at 0 (3, 0.5 → 0..8)
+  - no seed (0, negative, NaN) → 0..100 in steps of 1, whatever the step
+  - an unusable step (0, negative, NaN, Infinity) counts as 0.5
+
+  *Why:* R-TRK-4, R-TRK-6.
 - **U-13** Chain helpers:
   - `placeholders(1 | 3)`
   - `getChild`
@@ -466,7 +488,8 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `writes` always holds the entered set, and a cascaded set only when its weight changes
   - a second change of set 1 touches only set 1; so does set 1 with history, and any set below it
   - only the exercise changed is touched, each exercise cascading on its own
-  - outside the slider range the centre moves to the weight (bounds inclusive: inside keeps it), and a cascade carries the centre with it
+  - outside the slider range (seed ± 10 steps) the centre moves to the weight (bounds inclusive: inside keeps it), and a cascade carries the centre with it
+  - the range uses the exercise's slider step, also for a set without history once re-centred (not the unseeded step 1)
   - the input is not mutated
 
   *Why:* R-TRK-4/5/6. The screen tests (UI-T) drive these through the UI; this covers every combination directly.
@@ -476,6 +499,9 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-27** `dateProblem`: the exact reasons for an end before the start and a future end; an end equal to the start or to now passes; untouched dates and a session in progress are not checked. *Why:* R-SESS-4.
 - **U-28** `formatDateTime` shows the local date and time of a stored instant. *Why:* R-DB-TIME.
 - **U-29** `atLocalDateTime` joins a local day and a local time, to the minute. *Why:* the date and the time come from two pickers.
+- **U-30** `sliderValueAt(x, width, inset, range)` maps a finger to the native slider's grid: the track runs `inset` in from each edge, a position past either end clamps, positions are `min + k × step` and the last is `max` even off the grid (`ceil((max − min) / step)` positions, as the native control counts); an unmeasured slider or an empty range gives `min`; `sliderXOf` is its inverse. *Why:* R-CMP-SLIDER: the drag layer must land where the native thumb shows.
+- **U-31** `formatStartTime` shows the local time of day of a stored instant (Rome 13:32Z → 14:32); `durationSeconds(start, end)` is end − start in seconds (45 min → 2700, 20.5 s, 0 for equal or reversed instants), undefined without an end or for an unparsable instant, and not rounded, so the header and the day card agree (89.6 s → "1 min") and a sub-minute session reads "1 min". `formatDuration` is whole minutes, at least 1 (0 → 1, 29 s → 1, 90 s → 2, 2700 s → 45, negative → 1), without the estimate's "≈". *Why:* R-SESS-7: the session header and the day card must agree.
+- **U-32** `isCompleted(timer)` is true for ringing, done and skipped only; `firstOpenSet(row)` is the first set whose timer is not completed (a ringing one counts as completed), the last set when all are, 0 for no sets. *Why:* R-TRK-2: the block opens on the set to perform next, read-only from the moment a set is recorded.
 
 ## 6. Components (C)
 
@@ -493,18 +519,22 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### Plan form (C-F) — R-CREATE-1/2, R-CMP-FORM
 - **C-F01** The form starts with one blank row; "Add exercise" and "Delete exercise" add and remove rows. *Why:* R-CREATE-1.
-- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`. *Why:* the boundary of §4.
+- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`; the slider step with a decimal comma accepted, and blank or non-numeric text as NaN (not `Number("")`'s 0). *Why:* the boundary of §4.
 - **C-F03** An `onSubmit` throw shows "Could not save plan" with its message, and the form keeps its values. *Why:* the user must not lose input on an error.
 - **C-F04** A drag through the row callbacks and `onLayout` heights moves rows up and down; `onSubmit` receives the new order; heights move with their rows; every row shows its own values after the move. *Why:* R-CREATE-2; rows are keyed by index, so values could stay behind.
 - **C-F05** Add and delete are ignored while a drag is in flight. *Why:* the slot math assumes a stable list.
 - **C-F06** A drag before all heights are measured, or a release without movement, does not reorder. *Why:* avoids NaN slots and accidental moves.
+- **C-F07** Slider step field: a new row starts at 0.5; a committed name no exercise has keeps it, and it stays editable; a committed name matching a stored exercise (trimmed) prefills that exercise's step; a typed step is never overwritten by a committed name; a later name matching nothing leaves a prefilled step alone. *Why:* R-CREATE-1 prefill rules.
 
 ### Tracking set row and exercise card (C-S) — R-TRK-2/3/4/6/13, R-CMP-SLIDER
-- **C-S01** The row shows "Set N" and "N reps"; "Fewer reps" is disabled at 0; +/− call `onRepsChange(±1)`. *Why:* R-TRK-3.
-- **C-S02** Slider props: min, max, step 0.5, the value clamped into range, and a non-finite value → min. *Why:* R-TRK-4.
-- **C-S03** While sliding, the label shows the live value; on release, `onWeightChange` is called exactly once. *Why:* the weight is recorded on release only.
+- **C-S01** The row shows "N reps" (its set number is in the card header); "Fewer reps" is disabled at 0; +/− call `onRepsChange(±1)`. *Why:* R-TRK-3.
+- **C-S02** Slider props: min, max, the range's step (0.5, 2.5), the value clamped into range, and a non-finite value → min. *Why:* R-TRK-4.
+- **C-S03** While dragging (through the row's real gesture), the label and the slider show the live value; on release, `onWeightChange` is called exactly once. *Why:* the weight is recorded on release only.
 - **C-S04** Tapping the label opens an input prefilled with the formatted weight; submit plus blur reports a valid value once; invalid input reports nothing and restores the label. *Why:* R-TRK-6.
-- **C-S05** Exercise card: tips appear once when present; a timer follows every set; typing calls `onFeedbackChange`, end-editing calls `onFeedbackCommit`; "Clear" is disabled when empty and calls `onFeedbackClear`. *Why:* R-TRK-2/13.
+- **C-S05** Exercise card: tips appear once when present; the shown set has its timer, whose callbacks report that set's index; typing calls `onFeedbackChange`, end-editing calls `onFeedbackCommit`; "Clear" is disabled when empty and calls `onFeedbackClear`. *Why:* R-TRK-2/13.
+- **C-S06** The thumb is 28 dp. The drag area is the whole 56 dp box around the slider, whose native control takes no touches (`pointerEvents="none"`): a drag started anywhere in it, away from the thumb, follows the finger in the range's steps and clamps at the track's ends; a cancelled drag records nothing and shows the stored weight again; the native control's own adjustments (accessibility actions) still show live and record on release. *Why:* R-CMP-SLIDER: the native slider only takes touches on its own ~18 dp band on Android and from the thumb on iOS; the gesture itself is also checked on the emulator.
+- **C-S07** A read-only row (a completed set) shows its reps and weight, and its −/+ buttons, weight label (no field opens) and slider (native control disabled, drags ignored) report nothing; an editable row still reports reps, typed weights and drags. *Why:* R-TRK-10: a completed set is read-only on the tracking screen.
+- **C-S08** The card shows one set at a time under a "Set k / n" header: one slider, the shown set's values; the previous arrow is disabled on set 1 and the next on the last (both for a single set); the arrows ask for the neighbouring set and move through all of them; the feedback field stays below; a read-only set reaches its row. *Why:* R-TRK-2 (one set at a time, arrows).
 
 ### Rest timer (C-T) — R-TRK-9, R-CMP-TIMER
 - **C-T01** Idle: "Skip" and "Rest" are enabled only when `canAct`, and the clock shows the full `m:ss`. *Why:* R-TRK-8/9.
@@ -596,22 +626,24 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-H12** The tracked plan's card stays listed, unchanged, while the Resume card shows (R-HOME-3/8); the choice dialog never appears on launch or focus (R-HOME-7). *Why:* spec.
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
-- **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
+- **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`; slider step blank, `abc`, `0` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
 - **UI-C02** An empty rest field must show a message; today it saves 0 seconds [KB-5]. *Why:* see B-02.
 - **UI-C03** A valid save returns to home, where the new card appears. *Why:* R-CREATE-3.
 - **UI-C04** Rows saved after a drag keep the displayed order. *Why:* R-CREATE-2.
 - **UI-C05** A double tap on "Save plan" creates exactly one plan [KB-7, probable]. *Why:* the second press lands before the screen unmounts.
 - **UI-C06** Going back without saving persists nothing. *Why:* there are no drafts in the DB.
 - **UI-C07** Recreating an exercise name whose plans were all deleted, with blank tips, brings back the old tips [SG-10, linked to KB-2]. *Why:* `Exercise` rows outlive plans.
+- **UI-C08** The screen starts with one empty row whose slider step is 0.5, and a saved step is stored on the exercise; committing an existing exercise's name prefills its stored step, and saving keeps it on the shared row. *Why:* R-CREATE-1 through the UI.
 
 ### Edit (UI-E) — R-EDIT-1/2, R-PLAN-MODIFY
-- **UI-E01** The form is prefilled with title, exercises, numbers and tips. *Why:* R-EDIT-1.
+- **UI-E01** The form is prefilled with title, exercises, numbers, slider steps and tips. *Why:* R-EDIT-1.
 - **UI-E02** A title-only save keeps the id; a list change clones and hides the old version; both return back. *Why:* R-PLAN-MODIFY through the UI.
 - **UI-E03** A validation error shows the message and changes nothing. *Why:* R-EDIT-1.
 - **UI-E04** An archived, missing or `abc` id shows "This plan can't be edited" with no form. *Why:* R-EDIT-2.
 - **UI-E05** Clearing an exercise's tips and saving stores NULL, and the view shows no tips [KB-2]. *Why:* the user's edit is silently lost today.
 - **UI-E06** Editing the tracked plan mid-session (clone): home shows the clone, the Resume card still opens the session on the original, and Complete works. *Why:* SC-01 through the UI.
 - **UI-E07** A tips edit on an exercise shared with another chain shows in that chain's view. *Why:* R-DB-EXERCISE through the UI.
+- **UI-E08** A slider-step-only save keeps the version and stores the step; renaming a row to an existing exercise prefills its step, unless the step was typed. *Why:* R-EDIT-1, R-PLAN-MODIFY through the UI.
 
 ### View (UI-V) — R-VIEW-1..5
 - **UI-V01** The title; the "From: `<parent>`" link, which works for an archived parent; exercise blocks in order with tips only when present. *Why:* R-VIEW-1.
@@ -623,36 +655,42 @@ Rendered through the real router and services (design D9). Every entry also asse
 
 ### Tracking: values (UI-T) — R-TRK-1..6, R-TRK-13
 - **UI-T01** "No session in progress for this plan" shows when the session is for another plan (including a newer clone of the same chain), when there is none, and for an `abc` id. *Why:* R-TRK-1.
-- **UI-T02** Resuming shows the recorded reps, weights and feedback, the current title and the current tips. *Why:* R-TRK-1, SC-11/12.
-- **UI-T03** +/− writes reps immediately, with a minimum of 0. *Why:* R-TRK-3.
-- **UI-T04** A slider release writes the weight. *Why:* R-TRK-4.
-- **UI-T05** R-TRK-5 cascade, checked with `recordWrites`:
-  - the first set-1 change without history writes set 1 and every no-history set below it, which take its range
+- **UI-T02** Resuming shows the recorded reps, weights and feedback (a recorded set read-only), the current title and the current tips. *Why:* R-TRK-1, SC-11/12.
+- **UI-T03** +/− changes the shown reps, with a minimum of 0; nothing is stored until the set's timer is skipped, which stores the shown reps. *Why:* R-TRK-3, R-SES-RECORD (a set is written when its timer is consumed).
+- **UI-T04** A slider release shows the weight, stored when the timer is skipped. Without history the slider is 0..100 in steps of 1 whatever the exercise's slider step; with history it is seed ± 10 of that step (100, 0.5 → 95..105; 60, 2.5 → 35..85). *Why:* R-TRK-4.
+- **UI-T05** R-TRK-5 cascade, on the shown values (stored set by set as their timers are skipped):
+  - the first set-1 change without history writes set 1 and every no-history set below it, which take its range and step (typed 140, step 0.5 → 135..145)
+  - a released value ripples down with the sliders staying 0..100 in steps of 1
   - sets with history are untouched
-  - sets already at that value are not rewritten
-  - a second set-1 change and changes to other sets write only that set
+  - the cascade writes nothing (`recordWrites`); each set is written alone, an INSERT, when its timer is consumed
+  - a second set-1 change and changes to other sets change only that set
   - leaving and returning allows a cascade again
 
   *Why:* R-TRK-5.
-- **UI-T06** A typed weight inside the range keeps the range; outside it re-centres, and cascades only when R-TRK-5 applies; `0` is accepted; invalid input writes nothing. *Why:* R-TRK-6.
+- **UI-T06** From a 75..85 slider (seed 80, step 0.5): a typed 82.5 keeps the range; 140 re-centres it to 135..145, and cascades only when R-TRK-5 applies; `0` is accepted and gives 0..100 in steps of 1; a set re-centred without history keeps its exercise's step for the next typed weight; invalid input writes nothing. *Why:* R-TRK-6.
 - **UI-T07** Feedback is written on end-editing; Clear writes NULL; an untouched prefill is not rewritten with a different value. *Why:* R-TRK-13.
-- **UI-T08** A write failure (`failOn`) shows "Could not save …" and the screen shows the database values again. *Why:* local state must not drift from the DB.
+- **UI-T08** A failed set write (on skip) shows "Could not save set", and a failed feedback write "Could not save feedback"; the screen then shows the database values again (the set unstored, its timer startable). *Why:* local state must not drift from the DB.
+- **UI-T09** One set at a time: a block opens on "Set 1 / n" with the previous arrow disabled and no other set's controls; the arrows move between sets and are disabled at the ends; stepping ahead keeps the timer locked and the set editable; one block's arrows leave the other blocks and every timer alone. *Why:* R-TRK-2, R-TRK-8.
+- **UI-T10** Completed sets stay editable no longer: a skipped set ignores its −/+, weight label and slider and keeps its recorded values; edits before the timer are not stored, and returning shows the seed; skipping stores the shown reps and weight. *Why:* R-TRK-10, R-SES-RECORD.
+- **UI-T11** Resume from stored sets (as after a restart): a block opens on its first unstored set, the stored ones read-only and Done, the next timer startable; with the first exercise stored, its block shows its last set read-only and the second opens on set 1 with its timer startable. *Why:* R-TRK-1, R-TRK-8: progress is stored data.
 
 ### Tracking: timers (UI-TT) — R-TRK-7..12, R-TRK-14
 Fake timers, plus the AppState, Vibration and volume-key fakes.
-- **UI-TT01** Timer gating follows screen order across sets and exercises, with one timer running at a time. *Why:* R-TRK-8.
-- **UI-TT02** Running shows the countdown. At zero the timer rings: `Vibration.vibrate([0,800,400], true)`, volume-down is armed, and the set's displayed reps and weight are written. *Why:* R-TRK-10/11.
-- **UI-TT03** Skip writes the set immediately. *Why:* R-TRK-10.
-- **UI-TT04** Ringing ends, moving to "Done" and cancelling the vibration, on "Stop", `pressVolumeDown()`, AppState `background`, AppState `inactive` (iOS) or navigating away. *Why:* R-TRK-11.
+- **UI-TT01** Timer gating follows screen order across sets and exercises (a set stepped to ahead stays locked; skipping moves each block on), with one timer running at a time. *Why:* R-TRK-8.
+- **UI-TT02** Running shows the countdown. At zero the timer rings: `Vibration.vibrate([0,800,400], true)`, volume-down is armed, and the set's displayed reps and weight are written (one INSERT), an untouched seed included. *Why:* R-TRK-10/11.
+- **UI-TT03** Skip writes the set immediately (one INSERT). *Why:* R-TRK-10.
+- **UI-TT04** Ringing ends, moving to "Done" and cancelling the vibration, on "Stop", `pressVolumeDown()`, AppState `background`, AppState `inactive` (iOS) or navigating away; the block then moves on to the next set. *Why:* R-TRK-11.
 - **UI-TT05** After leaving the screen, volume-down is no longer armed. *Why:* the capture must not outlive the alarm.
 - **UI-TT06** A timer that expires while the screen is away finishes as "Done" without ringing, and its set is recorded. *Why:* R-TRK-11.
 - **UI-TT07** A timer that expires while the *app* is in the background finishes as "Done" without ringing on return [KB-4]. *Why:* R-TRK-11.
 - **UI-TT08** Timer state survives leaving and returning; it resets after a discard plus a new session that reuses the session id, with the clock advanced between them. *Why:* R-TRK-12 and rowid reuse.
 - **UI-TT09** Rest 0: Rest moves to ringing on the next tick [SG-14]. *Why:* documents a zero-length timer.
-- **UI-TT10** Complete with unfinished timers asks "Complete workout?" with "1 rest timer hasn't finished." or "N rest timers haven't finished."; Cancel changes nothing. *Why:* R-TRK-14.
-- **UI-TT11** Confirming writes the still-focused feedback, sets `ended_at`, writes no set values (`recordWrites`), stops any ringing and leaves the screen. Completing a session resumed from the Progress tab returns to Progress (formerly SG-5, now matches R-TRK-14). *Why:* R-TRK-13/14.
+- **UI-TT10** Complete with unrecorded sets asks "Complete workout?" with "1 set hasn't been recorded. It is saved with 0 reps." or "N sets haven't been recorded. They are saved with 0 reps."; Cancel changes nothing; with every set recorded (weights left at 0 included) it ends the session without a prompt. *Why:* R-TRK-14.
+- **UI-TT11** Confirming writes the still-focused feedback, stores the unrecorded sets with 0 reps, sets `ended_at`, stops any ringing and leaves the screen (to the tab it was opened from). *Why:* R-TRK-13/14, R-SES-COMPLETE.
 - **UI-TT12** A double tap on "Complete workout" leaves the screen exactly once [KB-8, probable]. *Why:* two `router.back()` calls would pop past home.
 - **UI-TT13** A running timer that expires during the exit transition after Complete does not vibrate (under Jest the screen unmounts at once; DV-07 checks a real transition). *Why:* the tick interval lives until unmount.
+- **UI-TT14** Auto-advance: skipping the shown set stores it, read-only, and moves on; a ringing set stays shown, read-only, until Stop, then moves on; the last set stays; viewing another set, the block stays there when the running timer ends (volume-down ends the alarm out of view); a timer that ended while the screen was away opens on the next set; a set left running keeps the values it showed and is stored with them. *Why:* R-TRK-2, R-TRK-10/11/12.
+- **UI-TT15** Early completion: Complete stores the rest with 0 reps, the shown set at the weight it shows and the others at their seeds; completing from home's in-progress choice stores every unrecorded set with 0 reps and its seed. *Why:* R-TRK-14, R-HOME-7, R-SES-COMPLETE.
 
 ### Progress calendar (UI-P) — R-PROG-1..3, R-PROG-2b
 - **UI-P01** It opens on the current month with today ringed; days with completed sessions are highlighted; other days are inert. *Why:* R-PROG-1/2.
@@ -666,7 +704,7 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 
 ### Day screen (UI-DY) — R-DAY-1..5
 - **UI-DY01** The title is the long local date. *Why:* R-DAY-2.
-- **UI-DY02** Two or more sessions show cards with the title, the local start time and "≈ N min", oldest first; an in-progress session is not listed. *Why:* R-DAY-2, R-PROG-2b.
+- **UI-DY02** Two or more sessions show cards with the title, the local start time and "N min" (no "≈": the duration is recorded, not estimated), oldest first; an in-progress session is not listed. *Why:* R-DAY-2, R-PROG-2b.
 - **UI-DY03** Tap a card, then Back from the detail: the calendar shows (the day screen popped on blur). *Why:* R-DAY-2/5.
 - **UI-DY04** Switching to Workouts and back to Progress shows the calendar. *Why:* R-DAY-5.
 - **UI-DY05** Resume card tap → tracking → Back shows the calendar. *Why:* R-DAY-5, a screen opened over the tabs.
@@ -677,7 +715,7 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 
 ### Session detail (UI-SD) — R-SESS-1..6
 - **UI-SD01** The title link is in the accent colour and opens the view of the session's own version, active or archived; reactivating from there works; Back returns to the session. *Why:* R-SESS-5.
-- **UI-SD02** The date header shows the start date. *Why:* R-SESS-1.
+- **UI-SD02** The date header shows the start date, with its start time and duration ("Wed 21 Oct 2026 · 10:00 · 60 min"). *Why:* R-SESS-7.
 - **UI-SD03** Replay and Graphs switch by tab tap and by the pager's index change; an unsaved Replay draft survives the switch. *Why:* R-SESS-1.
 - **UI-SD04** Replay edit and save write only the changed values (`recordWrites`), and the view re-renders from the database. *Why:* R-SESS-4.
 - **UI-SD05** After a Replay save, the Graphs tab (still mounted) shows the new weight in its tooltip. *Why:* both tabs must reflect a data change without remounting.
@@ -693,6 +731,8 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-SD15** Editing only reps, or re-picking the stored minute, leaves the stored start and end exactly as they were. *Why:* R-SESS-4, the stored seconds are not the user's to lose.
 - **UI-SD16** Cancel drops a picked date. *Why:* R-SESS-4.
 - **UI-SD17** A date write that fails shows the error, keeps the draft and writes no set. *Why:* dates are written first, so a failure leaves the rest unwritten.
+- **UI-SD18** In Rome, a session stored as 13:32Z–14:17Z shows "Thu 29 Oct 2026 · 14:32 · 45 min" in the header. *Why:* R-SESS-7, R-DB-TIME: local start time and duration, in the day card's formats.
+- **UI-SD19** A 45-minute session whose end is edited in Replay to last 60 minutes shows "60 min" in the header after Save, and no longer 45. *Why:* R-SESS-7: the header follows a date edit.
 
 ### Navigation and Resume card (UI-N) — R-NAV-1..3, R-HOME-8, R-CMP-RESUME
 - **UI-N01** `/` redirects to `/workouts`. *Why:* R-NAV-1.
