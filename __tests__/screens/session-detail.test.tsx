@@ -421,11 +421,13 @@ describe("what the route opens", () => {
     expect(await screen.findByText("Session not found")).toBeOnTheScreen();
   });
 
-  test.failing("UI-SD10 KB-11 R-PROG-2b: a deep link to the in-progress session must not show it", async () => {
+  test("UI-SD10 R-PROG-2b: a deep link to the in-progress session shows 'Session not found', with no actions", async () => {
     const plan = await createPlan(PLAN());
     const session = await trackSession(plan, { at: START, end: null });
     at(NOW);
     await renderApp(route(session));
+    expect(await screen.findByText("Session not found")).toBeOnTheScreen();
+    expect(screen.queryByRole("tab")).not.toBeOnTheScreen();
     expect(screen.queryByLabelText("Edit")).not.toBeOnTheScreen();
     expect(screen.queryByLabelText("Delete")).not.toBeOnTheScreen();
   });
@@ -438,5 +440,87 @@ describe("what the route opens", () => {
     expect(plotArea()).toBeOnTheScreen();
     expect(screen.getByText(/21 Oct 2026/)).toBeOnTheScreen();
     expect(dots().length).toBeGreaterThan(0);
+  });
+});
+
+describe("the session in progress, opened from the Resume card", () => {
+  const LIVE_START = "2026-11-12T18:05:00.000Z";
+  const LIVE_NOW = "2026-11-12T19:00:00.000Z";
+
+  /** A session in progress with Bench's set stored (8 × 60) and Row's not yet. */
+  async function inProgress() {
+    const plan = await createPlan(PLAN());
+    await trackSession(plan, { at: "2026-10-14T10:00:00.000Z", sets: [[50], [40]] });
+    const session = await trackSession(plan, { at: LIVE_START, sets: [[{ reps: 8, weight: 60 }]], end: null });
+    at(LIVE_NOW);
+    return session;
+  }
+
+  const fromResume = (session: number) => `${route(session)}?from=resume`;
+  const stored = (session: number) =>
+    sql<{ started_at: string; ended_at: string | null }>("SELECT started_at, ended_at FROM Session WHERE id = ?", [session])[0];
+  const edit = () => fireEvent.press(screen.getByLabelText("Edit"));
+  const save = () => fireEvent.press(screen.getByLabelText("Save"));
+
+  test("UI-SD23 R-SESS-7: the header shows 'In progress' in place of the duration", async () => {
+    const session = await inProgress();
+    await renderApp(fromResume(session));
+    expect(screen.getByText(/^Thu,? 12 Nov 2026 · 18:05 · In progress$/)).toBeOnTheScreen();
+    expect(screen.queryByText(/ min$/)).not.toBeOnTheScreen();
+  });
+
+  test("UI-SD24 R-SESS-6 R-SESS-4: the app bar offers Edit and no Delete; Edit, Save and Cancel still work", async () => {
+    const session = await inProgress();
+    await renderApp(fromResume(session));
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Delete")).not.toBeOnTheScreen();
+
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "5");
+    await fireEvent.press(screen.getByLabelText("Cancel"));
+    expect(sessionSets(session)[0][2]).toBe(8);
+
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "6");
+    await save();
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Delete")).not.toBeOnTheScreen();
+    expect(sessionSets(session)).toEqual([[1, 1, 6, 60]]);
+    expect(stored(session)).toEqual({ started_at: LIVE_START, ended_at: null });
+  });
+
+  test("UI-SD25 R-SESS-3 R-SESS-1: Graphs shows only the placeholder, and an unsaved Replay edit survives the switch", async () => {
+    const session = await inProgress();
+    await renderApp(fromResume(session));
+    await edit();
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "7");
+    await pressTab("Graphs");
+    expect(screen.getByText("Graphs are available once the session is complete")).toBeOnTheScreen();
+    expect(screen.queryByText("Include other versions")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Period")).not.toBeOnTheScreen();
+    expect(graphs()).toHaveLength(0);
+    await pressTab("Replay");
+    expect(screen.getByLabelText("Reps for set 1 of Bench").props.value).toBe("7");
+  });
+
+  test("UI-SD26 R-SESS-4 R-SES-RECORD: a new start is saved and shown, the session stays in progress; a future start writes nothing", async () => {
+    const session = await inProgress();
+    await renderApp(fromResume(session));
+    await edit();
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("18:05");
+    expect(screen.queryByLabelText("Ended date")).not.toBeOnTheScreen();
+
+    await pickDateTime("Started", new Date("2026-11-12T19:30:00.000Z"));
+    const before = snapshotDb();
+    await save();
+    expect(toastText()).toBe("The start cannot be in the future.");
+    expect(snapshotDb()).toEqual(before);
+    expect(screen.getByLabelText("Save")).toBeOnTheScreen();
+
+    await pickDateTime("Started", new Date("2026-11-12T17:50:00.000Z"));
+    await save();
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
+    expect(screen.getByText(/^Thu,? 12 Nov 2026 · 17:50 · In progress$/)).toBeOnTheScreen();
+    expect(stored(session)).toEqual({ started_at: "2026-11-12T17:50:00.000Z", ended_at: null });
   });
 });

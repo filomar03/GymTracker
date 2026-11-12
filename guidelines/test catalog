@@ -242,13 +242,16 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-15** A new start moves the session to its local day in the day and month reads, and only there. *Why:* R-SES-DAY.
 - **SS-16** An end before the start is rejected, also when one date is checked against the other as stored. *Why:* R-SES-RECORD.
 - **SS-17** An end after the current time is rejected. *Why:* R-SES-RECORD.
-- **SS-18** The session in progress is rejected and stays in progress. *Why:* R-SES-RECORD; only completing ends a session.
+- **SS-18** An end for the session in progress, alone or with a start, is rejected; the session stays in progress. *Why:* R-SES-RECORD; only completing ends a session.
 - **SS-19** An unknown session is rejected. *Why:* R-SES-RECORD.
 - **SS-20** Anything but the stored form is rejected, as start and as end: not a date, blank, a day alone, a day that does not exist, no milliseconds, a local offset. *Why:* R-DB-TIME; the range queries compare the fixed-width text.
 - **SS-21** `applyReplayChanges` applies dates with the set and feedback changes, and leaves the session row alone without dates. *Why:* R-SES-RECORD.
 - **SS-22** Rejected dates, or a date write that fails, leave the sets and feedback unwritten too. *Why:* R-SESS-4, dates are validated and written first.
 - **SS-23** `recordSet(session, position, setIdx, reps, weight)` stores the next performed set: in order it accepts and rounds the weight to 3 decimals; it refuses, writing nothing, a gap in the exercise, an exercise while an earlier one has an unstored set, a set already stored (which keeps its values), a set index or position out of range (0, n + 1, 1.5, NaN), invalid reps or weight, and an unknown or completed session. *Why:* R-SES-RECORD: sets are written strictly in order when their timer is consumed.
 - **SS-24** `completeSession(session, weights?)` stores every unstored set with 0 reps and the supplied weight, else the seed, else 0, then ends the session; without values (the home path) every set gets its seed; an already completed session gets nothing and keeps its end; an invalid supplied weight is refused, storing nothing. *Why:* R-SES-COMPLETE: no unstored set is left in a completed session.
+- **SS-25** A new start of the session in progress is written (only `started_at`), its end stays NULL, it is still the session in progress with the new start, and a start equal to now is accepted. *Why:* R-SES-RECORD; the start of the session in progress is editable from the Resume card's Edit.
+- **SS-26** A start of the session in progress after now, or not in the stored form, is rejected and the start is unchanged. *Why:* R-SES-RECORD, R-DB-TIME.
+- **SS-27** `applyReplayChanges` on the session in progress writes a new start with the set and feedback changes; a future start writes none of them; completing afterwards keeps the moved start and the day reads list it on that start's local day. *Why:* R-SES-RECORD, R-SES-COMPLETE, R-SES-DAY.
 
 ### 3.9 Data from previous sessions (SH) — R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY
 - **SH-01** Each set's seed comes from the most recent completed session that has that set index. *Why:* R-SES-SEED.
@@ -500,7 +503,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 - **U-25** `pickedInstant`: a picked moment becomes the new stored-form instant, and the minute already stored keeps the stored text. *Why:* R-SESS-4; pickers work to the minute.
 - **U-26** `diff` reports changed dates only, and no end for a session in progress. *Why:* R-SESS-4.
-- **U-27** `dateProblem`: the exact reasons for an end before the start and a future end; an end equal to the start or to now passes; untouched dates and a session in progress are not checked. *Why:* R-SESS-4.
+- **U-27** `dateProblem`: the exact reasons for an end before the start and a future end; an end equal to the start or to now passes; untouched dates are not checked; for a session in progress only a changed start after now is, with "The start cannot be in the future.". *Why:* R-SESS-4.
 - **U-28** `formatDateTime` shows the local date and time of a stored instant. *Why:* R-DB-TIME.
 - **U-29** `atLocalDateTime` joins a local day and a local time, to the minute. *Why:* the date and the time come from two pickers.
 - **U-30** `sliderValueAt(x, width, inset, range)` maps a finger to the native slider's grid: the track runs `inset` in from each edge, a position past either end clamps, positions are `min + k × step` and the last is `max` even off the grid (`ceil((max − min) / step)` positions, as the native control counts); an unmeasured slider or an empty range gives `min`; `sliderXOf` is its inverse. *Why:* R-CMP-SLIDER: the drag layer must land where the native thumb shows.
@@ -508,6 +511,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-32** `isCompleted(timer)` is true for ringing, done and skipped only; `firstOpenSet(row)` is the first set whose timer is not completed (a ringing one counts as completed), the last set when all are, 0 for no sets. *Why:* R-TRK-2: the block opens on the set to perform next, read-only from the moment a set is recorded.
 - **U-33** `seriesPaths` draws a smooth monotone cubic curve through every point (ends included), never above or below the points it joins, with solid and dotted segments split as before. *Why:* smooth graph lines (`app-theming`) must not misreport a weight.
 - **U-34** `stepHour` and `stepMinute` move by one and wrap (23 to 0, 0 to 59; the minute never carries into the hour); `pad2` pads to two digits. *Why:* the time picker's steppers.
+- **U-35** `sessionRoute(session, { fromResume: true })` adds `from: "resume"` to the params; without it (or with `false`) the route is unchanged. *Why:* R-PROG-2b, the marker that admits the session in progress.
 
 ## 6. Components (C)
 
@@ -557,10 +561,11 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-R04** A valid edit calls `onSave` with only the changed values and returns to read-only; `onSave` throwing shows "Could not save session" and stays in edit mode. *Why:* R-SESS-4.
 - **C-R05** Cancel discards the draft. *Why:* R-SESS-4.
 
-- **C-R07** The Started and Ended fields only show in edit mode, prefilled with the session's dates, and not at all for a session in progress. *Why:* R-SESS-2/4.
+- **C-R07** The Started and Ended fields only show in edit mode, prefilled with the session's dates; a session in progress shows only Started, prefilled with its start. *Why:* R-SESS-2/4.
 - **C-R08** Picked dates are saved with the other changes, to the minute. *Why:* R-SESS-4.
 - **C-R09** A date problem shows a toast, not a dialog, and calls nothing; an invalid value is reported first, as a dialog, with the date kept in the draft. *Why:* R-SESS-4.
 - **C-R10** Cancel discards picked dates. *Why:* R-SESS-4.
+- **C-R11** A new start of a session in progress is reported alone (`{ startedAt }`, no `endedAt`); a future start shows "The start cannot be in the future." as a toast and calls nothing. *Why:* R-SESS-4.
 
 ### Date and time field (C-DF) — R-SESS-4
 - **C-DF01** The field shows the session's local date and time as two values ("29 October 2026", "00:30"). *Why:* R-DB-TIME.
@@ -618,6 +623,7 @@ The graph measures its width from `onLayout`, so each test fires it with a fixed
 - **C-M06** `ChoiceChips`: a radio group named by its `label`, one radio chip per option with the `format` text, exactly the chip of `value` has the checked state, pressing another chip calls `onChange` once with its option, pressing the selected chip calls nothing. *Why:* the control behind R-SESS-3's "Period" and "Minimum cut".
 - **C-M07** `ExerciseBlock` writes its prescription in words ("3 sets · 8 reps · rest 60 s", "1 set · 1 rep" in the singular). *Why:* R-VIEW-1; text that carries meaning is text, not symbols (`app-theming`).
 - **C-M08** `MonthCalendar`: by default only highlighted days are pressable; `allDaysPressable` makes every day pressable and reports the pressed one; a `selected` day is drawn like a highlighted one; `monthGrid` pads with empty rows up to `minWeeks` (the date picker keeps six rows so the dialog never resizes) and adds none by default. *Why:* the calendar is reused by the date picker; Progress must not change.
+- **C-M09** Holding `ResumeFooter`'s card offers, in order, Resume, Edit, Complete, Discard and Cancel; Edit pushes the session route marked `from: "resume"`. *Why:* R-HOME-7, R-CMP-RESUME: Edit is the only way to the session in progress.
 
 ### Shared primitives (C-P) — `app-theming`
 - **C-P01** `IconButton`: a button named by its `label` that fires `onPress`; disabled shows the disabled state and fires nothing. *Why:* icon-only actions keep their accessibility labels.
@@ -647,6 +653,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-H17** Holding the new-plan card opens no dialog, changes no screen and writes nothing. *Why:* the card is tap-only.
 - **UI-H18** With no plans only the "No plans yet." empty state shows, no new-plan card. *Why:* R-HOME-4.
 - **UI-H19** A plan with history reads "N min estimated duration" (no "≈"), one without "No duration estimate". *Why:* R-HOME-2.
+- **UI-H20** The choice on a plan-card tap during a session offers Resume, Complete, Discard and Cancel, and no Edit. *Why:* R-HOME-7: Edit is on Resume-card hold only.
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
 - **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`; slider step blank, `abc`, `0` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
@@ -753,7 +760,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-SD07** Deleting the last session of an archived plan hard-deletes the plan (R-PLAN-DEFERRED via the UI). *Why:* data effects of a UI delete.
 - **UI-SD08** A missing or `abc` id shows "Session not found". *Why:* B-17.
 - **UI-SD09** Saving two changes with `failOn` on the second write leaves the first written and shows the error [SG-6]. *Why:* the Replay save is not one transaction.
-- **UI-SD10** A deep link to the *in-progress* session must not show it (R-PROG-2b); today it opens with Edit and Delete [KB-11]. *Why:* `getSessionReplay` doesn't check `ended_at`.
+- **UI-SD10** A deep link to the *in-progress* session (no `from=resume`) shows "Session not found", with no tabs and no actions. *Why:* R-PROG-2b: only the Resume card's Edit opens it (formerly KB-11).
 - **UI-SD11** The route alone gives the date and the opened session's dots. *Why:* see B-20.
 - **UI-SD12** Saved dates move the session: the header, the day reads, the calendar and a reopened session all show the new start and end. *Why:* R-SESS-4, R-SES-DAY.
 - **UI-SD13** After moving the start, the still-mounted Graphs tab keeps the opened session's dots. *Why:* they are matched on the start, which has just changed (R-CMP-GRAPH-4).
@@ -766,6 +773,10 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-SD20** The tappable workout title is in the accent colour. *Why:* a tappable title reads as one (`progress-and-navigation` session header).
 - **UI-SD21** Edit and Delete are app-bar icon buttons labelled "Edit" and "Delete"; Edit swaps them for "Save" and "Cancel", Cancel brings them back, Save writes the edited reps and leaves edit mode, Delete sits left of Edit in the destructive colour and is hidden in edit mode; Delete confirms then removes the session. *Why:* R-SESS-4/6, actions moved to the app bar (the former C-R06).
 - **UI-SD22** On the Graphs tab the app bar offers no Edit or Delete. *Why:* the actions belong to Replay.
+- **UI-SD23** The session in progress, opened with `from=resume`, reads "Thu 12 Nov 2026 · 18:05 · In progress" in the header, with no duration. *Why:* R-SESS-7.
+- **UI-SD24** For the session in progress the app bar offers Edit and no Delete; Cancel drops an edit, Save writes the edited reps, and the session stays in progress. *Why:* R-SESS-4/6; discarding stays in the Resume card's hold choice.
+- **UI-SD25** For the session in progress Graphs shows only "Graphs are available once the session is complete" (no switch, period or graph), and an unsaved Replay edit survives switching there and back. *Why:* R-SESS-3, R-SESS-1.
+- **UI-SD26** For the session in progress Edit shows "Started" and no "Ended"; a future start writes nothing and shows "The start cannot be in the future."; an earlier start is saved, the header follows it with "In progress", and `ended_at` stays NULL. *Why:* R-SESS-4, R-SES-RECORD.
 
 ### Navigation and Resume card (UI-N) — R-NAV-1..3, R-HOME-8, R-CMP-RESUME
 - **UI-N01** `/` redirects to `/workouts`. *Why:* R-NAV-1.
@@ -777,6 +788,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-N07** The card's title follows a title-only edit (after focus). *Why:* SC-12 through the UI.
 - **UI-N08** Tapping the card opens the tracking screen of the session's own version, even when home lists a newer clone. *Why:* SS-13.
 - **UI-N09** The card's "Started today at …" turns into "Started 30 Oct, …" after midnight once the tabs refocus [SG-15]. *Why:* the label is computed at render.
+- **UI-N10** From Workouts and from Progress, holding the Resume card and choosing Edit opens the session in progress over the tabs (no Resume card on it, "In progress" in the header); after a saved start edit, Back shows the card with the new "Started …" time, and the Progress calendar still does not highlight the day. *Why:* R-HOME-7, R-PROG-2b, R-CMP-RESUME refresh on focus.
 
 ## 8. Device checklist [device]
 Run by hand on Android and iOS after the suite lands; record results in `guidelines/known bugs` when they fail.

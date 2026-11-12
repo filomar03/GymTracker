@@ -152,11 +152,13 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   weight can then be rewritten any number of times (Replay, R-SESS-4).
   Feedback can be written any number of times; empty or whitespace-only text is stored as
   empty. The start and end of a **completed** session can be rewritten too;
-  a session that does not exist or is in progress, a value that is not a
-  stored-form instant (R-DB-TIME), an end before the start and an end after
-  the current time are rejected. A new start moves the session to the local
-  day of that start in every date-based read (R-SES-DAY). Invalid values are
-  rejected and nothing is written.
+  a session that does not exist, a value that is not a stored-form instant
+  (R-DB-TIME), an end before the start and an end after the current time
+  are rejected. Of the session **in progress** only the start can be
+  rewritten: an end (only completing sets it, R-SES-COMPLETE) and a start
+  after the current time are rejected, and its end stays NULL. A new start
+  moves the session to the local day of that start in every date-based read
+  (R-SES-DAY). Invalid values are rejected and nothing is written.
 - R-SES-COMPLETE: Completing first stores, in order, every set not yet
   stored with **0 reps** ("not performed") and a weight given by the caller
   for that set, else its seed (R-SES-SEED), else 0; then it sets the end time
@@ -282,10 +284,14 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   (R-SES-COMPLETE with no weights: every unstored set is stored with 0 reps
   and its seed), Discard (asks `"Discard this session?"`, then
   R-SES-DELETE). It is shown on plan-card tap while a session is in progress
-  and on Resume-card hold. It MUST NOT be shown automatically (launch,
-  focus).
+  and on Resume-card hold. On Resume-card hold only, it also offers Edit,
+  right after Resume (order: Resume, Edit, Complete, Discard, Cancel): Edit
+  opens the session detail (§4.8) of the session in progress, which stays in
+  progress. It MUST NOT be shown automatically (launch, focus).
 - R-PROG-2b: A session in progress appears nowhere under Progress
-  (calendar, day screen, session detail, graphs) until completed.
+  (calendar, day screen, graphs) until completed. Its session detail is
+  reachable only through Edit in the Resume-card hold choice (R-HOME-7); any
+  other way to its route, a deep link included, shows `"Session not found"`.
 
 ### 3.6 Known limitations
 
@@ -437,7 +443,11 @@ Only completed sessions count and are listed.
 
 ### 4.8 Session detail [built]
 
-Reachable only for completed sessions.
+Reachable for completed sessions, and for the session in progress only
+through Edit in the Resume-card hold choice (R-HOME-7, R-PROG-2b). For the
+session in progress the screen differs as R-SESS-2/3/4/6/7 state: only the
+start is editable, Graphs shows a placeholder, there is no Delete, and the
+header says `"In progress"`.
 
 - R-SESS-1: Two tabs, Replay and Graphs, switched by tapping the tab bar or
   swiping horizontally on the content (except a swipe that starts in the
@@ -458,10 +468,13 @@ Reachable only for completed sessions.
   (00-23) and a minute (00-59) stepper, each ±1 and wrapping, the minute never
   carrying into the hour. Done reports the pick, which keeps the other half of
   the value; Cancel or a tap outside changes nothing. Any day can be picked,
-  future ones included (R-SESS-4 blocks saving an end in the future). A session
-  in progress has neither. After saving, the header date, the Progress calendar, the day
+  future ones included (R-SESS-4 blocks saving an end in the future). The
+  session in progress has only `"Started"`: its end is not editable and stays
+  empty until it is completed (R-SES-RECORD). After saving, the header date, the Progress calendar, the day
   screen and Graphs follow the new start, and the open session stays open.
-- R-SESS-3 (Graphs): one graph per exercise of the session (R-CMP-GRAPH) in a
+- R-SESS-3 (Graphs): for the session in progress, the tab stays (tap and
+  swipe as usual) but shows only `"Graphs are available once the session is
+  complete"`: no graph, switch or choice control. Otherwise: one graph per exercise of the session (R-CMP-GRAPH) in a
   scrollable list, fed by R-SES-HISTORY. Above the list, one `"Include other
   versions"` switch and, below it, two choice controls apply to every graph:
   `"Period"` (the budget: `"1 mo"`, `"2 mo"`, `"3 mo"`, `"6 mo"`, `"12 mo"`)
@@ -501,8 +514,10 @@ Reachable only for completed sessions.
   end before the start, or after now, blocks saving: no date and no other edit
   is written, Edit mode stays open, and a toast (R-CMP-TOAST) gives the reason:
   `"A session cannot end before it started."` or `"The end cannot be in the
-  future."`. Completion state never changes, and a date the user did not change
-  stays exactly as stored.
+  future."`. For the session in progress, an edited start after now blocks
+  saving the same way, with `"The start cannot be in the future."`.
+  Completion state never changes, and a date the user did not change stays
+  exactly as stored.
 - R-SESS-5: The workout title is tappable (accent colour, like every tappable
   title or name) → the view screen of
   the session's own plan version, active or archived (where an archived one
@@ -513,13 +528,16 @@ Reachable only for completed sessions.
   `"Delete this session?"` (`"<title>" and its recorded data will be
   removed."`, destructive `"Delete"`) → R-SES-DELETE → the Progress calendar
   is shown, also when opened from a day screen (which is closed too).
-  Cancel changes nothing; a failed delete shows its error and stays.
+  Cancel changes nothing; a failed delete shows its error and stays. The
+  session in progress has no Delete: Edit stands alone, and discarding stays
+  in the Resume-card hold choice (R-HOME-7).
 - R-SESS-7 (header): under the title, one line `"<date> · <start time> ·
   <duration>"` in the device's local timezone (R-DB-TIME), e.g. `"Thu 29 Oct
   2026 · 14:32 · 45 min"`: the start time and the duration (end − start,
   whole minutes, at least 1) in the same formats as the day screen's cards
-  (R-DAY-2). After a Replay date edit (R-SESS-4) it shows the saved values. A
-  session without an end (unreachable, R-PROG-2b) shows no duration.
+  (R-DAY-2). After a Replay date edit (R-SESS-4) it shows the saved values.
+  The session in progress shows `"In progress"` in place of the duration,
+  e.g. `"Thu 12 Nov 2026 · 18:05 · In progress"`.
 
 ---
 
@@ -537,7 +555,8 @@ Reachable only for completed sessions.
 - Content: the plan title and `"Started today at <HH:MM>"` or
   `"Started <day> <short month>, <HH:MM>"` (year appended when not the
   current year).
-- Tap → open the tracking screen. Hold → the in-progress choice (R-HOME-7).
+- Tap → open the tracking screen. Hold → the in-progress choice (R-HOME-7),
+  with Edit (the session detail of the session in progress).
 - Absent when no session is in progress; refreshed when the tabs regain focus
   and after Complete/Discard, on every tab screen at once.
 

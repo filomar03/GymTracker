@@ -6,6 +6,7 @@ import { createPlan, deletePlan } from "@/services/workout";
 import { failReads, snapshotDb, sql } from "../../test/db";
 import { ex, planInput, trackSession } from "../../test/factories";
 import {
+  currentAlert,
   doubleTap,
   expectDialog,
   expectNoDialog,
@@ -96,6 +97,18 @@ describe("tapping a card", () => {
     expect(sessions()).toHaveLength(1);
     expect(sessions()[0].ended_at).toBeNull();
     expect(screen).toHavePathname("/workouts");
+  });
+
+  test("UI-H20 R-HOME-7: the choice on a plan-card tap offers no Edit", async () => {
+    await homeWithSession();
+    await fireEvent.press(screen.getByText("Beta"));
+    await expectDialog("In progress: Alpha");
+    const labels = within(currentAlert()!)
+      .getAllByRole("button")
+      .map((button) => within(button).queryAllByText(/.*/)[0]?.children.join(""))
+      .filter((label) => label !== undefined);
+    expect(labels).toEqual(["Resume", "Complete", "Discard", "Cancel"]);
+    await pressDialogButton("Cancel");
   });
 
   test("UI-H05 R-HOME-7: Resume opens tracking of the session's plan", async () => {

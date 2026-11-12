@@ -301,9 +301,15 @@ describe("Replay draft", () => {
     expect(dateProblem(replay, editable())).toBeNull();
   });
 
-  test("U-27 R-SESS-4: a session in progress has no end to check", () => {
+  test("U-27 R-SESS-4: for a session in progress only a changed start after now is checked", () => {
     at(NOW);
     const inProgress = { ...replay, endedAt: null };
     expect(dateProblem(inProgress, { ...toDraft(inProgress), startedAt: NOW })).toBeNull();
+    expect(dateProblem(inProgress, { ...toDraft(inProgress), startedAt: "2026-10-30T12:00:00.001Z" })).toBe(
+      "The start cannot be in the future.",
+    );
+    // An untouched start is never checked, even when the clock is before it.
+    at("2026-01-01T00:00:00.000Z");
+    expect(dateProblem(inProgress, toDraft(inProgress))).toBeNull();
   });
 });

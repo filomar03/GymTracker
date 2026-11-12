@@ -34,9 +34,14 @@ const TABS: { key: TabKey; label: string }[] = [
  * Replay always returns to the Progress calendar, also when opened from a day
  * screen. Edit and Delete are icon actions in the app bar (Save and Cancel
  * while editing); the edit state lives here, above the Replay view.
+ *
+ * The session in progress shows only when the route comes from the Resume
+ * card's Edit (`from=resume`, R-PROG-2b); any other way it is "not found".
+ * Then the header says "In progress", only its start is editable, there is
+ * no Delete, and Graphs waits for completion.
  */
 export default function SessionScreen() {
-  const { sessionId } = useLocalSearchParams<{ sessionId: string }>();
+  const { sessionId, from } = useLocalSearchParams<{ sessionId: string; from?: string }>();
   const id = Number(sessionId);
   // undefined until the first load; null when the session does not exist.
   const [replay, setReplay] = useState<SessionReplay | null | undefined>(undefined);
@@ -61,7 +66,10 @@ export default function SessionScreen() {
 
   if (replay === undefined) return null;
 
-  if (replay === null) return <CenteredMessage text="Session not found" />;
+  // The session in progress is reachable only from the Resume card (R-PROG-2b).
+  if (replay === null || (replay.endedAt === null && from !== "resume")) {
+    return <CenteredMessage text="Session not found" />;
+  }
 
   return <SessionDetail id={id} replay={replay} onSave={save} />;
 }
@@ -82,12 +90,14 @@ function SessionDetail({
   // Stable so the pager's swipe gesture is not rebuilt on every render.
   const selectPage = useCallback((i: number) => setTab(TABS[i].key), []);
 
-  // "date · start time · duration", local time; no duration without an end.
+  const inProgress = replay.endedAt === null;
+
+  // "date · start time · duration", local time; "In progress" without an end.
   const duration = durationSeconds(replay.startedAt, replay.endedAt);
   const when = [
     formatFullDate(new Date(replay.startedAt)),
     formatStartTime(replay.startedAt),
-    ...(duration === undefined ? [] : [formatDuration(duration)]),
+    ...(inProgress ? ["In progress"] : duration === undefined ? [] : [formatDuration(duration)]),
   ].join(" · ");
 
   // Confirm, delete, then back to the calendar: dismissTo also pops a day
@@ -111,7 +121,10 @@ function SessionDetail({
       </>
     ) : tab === "replay" ? (
       <>
-        <IconButton symbol={{ ios: "trash", android: "delete" }} label="Delete" onPress={confirmDelete} tint={theme.destructive} />
+        {/* The session in progress is discarded from the Resume card, not here. */}
+        {!inProgress && (
+          <IconButton symbol={{ ios: "trash", android: "delete" }} label="Delete" onPress={confirmDelete} tint={theme.destructive} />
+        )}
         <IconButton symbol={{ ios: "pencil", android: "edit" }} label="Edit" onPress={edit.start} />
       </>
     ) : null,
@@ -134,7 +147,11 @@ function SessionDetail({
         index={TABS.findIndex((t) => t.key === tab)}
         onIndexChange={selectPage}>
         <ReplayView replay={replay} edit={edit} />
-        <GraphsView replay={replay} startedAt={replay.startedAt} />
+        {inProgress ? (
+          <CenteredMessage text="Graphs are available once the session is complete" />
+        ) : (
+          <GraphsView replay={replay} startedAt={replay.startedAt} />
+        )}
       </SwipePager>
     </View>
   );

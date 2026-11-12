@@ -1,4 +1,12 @@
-import { applyReplayChanges, getDaySessions, getSessionDays, getSessionReplay, setSessionDates } from "@/services/tracking";
+import {
+  applyReplayChanges,
+  completeSession,
+  getDaySessions,
+  getSessionDays,
+  getSessionReplay,
+  sessionInProgress,
+  setSessionDates,
+} from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
 import { expectRejectedUnchanged, failOn, recordWrites, sql } from "../../test/db";
@@ -79,14 +87,36 @@ describe("setSessionDates", () => {
     expect(stored(session)).toEqual({ started_at: START, ended_at: END });
   });
 
-  test("SS-18 R-SES-RECORD: the session in progress is rejected and stays in progress", async () => {
+  test("SS-18 R-SES-RECORD: an end for the session in progress is rejected, alone or with a start, and it stays in progress", async () => {
     const session = await trackSession(await newPlan(), { at: START, end: null });
     at(NOW);
+    await expectRejectedUnchanged(() => setSessionDates(session, { endedAt: "2026-10-21T11:00:00.000Z" }), /still in progress/);
     await expectRejectedUnchanged(
       () => setSessionDates(session, { startedAt: "2026-10-20T10:00:00.000Z", endedAt: "2026-10-20T11:00:00.000Z" }),
       /still in progress/,
     );
-    expect(stored(session).ended_at).toBeNull();
+    expect(stored(session)).toEqual({ started_at: START, ended_at: null });
+  });
+
+  test("SS-25 R-SES-RECORD: a new start of the session in progress is written, its end stays NULL and it is still in progress", async () => {
+    const session = await trackSession(await newPlan(), { at: START, end: null });
+    at(NOW);
+    const log = recordWrites();
+    await setSessionDates(session, { startedAt: "2026-10-30T11:40:00.000Z" });
+    expect(log.writes()).toEqual([expect.objectContaining({ table: "Session", operation: "UPDATE", changed: ["started_at"] })]);
+    expect(stored(session)).toEqual({ started_at: "2026-10-30T11:40:00.000Z", ended_at: null });
+    expect(await sessionInProgress()).toMatchObject({ id: session, startedAt: "2026-10-30T11:40:00.000Z" });
+    // A start at the current time is not in the future.
+    await setSessionDates(session, { startedAt: NOW });
+    expect(stored(session).started_at).toBe(NOW);
+  });
+
+  test("SS-26 R-SES-RECORD: a start of the session in progress after now, or not in the stored form, is rejected", async () => {
+    const session = await trackSession(await newPlan(), { at: START, end: null });
+    at(NOW);
+    await expectRejectedUnchanged(() => setSessionDates(session, { startedAt: "2026-10-30T12:00:00.001Z" }), "A session cannot start in the future");
+    await expectRejectedUnchanged(() => setSessionDates(session, { startedAt: "2026-10-20T10:00:00Z" }), /Expected a UTC ISO-8601 instant/);
+    expect(stored(session)).toEqual({ started_at: START, ended_at: null });
   });
 
   test("SS-19 R-SES-RECORD: an unknown session is rejected", async () => {
@@ -142,5 +172,45 @@ describe("applyReplayChanges with dates", () => {
     const restore = failOn("Session", "UPDATE");
     await expectRejectedUnchanged(() => applyReplayChanges(session, { ...edit, startedAt: "2026-10-21T09:00:00.000Z" }), "injected");
     restore();
+  });
+});
+
+describe("applyReplayChanges on the session in progress", () => {
+  const edit = {
+    sets: [{ exercise: 0, setIdx: 1, reps: 3 }],
+    feedback: [{ exercise: 0, text: "moved" }],
+  };
+
+  const inProgress = async () => {
+    const session = await trackSession(await newPlan(), { at: "2026-10-30T11:00:00.000Z", sets: [[60]], end: null });
+    at(NOW);
+    return session;
+  };
+
+  test("SS-27 R-SES-RECORD: a new start is written with the set and feedback changes, and the session stays in progress", async () => {
+    const session = await inProgress();
+    await applyReplayChanges(session, { ...edit, startedAt: "2026-10-30T10:30:00.000Z" });
+    expect(stored(session)).toEqual({ started_at: "2026-10-30T10:30:00.000Z", ended_at: null });
+    expect(sessionSets(session)[0][2]).toBe(3);
+    expect(sessionFeedback(session)).toEqual(["moved"]);
+  });
+
+  test("SS-27 R-SES-RECORD: a future start leaves the sets and feedback unwritten too", async () => {
+    const session = await inProgress();
+    await expectRejectedUnchanged(
+      () => applyReplayChanges(session, { ...edit, startedAt: "2026-10-31T00:00:00.000Z" }),
+      "A session cannot start in the future",
+    );
+  });
+
+  test("SS-27 R-SES-RECORD R-SES-DAY: completing keeps the moved start, and the day reads list it on that start's local day", async () => {
+    await withTimeZone("Europe/Rome", async () => {
+      const session = await inProgress();
+      await applyReplayChanges(session, { sets: [], feedback: [], startedAt: "2026-10-29T17:00:00.000Z" });
+      await completeSession(session);
+      expect(stored(session)).toEqual({ started_at: "2026-10-29T17:00:00.000Z", ended_at: NOW });
+      expect((await getDaySessions("2026-10-29")).map((entry) => entry.id)).toEqual([session]);
+      expect(await getDaySessions("2026-10-30")).toEqual([]);
+    });
   });
 });

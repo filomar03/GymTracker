@@ -13,6 +13,7 @@ import {
   renderApp,
   settle,
 } from "../../test/render";
+import { pickDateTime } from "../../test/pickers";
 import { at } from "../../test/time";
 
 const NOW = "2026-10-29T14:32:00.000Z";
@@ -173,5 +174,34 @@ describe("the Resume card", () => {
     await pressButton("Create plan");
     await goBack();
     expect(screen.getByText("Push · Started 29 Oct, 14:32")).toBeOnTheScreen();
+  });
+});
+
+describe("Edit from the Resume card", () => {
+  test.each([
+    ["Workouts", WORKOUTS_TAB, "/workouts"],
+    ["Progress", PROGRESS_TAB, "/progress"],
+  ])("UI-N10 R-HOME-7 R-PROG-2b: from %s, hold → Edit opens the session in progress over the tabs; after a start edit, Back shows the new start on the card", async (_tab, tab, home) => {
+    const { session } = await inProgress();
+    at("2026-10-29T15:00:00.000Z");
+    await renderApp("/");
+    await pressButton(tab);
+    await fireEvent(resumeCard()!, "longPress");
+    await expectDialog("In progress: Push");
+    await pressDialogButton("Edit");
+    await settle();
+    expect(screen).toHavePathname(`/progress/session/${session}`);
+    expect(resumeCard()).not.toBeOnTheScreen();
+    expect(screen.getByText(/· 14:32 · In progress$/)).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText("Edit"));
+    await pickDateTime("Started", new Date("2026-10-29T14:10:00.000Z"));
+    await fireEvent.press(screen.getByLabelText("Save"));
+    expect(screen.getByText(/· 14:10 · In progress$/)).toBeOnTheScreen();
+
+    await goBack();
+    expect(screen).toHavePathname(home);
+    expect(screen.getByRole("button", { name: /^Resume Push, Started today at 14:10/ })).toBeOnTheScreen();
+    if (home === "/progress") expect(screen.queryByLabelText("Thursday 29 October")).not.toBeOnTheScreen();
   });
 });

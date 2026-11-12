@@ -173,11 +173,14 @@ describe("ReplayView editing", () => {
     expect(screen.getByLabelText("Ended time")).toHaveTextContent("11:00");
   });
 
-  test("C-R07 R-SESS-4: a session in progress has no date fields", async () => {
+  test("C-R07 R-SESS-4: a session in progress shows only the Started field, prefilled with its start", async () => {
     await renderWithDialogs(<Host replay={{ ...replay, endedAt: null }} onSave={jest.fn()} onDelete={jest.fn()} />);
-    await edit();
     expect(screen.queryByLabelText("Started date")).not.toBeOnTheScreen();
+    await edit();
+    expect(screen.getByLabelText("Started date")).toHaveTextContent("21 October 2026");
+    expect(screen.getByLabelText("Started time")).toHaveTextContent("10:00");
     expect(screen.queryByLabelText("Ended date")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Ended time")).not.toBeOnTheScreen();
   });
 
   test("C-R08 R-SESS-4: picked dates are saved with the other changes, to the minute", async () => {
@@ -231,5 +234,23 @@ describe("ReplayView editing", () => {
     expect(screen.getByLabelText("Started date")).toHaveTextContent("21 October 2026");
     expect(screen.getByLabelText("Started time")).toHaveTextContent("10:00");
     expect(onSave).not.toHaveBeenCalled();
+  });
+
+  test("C-R11 R-SESS-4: a new start of a session in progress is saved alone, and a future one shows a toast and calls nothing", async () => {
+    const onSave = jest.fn();
+    await renderWithDialogs(<Host replay={{ ...replay, endedAt: null }} onSave={onSave} onDelete={jest.fn()} />);
+    at("2026-10-21T12:00:00.000Z");
+    await edit();
+    await pick("Started", "2026-10-21T12:30:00.000Z");
+    await save();
+    expect(toastText()).toBe("The start cannot be in the future.");
+    expectNoDialog();
+    expect(onSave).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Save")).toBeOnTheScreen();
+
+    await pick("Started", "2026-10-21T09:45:00.000Z");
+    await save();
+    expect(onSave).toHaveBeenCalledWith({ sets: [], feedback: [], startedAt: "2026-10-21T09:45:00.000Z" });
+    expect(screen.getByLabelText("Edit")).toBeOnTheScreen();
   });
 });

@@ -1,7 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
+import { router } from "expo-router";
 
 import { ResumeCard, ResumeFooter } from "@/components/resume-card";
 
+import { currentAlert, expectDialog, pressDialogButton, renderWithDialogs } from "../../test/render";
 import { at } from "../../test/time";
 
 describe("Resume card", () => {
@@ -33,5 +35,29 @@ describe("Resume card", () => {
       />,
     );
     expect(screen.getByText("Push · Started today at 14:32")).toBeOnTheScreen();
+  });
+
+  test("C-M09 R-HOME-7 R-CMP-RESUME: holding the footer's card offers Resume, Edit, Complete, Discard and Cancel, and Edit opens the session from the card", async () => {
+    at("2026-10-21T15:00:00.000Z");
+    const push = jest.spyOn(router, "push").mockImplementation(() => {});
+    await renderWithDialogs(
+      <ResumeFooter
+        session={{ id: 4, planId: 2, planTitle: "Push", startedAt: "2026-10-21T14:32:00.000Z" }}
+        onChanged={jest.fn()}
+      />,
+    );
+    await fireEvent(screen.getByRole("button", { name: /^Resume Push/ }), "longPress");
+    await expectDialog("In progress: Push");
+    const labels = within(currentAlert()!)
+      .getAllByRole("button")
+      .map((button) => within(button).queryAllByText(/.*/)[0]?.children.join(""))
+      .filter((label) => label !== undefined);
+    expect(labels).toEqual(["Resume", "Edit", "Complete", "Discard", "Cancel"]);
+    await pressDialogButton("Edit");
+    expect(push).toHaveBeenCalledWith({
+      pathname: "/progress/session/[sessionId]",
+      params: { sessionId: "4", from: "resume" },
+    });
+    push.mockRestore();
   });
 });

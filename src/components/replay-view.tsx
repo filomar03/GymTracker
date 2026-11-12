@@ -21,7 +21,8 @@ export interface ReplayViewProps {
 /**
  * Replay tab: the session's exercises, read-only. While `edit` is editing it
  * swaps reps, weight and feedback for filled inputs and adds the session's
- * start and end as picker fields, all held in the local draft. Starting,
+ * start and end as picker fields (the start alone for the session in
+ * progress), all held in the local draft. Starting,
  * saving, cancelling and deleting are the screen's app-bar actions.
  */
 export function ReplayView({ replay, edit }: ReplayViewProps) {
@@ -38,7 +39,7 @@ export function ReplayView({ replay, edit }: ReplayViewProps) {
 
   return (
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      {draft !== null && draft.endedAt !== null && (
+      {draft !== null && (
         <ThemedView type="backgroundElement" style={styles.card}>
           <DateTimeField
             label="Started"
@@ -47,13 +48,16 @@ export function ReplayView({ replay, edit }: ReplayViewProps) {
               setDraft((d) => d && { ...d, startedAt: pickedInstant(replay.startedAt, picked) })
             }
           />
-          <DateTimeField
-            label="Ended"
-            value={draft.endedAt}
-            onChange={(picked) =>
-              setDraft((d) => d && { ...d, endedAt: pickedInstant(replay.endedAt as string, picked) })
-            }
-          />
+          {/* The session in progress has no end until it is completed. */}
+          {draft.endedAt !== null && (
+            <DateTimeField
+              label="Ended"
+              value={draft.endedAt}
+              onChange={(picked) =>
+                setDraft((d) => d && { ...d, endedAt: pickedInstant(replay.endedAt as string, picked) })
+              }
+            />
+          )}
         </ThemedView>
       )}
 

@@ -14,7 +14,7 @@ export interface DraftExercise {
 export interface Draft {
   /** The stored text until another minute is picked (`pickedInstant`). */
   startedAt: string;
-  /** Likewise; null only for a session in progress, whose dates cannot be edited. */
+  /** Likewise; null only for the session in progress, whose end cannot be edited. */
   endedAt: string | null;
   /** One entry per exercise, in plan order. */
   exercises: DraftExercise[];
@@ -47,11 +47,15 @@ export function pickedInstant(stored: string, picked: Date): string {
 
 /**
  * Why the draft's dates cannot be saved, or null. Untouched dates are not
- * checked, so a clock moved back never blocks saving a set.
+ * checked, so a clock moved back never blocks saving a set. The session in
+ * progress has no end: only a changed start after now is a problem.
  */
 export function dateProblem(replay: SessionReplay, draft: Draft): string | null {
   const untouched = draft.startedAt === replay.startedAt && draft.endedAt === replay.endedAt;
-  if (untouched || draft.endedAt === null) return null;
+  if (untouched) return null;
+  if (draft.endedAt === null) {
+    return Date.parse(draft.startedAt) > Date.now() ? "The start cannot be in the future." : null;
+  }
   const end = Date.parse(draft.endedAt);
   if (end < Date.parse(draft.startedAt)) return "A session cannot end before it started.";
   if (end > Date.now()) return "The end cannot be in the future.";

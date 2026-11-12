@@ -84,12 +84,8 @@ Repro: open /progress/day/<date> by deep link for a day with one session, then g
 Where: src/app/(tabs)/progress/day/[date].tsx, load
 Tests: UI-DY09 (__tests__/screens/day.test.tsx)
 
-## KB-11: Session detail opens an in-progress session by deep link
-Rules: R-PROG-2b
-Symptom: the in-progress session opens with Edit and Delete; session detail is reachable only for completed sessions.
-Repro: open /progress/session/<id of the session in progress>.
-Where: src/services/tracking.ts getSessionReplay (does not check ended_at), src/app/progress/session/[sessionId].tsx
-Tests: UI-SD10 (__tests__/screens/session-detail.test.tsx)
+## KB-11: Retired
+A deep link to the session in progress showed it with Edit and Delete. Fixed by the change edit-in-progress-session: the session screen shows the session in progress only when opened from the Resume card's Edit, and "Session not found" otherwise; UI-SD10 is a normal test.
 
 ## KB-12: ended_at can precede started_at when the clock moves back
 Rules: R-SES-COMPLETE, R-DB-TIME

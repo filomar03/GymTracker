@@ -59,7 +59,7 @@ export interface ResumeFooterProps {
 
 /**
  * The Resume card behind a divider: tap opens tracking, hold presents the
- * in-progress choice.
+ * in-progress choice with Edit (the session's detail screen).
  */
 export function ResumeFooter({ session, onChanged }: ResumeFooterProps) {
   const theme = useTheme();
@@ -70,7 +70,7 @@ export function ResumeFooter({ session, onChanged }: ResumeFooterProps) {
         planTitle={session.planTitle}
         startedLabel={formatStartedAt(session.startedAt)}
         onPress={() => router.push(`/workouts/tracking/${session.planId}`)}
-        onLongPress={() => showInProgressChoice(session, onChanged)}
+        onLongPress={() => showInProgressChoice(session, onChanged, { edit: true })}
       />
     </View>
   );

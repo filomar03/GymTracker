@@ -291,13 +291,15 @@ function isStoredInstant(value: string): boolean {
 }
 
 /**
- * Rewrite the start and/or end of a completed session; a date left out keeps
- * its stored value and is what the given one is checked against. Moving the
- * start moves the session to the local day of the new start in every read,
- * as they all group on `started_at`. Throws, writing nothing, on an unknown
- * or in-progress session, an instant not in the stored form (fixed-width UTC,
- * which the range queries compare as text), an end before the start, or an
- * end after the current time.
+ * Rewrite the start and/or end of a completed session, or the start alone of
+ * the session in progress (only completing ends a session, so its end stays
+ * NULL); a date left out keeps its stored value and is what the given one is
+ * checked against. Moving the start moves the session to the local day of the
+ * new start in every read, as they all group on `started_at`. Throws, writing
+ * nothing, on an unknown session, an end for the session in progress, an
+ * instant not in the stored form (fixed-width UTC, which the range queries
+ * compare as text), an end before the start, an end after the current time,
+ * or a start of the session in progress after the current time.
  */
 export function setSessionDates(
   sessionId: number,
@@ -305,13 +307,19 @@ export function setSessionDates(
 ): void {
   const session = getRow("Session", sessionId);
   if (!session) throw new Error(`Session ${sessionId} does not exist`);
-  if (session.ended_at === null) {
-    throw new Error(`Cannot change the dates of session ${sessionId}: it is still in progress`);
+  if (session.ended_at === null && dates.endedAt !== undefined) {
+    throw new Error(`Cannot set the end of session ${sessionId}: it is still in progress`);
   }
   for (const value of [dates.startedAt, dates.endedAt]) {
     if (value !== undefined && !isStoredInstant(value)) {
       throw new Error(`Expected a UTC ISO-8601 instant, got "${value}"`);
     }
+  }
+  if (session.ended_at === null) {
+    if (dates.startedAt === undefined) return;
+    if (Date.parse(dates.startedAt) > Date.now()) throw new Error("A session cannot start in the future");
+    updateRow("Session", sessionId, { started_at: dates.startedAt });
+    return;
   }
   const end = Date.parse(dates.endedAt ?? session.ended_at);
   if (end < Date.parse(dates.startedAt ?? session.started_at)) {
