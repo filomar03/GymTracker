@@ -65,11 +65,30 @@ const reps = (set: number, name = "Bench") => screen.getByLabelText(`Reps for se
 const weight = (set: number, name = "Bench") => screen.getByLabelText(`Weight for set ${set} of ${name}`);
 
 describe("ReplayView read-only", () => {
-  test("C-R01 R-SESS-2: lines read 'Set 1 · 8 reps · 62.5 kg', with 0 kg for 0 and up to 3 decimals", async () => {
+  test("C-R01 R-SESS-2: lines read 'Set 1 · 8 reps · 62.5 kg', up to 3 decimals", async () => {
     await renderReplay();
     expect(screen.getByText("Set 1 · 8 reps · 62.5 kg")).toBeOnTheScreen();
-    expect(screen.getByText("Set 2 · 0 reps · 0 kg")).toBeOnTheScreen();
     expect(screen.getByText("Set 3 · 5 reps · 62.125 kg")).toBeOnTheScreen();
+  });
+
+  test("C-R01 R-SESS-2: a performed set at 0 kg reads '0 kg'", async () => {
+    const bodyweight = { ...replay, exercises: [{ ...replay.exercises[1], sets: [{ setIdx: 1, reps: 12, weight: 0 }] }] };
+    await renderWithDialogs(<Host replay={bodyweight} onSave={jest.fn()} onDelete={jest.fn()} />);
+    expect(screen.getByText("Set 1 · 12 reps · 0 kg")).toBeOnTheScreen();
+  });
+
+  test("C-R12 R-SESS-2: a set with 0 reps reads 'Skipped', without reps or weight; Edit shows its fields and a saved 6 reps shows the normal line", async () => {
+    const skipped = { ...replay, exercises: [{ ...replay.exercises[0], sets: [{ setIdx: 2, reps: 0, weight: 60 }] }] };
+    const onSave = jest.fn();
+    await renderWithDialogs(<Host replay={skipped} onSave={onSave} onDelete={jest.fn()} />);
+    expect(screen.getByText("Set 2 · Skipped")).toBeOnTheScreen();
+    expect(screen.queryByText(/0 reps|60 kg/)).not.toBeOnTheScreen();
+    await edit();
+    expect(screen.getByLabelText("Reps for set 2 of Bench").props.value).toBe("0");
+    expect(screen.getByLabelText("Weight for set 2 of Bench").props.value).toBe("60");
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 2 of Bench"), "6");
+    await save();
+    expect(onSave).toHaveBeenCalledWith({ sets: [{ exercise: 0, setIdx: 2, reps: 6 }], feedback: [] });
   });
 
   test("C-R01 R-SESS-2: feedback appears only when non-empty", async () => {

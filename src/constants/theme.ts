@@ -92,6 +92,8 @@ export const Type = {
   /** Chart axis and date labels, and chart tooltip captions. */
   micro: { fontSize: 11, fontWeight: 500, lineHeight: 14 },
   tiny: { fontSize: 10, fontWeight: 500, lineHeight: 12 },
+  /** A number read at a glance mid-workout (the tracking weight). */
+  figure: { fontSize: 22, fontWeight: 700, lineHeight: 28 },
   /** A large icon-like glyph (a plus or chevron drawn as text). */
   glyph: { fontSize: 24, fontWeight: 600, lineHeight: 28 },
 } as const;

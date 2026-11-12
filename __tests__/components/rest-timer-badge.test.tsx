@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
-import { RestTimer, type RestTimerStatus } from "@/components/rest-timer";
+import { RESET_HOLD_MS, RestTimer, type RestTimerStatus } from "@/components/rest-timer";
 
 const renderTimer = (status: RestTimerStatus) =>
   render(
@@ -31,5 +31,26 @@ describe("RestTimer status badge", () => {
     expect(screen.getByLabelText("Skip rest timer")).toBeOnTheScreen();
     expect(screen.getByLabelText("Start rest timer")).toBeOnTheScreen();
     for (const label of ["Resting", "Done", "Skipped"]) expect(screen.queryByLabelText(label)).toBeNull();
+  });
+
+  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap does not, and finished badges have no hold", async () => {
+    const onReset = jest.fn();
+    const props = { totalSecs: 60, remainingMs: 30_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset };
+    const { rerender } = await render(<RestTimer {...props} status="running" />);
+    const badge = screen.getByRole("button", { name: "Resting" });
+    expect(badge.props.accessibilityHint).toBe("Hold to reset the rest timer");
+    // The Pressable's hold delay, one second.
+    expect(RESET_HOLD_MS).toBe(1000);
+    await fireEvent.press(badge);
+    expect(onReset).not.toHaveBeenCalled();
+    await fireEvent(badge, "longPress");
+    expect(onReset).toHaveBeenCalledTimes(1);
+    await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(onReset).toHaveBeenCalledTimes(2);
+
+    for (const status of ["done", "skipped"] as const) {
+      await rerender(<RestTimer {...props} status={status} />);
+      expect(screen.queryByRole("button", { name: /Resting|Done|Skipped/ })).toBeNull();
+    }
   });
 });

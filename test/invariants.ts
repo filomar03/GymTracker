@@ -165,8 +165,8 @@ const RUNNERS: Record<CheckName, () => string[]> = {
   },
 
   // A completed session holds sets 1..n of every exercise. One in progress
-  // holds the sets performed so far: a prefix in plan order (every set of the
-  // exercises before, then sets 1..k of one exercise, then nothing).
+  // holds the sets performed so far: per exercise a prefix 1..k (exercises
+  // can be tracked in any order, R-SES-RECORD).
   "set-indexes": () => {
     const planned = sql<{ id: number; session_id: number; sets: number; ended_at: string | null }>(
       `SELECT se.id, se.session_id, we.sets, s.ended_at
@@ -179,14 +179,11 @@ const RUNNERS: Record<CheckName, () => string[]> = {
     const bySessionExercise = groupBy(rows, (row) => row.sess_ex_id);
     const out: string[] = [];
     for (const exercises of groupBy(planned, (row) => row.session_id).values()) {
-      // Whether an earlier exercise of this in-progress session is unfinished.
-      let open = false;
       for (const { id, sets, ended_at } of exercises) {
         const indexes = (bySessionExercise.get(id) ?? []).map((row) => row.set_idx);
         const prefix = indexes.length <= sets && runsFromOne(indexes);
-        const ok = ended_at !== null ? prefix && indexes.length === sets : prefix && (!open || indexes.length === 0);
+        const ok = ended_at !== null ? prefix && indexes.length === sets : prefix;
         if (!ok) out.push(`session exercise ${id} has set indexes [${indexes.join(", ")}] for ${sets} planned sets`);
-        if (indexes.length < sets) open = true;
       }
     }
     return out;

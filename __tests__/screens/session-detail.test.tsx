@@ -524,3 +524,20 @@ describe("the session in progress, opened from the Resume card", () => {
     expect(stored(session)).toEqual({ started_at: "2026-11-12T17:50:00.000Z", ended_at: null });
   });
 });
+
+describe("skipped sets", () => {
+  test("UI-SD27 R-SESS-2 R-SESS-4: a set stored with 0 reps reads 'Skipped'; corrected to 6 reps in Edit it reads as a normal set", async () => {
+    const plan = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 2 })] }));
+    const session = await trackSession(plan, { at: START, sets: [[{ reps: 8, weight: 60 }, { reps: 0, weight: 60 }]] });
+    at(NOW);
+    await renderApp(route(session));
+    expect(screen.getByText("Set 1 · 8 reps · 60 kg")).toBeOnTheScreen();
+    expect(screen.getByText("Set 2 · Skipped")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText("Edit"));
+    await fireEvent.changeText(screen.getByLabelText("Reps for set 2 of Bench"), "6");
+    await fireEvent.press(screen.getByLabelText("Save"));
+    expect(screen.getByText("Set 2 · 6 reps · 60 kg")).toBeOnTheScreen();
+    expect(screen.queryByText("Set 2 · Skipped")).not.toBeOnTheScreen();
+    expect(sessionSets(session)[1]).toEqual([1, 2, 6, 60]);
+  });
+});

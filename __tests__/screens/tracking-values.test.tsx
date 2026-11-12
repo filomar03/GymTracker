@@ -7,6 +7,7 @@ import { allowNaNBind, failOn, recordWrites, sql } from "../../test/db";
 import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
 import { allowInconsistentDb } from "../../test/invariants";
 import {
+  advance,
   expectDialog,
   goBack,
   pressButton,
@@ -452,6 +453,60 @@ describe("feedback", () => {
     await fireEvent(field(), "endEditing");
     expect(sessionFeedback(session)).toEqual(["  from last time  "]);
     expect(log.writes().flatMap((write) => write.changed)).toEqual([]);
+  });
+});
+
+describe("feedback once the exercise is done", () => {
+  /** Bench 2 sets (rest 60 s), then Row 1 set, on the tracking screen. */
+  async function twoExercises() {
+    at(NOW);
+    const plan = await createPlan(
+      planInput({ title: "Push", exercises: [ex("Bench", { sets: 2, restSecs: 60 }), ex("Row", { sets: 1 })] }),
+    );
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    return { plan, session };
+  }
+  const fields = () => screen.getAllByPlaceholderText("Feedback");
+
+  test("UI-T12 R-TRK-13: skipping an exercise's last timer makes its feedback view-only, without a clear button; the other stays editable", async () => {
+    await twoExercises();
+    await fireEvent.changeText(fields()[0], "solid");
+    await skip(0);
+    expect(fields()[0].props.editable).toBe(true);
+    expect(screen.getByLabelText("Clear feedback for Bench")).toBeOnTheScreen();
+    await skip(0);
+    expect(fields()[0].props.editable).toBe(false);
+    expect(fields()[0].props.value).toBe("solid");
+    expect(screen.queryByLabelText("Clear feedback for Bench")).not.toBeOnTheScreen();
+    expect(fields()[1].props.editable).toBe(true);
+    expect(screen.getByLabelText("Clear feedback for Row")).toBeOnTheScreen();
+  });
+
+  test("UI-T12 R-TRK-13: text typed while the last timer runs is recorded when it reaches zero", async () => {
+    const { session } = await twoExercises();
+    await skip(0);
+    await fireEvent.press(screen.getAllByLabelText("Start rest timer")[0]);
+    await fireEvent.changeText(fields()[0], "last set was hard");
+    expect(sessionFeedback(session)).toEqual([null, null]);
+    await advance(60_000 + 250);
+    expect(screen.getByLabelText("Stop alarm")).toBeOnTheScreen();
+    expect(sessionFeedback(session)).toEqual(["last set was hard", null]);
+    expect(fields()[0].props.editable).toBe(false);
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+  });
+
+  test("UI-T12 R-TRK-13 R-TRK-12: resuming with a fully recorded exercise shows its feedback view-only, and writes nothing", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 1 }), ex("Row", { sets: 1 })] }));
+    await trackSession(plan, { at: NOW, end: null, sets: [[60]], feedback: ["kept"] });
+    const log = recordWrites();
+    await renderApp(`/workouts/tracking/${plan}`);
+    expect(fields()[0].props.value).toBe("kept");
+    expect(fields()[0].props.editable).toBe(false);
+    expect(screen.queryByLabelText("Clear feedback for Bench")).not.toBeOnTheScreen();
+    expect(fields()[1].props.editable).toBe(true);
+    expect(log.writes()).toEqual([]);
   });
 });
 

@@ -16,6 +16,7 @@ import { updateAt } from "@/utils/array";
 import {
   anyTimer,
   canActOn,
+  exerciseDone,
   expireTimers,
   firstOpenSet,
   initialSeed,
@@ -127,6 +128,9 @@ export function useTrackingSession(planId: number) {
   // interval, focus). Always written together with the state.
   const loadedRef = useRef<Loaded | null | undefined>(undefined);
   const timersRef = useRef<Timers>([]);
+  // Per exercise, whether every timer was consumed at the last check, so the
+  // feedback is committed once, when it turns view-only (R-TRK-13).
+  const doneRef = useRef<boolean[]>([]);
   const shownSetsRef = useRef<number[]>([]);
 
   const setShownSets = useCallback((next: number[]) => {
@@ -227,6 +231,8 @@ export function useTrackingSession(planId: number) {
         feedback: state.exercises.map((ex) => ex.feedback ?? ""),
         cascaded: state.exercises.map(() => false),
       });
+      // Exercises already done on opening were committed back then.
+      doneRef.current = opened.map(exerciseDone);
       setTimers(opened);
       setShownSets(opened.map(firstOpenSet));
       setNow(Date.now());
@@ -357,6 +363,18 @@ export function useTrackingSession(planId: number) {
     [advanceTimers, markStored, write],
   );
 
+  /**
+   * Reset a running timer to idle (its badge held): nothing is written, the
+   * set stays open with the values it shows, and the block does not move.
+   */
+  const handleTimerReset = useCallback(
+    (e: number, i: number) => {
+      if (timersRef.current[e]?.[i]?.status !== "running") return;
+      setTimers(withTimer(timersRef.current, e, i, { status: "idle" }));
+    },
+    [setTimers],
+  );
+
   const setFeedbackText = useCallback(
     (e: number, text: string) => {
       const data = loadedRef.current;
@@ -374,6 +392,17 @@ export function useTrackingSession(planId: number) {
     },
     [write],
   );
+
+  // An exercise whose last timer was just consumed locks its feedback: record
+  // the text it holds now, as the field may be focused and never end editing.
+  useEffect(() => {
+    const done = timers.map(exerciseDone);
+    const before = doneRef.current;
+    doneRef.current = done;
+    done.forEach((now, e) => {
+      if (now && before[e] === false) commitFeedback(e);
+    });
+  }, [timers, commitFeedback]);
 
   const clearFeedback = useCallback(
     (e: number) => {
@@ -434,6 +463,7 @@ export function useTrackingSession(planId: number) {
     handleWeightChange,
     handleTimerStart,
     handleTimerSkip,
+    handleTimerReset,
     stopRinging,
     setFeedbackText,
     commitFeedback,

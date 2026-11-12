@@ -214,11 +214,30 @@ describe("session lifecycle", () => {
     );
   });
 
-  test("SS-23 R-SES-RECORD: an exercise is refused while an earlier one has an unstored set", async () => {
+  test("SS-23 R-SES-RECORD: a set of a later exercise is accepted while an earlier exercise has unstored sets", async () => {
     const { session } = await started();
-    await expectRejectedUnchanged(() => recordSet(session, 2, 1, 8, 60), "Exercise 1 must be finished before exercise 2");
+    await recordSet(session, 2, 1, 6, 40);
+    expect(sessionSets(session)).toEqual([[2, 1, 6, 40]]);
     await recordSet(session, 1, 1, 8, 60);
-    await expectRejectedUnchanged(() => recordSet(session, 2, 1, 8, 60), "Exercise 1 must be finished before exercise 2");
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 60],
+      [2, 1, 6, 40],
+    ]);
+  });
+
+  test("SS-28 R-SES-RECORD R-SES-COMPLETE: interleaved exercises are all stored, and completing fills only the rest with 0 reps", async () => {
+    const { session } = await started(planInput({ exercises: [ex("A", { sets: 2 }), ex("B", { sets: 2 })] }));
+    await recordSet(session, 1, 1, 8, 60);
+    await recordSet(session, 2, 1, 6, 40);
+    await recordSet(session, 1, 2, 7, 62.5);
+    await expectRejectedUnchanged(() => recordSet(session, 2, 3, 6, 40), "Exercise 2 has no set 3 (it has 2)");
+    await completeSession(session);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 60],
+      [1, 2, 7, 62.5],
+      [2, 1, 6, 40],
+      [2, 2, 0, 0],
+    ]);
   });
 
   test("SS-23 R-SES-RECORD: a set already stored is refused and keeps its values", async () => {

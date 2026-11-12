@@ -146,9 +146,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   value is empty (a cleared feedback stays cleared).
 - R-SES-RECORD: A set of an in-progress session is stored by inserting it
   with its reps (integer ≥ 0) and weight (finite ≥ 0, 0 included), strictly
-  in order: every earlier set of the exercise and every set of the exercises
-  before it must already be stored; a gap, a set already stored or an index
-  outside the exercise's set count is rejected. A stored set's reps and
+  in order within its exercise: every earlier set of the exercise must
+  already be stored; a gap, a set already stored or an index outside the
+  exercise's set count is rejected. Other exercises do not matter: exercises
+  can be recorded in any order or interleaved. A stored set's reps and
   weight can then be rewritten any number of times (Replay, R-SESS-4).
   Feedback can be written any number of times; empty or whitespace-only text is stored as
   empty. The start and end of a **completed** session can be rewritten too;
@@ -229,15 +230,19 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   the exercise's rest time. States: idle → running → ringing → done; idle →
   skipped.
 - R-TRK-8: A timer can be started (`"Rest"`) or skipped (`"Skip"`) only when
-  it is idle, no timer is running or ringing, and every timer above it on the
-  screen (earlier sets, earlier exercises) is done or skipped. A done or
-  skipped timer never restarts.
+  it is idle, no timer of the session (any exercise) is running or ringing,
+  and every earlier timer of the **same exercise** is done or skipped;
+  earlier exercises do not gate it, so exercises can be interleaved. A done
+  or skipped timer never restarts. A running timer can be reset to idle by
+  holding its badge (R-TRK-9); its set stays unstored.
 - R-TRK-10: A set is completed when its timer reaches zero (ringing included)
   or is skipped; at that moment the displayed reps **and** weight are stored
   (R-SES-RECORD; an untouched seed or 0 included). Before that, reps and
   weight edits are kept on screen only and nothing is written; leaving the
   screen drops them (the set shows its seed again), except for a set whose
-  timer is running, which keeps them until it is stored. A completed set is
+  timer is running, which keeps them until it is stored. A running timer
+  reset by holding its badge (R-TRK-9) writes nothing: its set stays open
+  with the values it shows. A completed set is
   **read-only** on the tracking screen: its − / +, slider and weight label
   ignore input (corrections go through Replay, R-SESS-4).
 - R-TRK-11: Reaching zero in the foreground rings: repeating vibration, **no
@@ -393,13 +398,20 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-TRK-13 (feedback): shows the session's feedback (prefilled at start);
   edits are recorded when editing ends and again on Complete (the field may
   still be focused); a clear button empties it and records empty; an
-  untouched prefill stays recorded as-is.
+  untouched prefill stays recorded as-is. Once every timer of the exercise
+  is consumed (done, ringing or skipped: every set recorded) the field is
+  view-only, in the secondary text colour, with no clear button; text typed
+  until then is recorded at that moment. Resuming a session with a fully
+  recorded exercise shows its field view-only. Corrections go through
+  Replay (R-SESS-4).
 - R-TRK-14 (complete): a bottom Complete button. If any set is not stored,
   ask `"Complete workout?"` first, stating how many (`"N sets haven't been
   recorded. They are saved with 0 reps."`); cancelling changes nothing.
   Weights are not checked. On completion → R-SES-COMPLETE with the weight
   each unstored set shows (its seed when untouched, else 0), so those sets
-  are stored with 0 reps, and the user leaves the tracking screen.
+  are stored with 0 reps, and the user leaves the tracking screen. A set
+  whose timer is idle or still running is unstored: it is counted and stored
+  with 0 reps, as a skipped set (R-SESS-2 shows it as `"Skipped"`).
 - R-TRK-15 (set carousel): each card shows a header `"Set k / n"` (the shown
   set and the exercise's set count) with a previous and a next arrow, then
   that set's reps, weight slider and rest timer; no other set's controls.
@@ -407,8 +419,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   are. The previous arrow is disabled on set 1, the next on the last set; an
   arrow shows the neighbouring set with a horizontal slide (forward from the
   right, back from the left). Changing the shown set changes no timer, value
-  or other card; a set stepped to ahead keeps its timer locked (R-TRK-8) and
-  stays editable. When the shown set's timer is skipped or done (the alarm
+  or other card; a set stepped to ahead of an earlier open set of the same
+  exercise keeps its timer locked (R-TRK-8) and stays editable. When the shown set's timer is skipped or done (the alarm
   stopped, or it ended while the screen was away) the card slides to the
   next set; not while it runs or rings, not on the last set, and not when
   the user is viewing a different set from the one whose timer ended.
@@ -455,7 +467,9 @@ header says `"In progress"`.
   unsaved Replay edit survives switching.
 - R-SESS-2 (Replay): exercises in plan order with the recorded reps and
   weight per set (`"<w> kg"`, up to 3 decimals, `"0 kg"` for 0) and, at the
-  bottom of the card, the feedback (nothing when empty). Edit makes set reps,
+  bottom of the card, the feedback (nothing when empty). A set with 0 reps
+  is a skipped set: read-only it reads `"Set k · Skipped"`, no reps and no
+  weight; Edit still shows its reps (0) and weight fields. Edit makes set reps,
   set weight (labelled kg), feedback and the session's start and end editable;
   saving writes them (R-SES-RECORD). The start and end are two fields,
   `"Started"` and `"Ended"`, each showing its date and its time as two values
@@ -567,7 +581,10 @@ header says `"In progress"`.
   Idle: a skip button (double right chevron, `"Skip rest timer"`) and a start
   button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Running: a
   round hourglass badge labelled `"Resting"`, the hourglass turning 180° at a
-  time with a heavy ease in and out. Ringing: full red bar and a red stop icon
+  time with a heavy ease in and out; holding the badge for one second resets
+  the timer to idle (R-TRK-8, nothing written; a tap does nothing; it is a
+  button with the hint `"Hold to reset the rest timer"` and the accessibility
+  action `"Reset rest timer"`). Ringing: full red bar and a red stop icon
   button labelled `"Stop alarm"`. Done: full green bar and a check badge labelled `"Done"`.
   Skipped: full green bar and a double-chevron-with-check badge labelled
   `"Skipped"`.
@@ -576,6 +593,9 @@ header says `"In progress"`.
 
 - Behaviour defined by R-TRK-4/5/6; the live value follows the thumb while
   sliding and the label is tappable to type a value.
+- The weight label is set larger and bolder than the reps label (the
+  `figure` type), the same in the editable and read-only states, and a
+  weight with 3 decimals (`"102.125"`) fits on one line.
 - The thumb's touch target is larger than the platform default, so a drag
   pressed slightly off the visible thumb still starts.
 

@@ -31,6 +31,8 @@ export interface TrackingExerciseProps {
   /** An arrow was pressed: show set `index`. */
   onShownSetChange: (index: number) => void;
   feedback: string;
+  /** Every timer of the exercise is consumed: the feedback is view-only, with no clear button. */
+  feedbackLocked?: boolean;
   /** `index` is the 0-based position of the set in `sets`. */
   onRepsChange: (index: number, reps: number) => void;
   onWeightChange: (index: number, weight: number) => void;
@@ -38,6 +40,8 @@ export interface TrackingExerciseProps {
   onTimerSkip: (index: number) => void;
   /** Stop the ringing alarm. */
   onTimerStop: () => void;
+  /** Reset a running timer to idle (its badge held). */
+  onTimerReset?: (index: number) => void;
   onFeedbackChange: (text: string) => void;
   /** Editing ended: persist the current feedback. */
   onFeedbackCommit: () => void;
@@ -48,7 +52,8 @@ export interface TrackingExerciseProps {
  * Tracking-screen exercise card: name, tips (once, when present), a "Set k /
  * n" header with previous / next arrows (disabled at the ends), the shown set
  * (its row and its rest timer, every set having one) in a carousel that
- * slides between sets, and a feedback field with a clear button. All values
+ * slides between sets, and a feedback field with a clear button (view-only,
+ * without it, once every timer of the exercise is consumed). All values
  * and callbacks come from props; the screen owns which set is shown.
  */
 export function TrackingExercise({
@@ -58,11 +63,13 @@ export function TrackingExercise({
   shownSet,
   onShownSetChange,
   feedback,
+  feedbackLocked = false,
   onRepsChange,
   onWeightChange,
   onTimerStart,
   onTimerSkip,
   onTimerStop,
+  onTimerReset,
   onFeedbackChange,
   onFeedbackCommit,
   onFeedbackClear,
@@ -120,6 +127,7 @@ export function TrackingExercise({
                   onStart={() => onTimerStart(index)}
                   onSkip={() => onTimerSkip(index)}
                   onStop={onTimerStop}
+                  onReset={onTimerReset && (() => onTimerReset(index))}
                 />
               )}
             </View>
@@ -134,15 +142,19 @@ export function TrackingExercise({
           onEndEditing={onFeedbackCommit}
           placeholder="Feedback"
           multiline
-          style={styles.feedbackInput}
+          editable={!feedbackLocked}
+          accessibilityState={{ disabled: feedbackLocked }}
+          style={[styles.feedbackInput, feedbackLocked && { color: theme.textSecondary }]}
         />
-        <IconButton
-          symbol={{ ios: "xmark.circle", android: "cancel" }}
-          label={`Clear feedback for ${name}`}
-          disabled={feedback === ""}
-          onPress={onFeedbackClear}
-          tint={theme.textSecondary}
-        />
+        {!feedbackLocked && (
+          <IconButton
+            symbol={{ ios: "xmark.circle", android: "cancel" }}
+            label={`Clear feedback for ${name}`}
+            disabled={feedback === ""}
+            onPress={onFeedbackClear}
+            tint={theme.textSecondary}
+          />
+        )}
       </View>
     </ThemedView>
   );

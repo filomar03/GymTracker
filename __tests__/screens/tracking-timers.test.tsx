@@ -62,33 +62,67 @@ async function ring(index = 0) {
 }
 
 describe("gating", () => {
-  test("UI-TT01 R-TRK-8: only the first timer can be started or skipped", async () => {
+  test("UI-TT01 R-TRK-8: each exercise's first timer can be started or skipped, later sets wait for their own exercise", async () => {
     await tracking();
     expect(start(0)).toBeEnabled();
     expect(skip(0)).toBeEnabled();
-    // Row's set 1, shown in its own block.
-    expect(start(1)).toBeDisabled();
-    expect(skip(1)).toBeDisabled();
+    // Row's set 1, shown in its own block, does not wait for Bench.
+    expect(start(1)).toBeEnabled();
+    expect(skip(1)).toBeEnabled();
     await nextSet(0);
     expect(start(0)).toBeDisabled();
     expect(skip(0)).toBeDisabled();
   });
 
-  test("UI-TT01 R-TRK-8: timers follow screen order across sets and exercises", async () => {
+  test("UI-TT01 R-TRK-8: timers follow set order within each exercise, and exercises in any order", async () => {
     await tracking();
-    await fireEvent.press(skip(0));
-    // Bench moved on to set 2, whose timer is now first.
-    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    // Row first, while Bench is untouched.
+    await fireEvent.press(skip(1));
+    expect(screen.getAllByLabelText("Skipped")).toHaveLength(1);
     expect(start(0)).toBeEnabled();
-    expect(start(1)).toBeDisabled();
     await fireEvent.press(skip(0));
-    // Bench's last set stays shown, skipped: Row's timer is the only one left.
+    // Bench moved on to set 2, whose timer is the only one left.
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
     expect(start(0)).toBeEnabled();
     await fireEvent.press(skip(0));
     expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
     expect(screen.getAllByLabelText("Skipped")).toHaveLength(2);
     await previousSet(0);
     expect(screen.getAllByLabelText("Skipped")).toHaveLength(2);
+  });
+
+  test("UI-TT16 R-TRK-8 R-TRK-12 R-SES-RECORD: interleaved exercises resume on their own first open set, and Complete stores the rest with 0 reps", async () => {
+    at(NOW);
+    const plan = await createPlan(
+      planInput({ title: "Push", exercises: [ex("Bench", { sets: 2, restSecs: 60 }), ex("Row", { sets: 2, restSecs: 30 })] }),
+    );
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Push"));
+    await settle();
+    const session = sql<{ id: number }>("SELECT id FROM Session")[0].id;
+    await fireEvent.press(skip(0)); // Bench set 1
+    await fireEvent.press(skip(1)); // Row set 1
+    await fireEvent.press(skip(0)); // Bench set 2
+    expect(sessionSets(session).map(([position, setIdx]) => [position, setIdx])).toEqual([
+      [1, 1],
+      [1, 2],
+      [2, 1],
+    ]);
+
+    await goBack();
+    await pressButton(/^Resume Push/);
+    expect(screen).toHavePathname(`/workouts/tracking/${plan}`);
+    // Bench is fully recorded and shows its last set; Row opens on its set 2.
+    expect(screen.getAllByText("Set 2 / 2")).toHaveLength(2);
+    expect(screen.getAllByLabelText("Start rest timer")).toHaveLength(1);
+    expect(start(0)).toBeEnabled();
+
+    await pressButton("Complete workout");
+    await expectDialog("Complete workout?", /1 set hasn't been recorded/);
+    await pressDialogButton("Complete");
+    await settle();
+    expect(sessionSets(session).at(-1)).toEqual([2, 2, 0, 0]);
+    expect(sql<{ ended_at: string | null }>("SELECT ended_at FROM Session")[0].ended_at).not.toBeNull();
   });
 
   test("UI-TT01 R-TRK-8: one timer runs at a time", async () => {
@@ -101,6 +135,40 @@ describe("gating", () => {
 });
 
 describe("running and ringing", () => {
+  test("UI-TT17 R-TRK-8 R-TRK-9 R-TRK-10: holding the running badge resets the timer: nothing written, the set still editable, another exercise can start", async () => {
+    const { session } = await tracking();
+    await typeWeight(1, "50");
+    await fireEvent.press(screen.getAllByLabelText("More reps for set 1")[0]);
+    const reps = screen.getAllByText(/^\d+ reps$/)[0].children.join("");
+    await fireEvent.press(start(0));
+    const log = recordWrites();
+    await advance(10_000);
+
+    // A tap does nothing; a hold resets.
+    await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
+    await fireEvent(screen.getByRole("button", { name: "Resting" }), "longPress");
+    expect(screen.queryByLabelText("Resting")).not.toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+    expect(skip(0)).toBeEnabled();
+    expect(screen.getByText("1:00")).toBeOnTheScreen();
+    expect(screen.getByText("Set 1 / 2")).toBeOnTheScreen();
+    expect(screen.getAllByText(/^\d+ reps$/)[0]).toHaveTextContent(reps);
+    expect(screen.getAllByLabelText("Type weight for set 1")[0]).toHaveTextContent("50");
+    expect(screen.getAllByLabelText("More reps for set 1")[0]).toBeEnabled();
+
+    // Its old end passes silently: it no longer runs.
+    await advance(60_000);
+    expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
+    expect(Vibration.vibrate).not.toHaveBeenCalled();
+    expect(log.writes()).toEqual([]);
+    expect(sessionSets(session)).toEqual([]);
+
+    // No timer runs, so Row's can start.
+    await fireEvent.press(start(1));
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
+  });
+
   test("UI-TT02 R-TRK-9: running shows the countdown", async () => {
     await tracking();
     await fireEvent.press(start(0));
@@ -277,6 +345,23 @@ describe("Complete", () => {
     await complete();
     await expectDialog("Complete workout?", "1 set hasn't been recorded. It is saved with 0 reps.");
     await pressDialogButton("Cancel");
+  });
+
+  test("UI-TT18 R-TRK-14 R-SES-COMPLETE: a set whose timer is still running counts as unrecorded and is stored with 0 reps at the weight it shows", async () => {
+    const { session } = await tracking();
+    await fireEvent.press(skip(0));
+    await typeWeight(2, "60");
+    await fireEvent.press(start(0));
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
+    await complete();
+    await expectDialog("Complete workout?", "2 sets haven't been recorded. They are saved with 0 reps.");
+    await pressDialogButton("Complete");
+    await settle();
+    expect(sessionSets(session).slice(1)).toEqual([
+      [1, 2, 0, 60],
+      [2, 1, 0, 0],
+    ]);
+    expect(sql<{ ended_at: string | null }>("SELECT ended_at FROM Session")[0].ended_at).not.toBeNull();
   });
 
   test("UI-TT10 R-TRK-14: with every set recorded, Complete ends the session without a prompt, also with weights left at 0", async () => {

@@ -64,10 +64,15 @@ describe("canActOn", () => {
     expect(canActOn([[done, idle], [ringing]], 0, 1)).toBe(false);
   });
 
-  test("U-09 R-TRK-8: an unfinished timer in an earlier exercise or an earlier set blocks", () => {
+  test("U-09 R-TRK-8: an unfinished earlier set of the same exercise blocks", () => {
     expect(canActOn([[idle, idle]], 0, 1)).toBe(false);
-    expect(canActOn([[idle], [idle]], 1, 0)).toBe(false);
-    expect(canActOn([[done, idle], [idle]], 1, 0)).toBe(false);
+    expect(canActOn([[done, idle], [done, idle, idle]], 1, 2)).toBe(false);
+  });
+
+  test("U-09 R-TRK-8: an unfinished earlier exercise does not block", () => {
+    expect(canActOn([[idle], [idle]], 1, 0)).toBe(true);
+    expect(canActOn([[done, idle], [idle]], 1, 0)).toBe(true);
+    expect(canActOn([[idle, idle], [skipped, idle]], 1, 1)).toBe(true);
   });
 
   test("U-09 R-TRK-8: done and skipped unblock", () => {

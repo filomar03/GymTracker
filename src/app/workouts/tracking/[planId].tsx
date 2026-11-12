@@ -9,7 +9,7 @@ import { TrackingExercise, type TrackingExerciseSet } from "@/components/trackin
 import { Spacing } from "@/constants/theme";
 import { useTrackingSession } from "@/hooks/use-tracking-session";
 import { sliderRange } from "@/services/tracking";
-import { canActOn, isCompleted } from "@/utils/tracking-timers";
+import { canActOn, exerciseDone, isCompleted } from "@/utils/tracking-timers";
 
 /**
  * Tracking screen for the in-progress session of the routed plan: one card
@@ -30,6 +30,7 @@ export default function TrackingScreen() {
     handleWeightChange,
     handleTimerStart,
     handleTimerSkip,
+    handleTimerReset,
     stopRinging,
     setFeedbackText,
     commitFeedback,
@@ -78,11 +79,13 @@ export default function TrackingScreen() {
               shownSet={shownSets[e] ?? 0}
               onShownSetChange={(i) => showSet(e, i)}
               feedback={loaded.feedback[e]}
+              feedbackLocked={exerciseDone(row)}
               onRepsChange={(i, reps) => handleRepsChange(e, i, reps)}
               onWeightChange={(i, weight) => handleWeightChange(e, i, weight)}
               onTimerStart={(i) => handleTimerStart(e, i)}
               onTimerSkip={(i) => handleTimerSkip(e, i)}
               onTimerStop={stopRinging}
+              onTimerReset={(i) => handleTimerReset(e, i)}
               onFeedbackChange={(text) => setFeedbackText(e, text)}
               onFeedbackCommit={() => commitFeedback(e)}
               onFeedbackClear={() => clearFeedback(e)}

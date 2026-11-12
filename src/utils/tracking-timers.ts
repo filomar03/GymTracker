@@ -71,6 +71,14 @@ export function isCompleted(t: TimerState): boolean {
 }
 
 /**
+ * Whether every timer of an exercise is consumed (ringing, done or skipped),
+ * so every set is recorded: its feedback is then view-only (R-TRK-13).
+ */
+export function exerciseDone(row: TimerState[]): boolean {
+  return row.length > 0 && row.every(isCompleted);
+}
+
+/**
  * Index of the set an exercise's block opens on: the first set whose timer
  * is not completed, or the last set when every one is (0 for no sets).
  */
@@ -85,16 +93,16 @@ export function anyTimer(timers: Timers, status: TimerState["status"]): boolean 
 }
 
 /**
- * Whether timer `i` of exercise `e` may be started or skipped. Timers run
- * strictly in screen order across the whole plan: it must be idle, no timer
- * may be running or ringing, and every timer above it on the screen (all
- * timers of earlier exercises, then the earlier timers of the same exercise)
- * must be done or skipped.
+ * Whether timer `i` of exercise `e` may be started or skipped. Timers run in
+ * order within each exercise, and exercises do not wait for one another (they
+ * can be interleaved): it must be idle, no timer of the session may be running
+ * or ringing, and every earlier timer of the same exercise must be done or
+ * skipped.
  */
 export function canActOn(timers: Timers, e: number, i: number): boolean {
   if (timers[e]?.[i]?.status !== "idle") return false;
   if (anyTimer(timers, "running") || anyTimer(timers, "ringing")) return false;
-  return timers.slice(0, e).every((row) => row.every(isOver)) && timers[e].slice(0, i).every(isOver);
+  return timers[e].slice(0, i).every(isOver);
 }
 
 /** `timers` with timer `i` of exercise `e` replaced by `next`. */

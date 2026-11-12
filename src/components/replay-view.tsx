@@ -98,7 +98,10 @@ export function ReplayView({ replay, edit }: ReplayViewProps) {
               </View>
             ) : (
               <ThemedText key={set.setIdx} style={styles.detail}>
-                {`Set ${set.setIdx} · ${set.reps} reps · ${formatWeight(set.weight)} kg`}
+                {/* 0 reps is a skipped set: its stored weight was never lifted. */}
+                {set.reps === 0
+                  ? `Set ${set.setIdx} · Skipped`
+                  : `Set ${set.setIdx} · ${set.reps} reps · ${formatWeight(set.weight)} kg`}
               </ThemedText>
             ),
           )}

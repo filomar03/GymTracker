@@ -195,8 +195,8 @@ function checkSetValues(reps: number | undefined, weight: number | undefined): v
  * Store the next performed set of an in-progress session: set `setIdx`
  * (1-based) of the exercise at `position` (1-based, plan order), with `reps`
  * and `weight` (stored rounded to 3 decimals). Sets are stored strictly in
- * order: every earlier set of the exercise, and every set of the exercises
- * before it, must already be stored. Throws, writing nothing, on an unknown or
+ * order within their exercise: every earlier set of the exercise must already
+ * be stored; other exercises do not matter, so they can be interleaved. Throws, writing nothing, on an unknown or
  * completed session, an unknown exercise, an index outside the exercise's set
  * count, a set already stored, a gap, or an invalid value.
  */
@@ -226,11 +226,6 @@ export function recordSet(
         throw new Error(`Set ${earlier} of exercise ${position} must be stored before set ${setIdx}`);
       }
     }
-    exercises.slice(0, position - 1).forEach((before, index) => {
-      if (before.stored.size < before.sets) {
-        throw new Error(`Exercise ${index + 1} must be finished before exercise ${position}`);
-      }
-    });
     insertRow("SessionSet", {
       sess_ex_id: exercise.sessionExerciseId,
       set_idx: setIdx,

@@ -206,4 +206,17 @@ describe("TrackingSetRow", () => {
     expect(onWeightChange).toHaveBeenLastCalledWith(70);
     expect(slider().props.disabled).toBe(false);
   });
+
+  test("C-S09 R-CMP-SLIDER: the weight is set larger and bolder than the reps, the same when read-only, on one line", async () => {
+    await renderWithDialogs(<TrackingSetRow {...props({ weight: 102.125, range: { min: 72, max: 132, step: 0.125 } })} />);
+    const size = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style);
+    const weight = size("102.125");
+    const reps = size("8 reps");
+    expect(weight.fontSize).toBeGreaterThan(reps.fontSize);
+    expect(Number(weight.fontWeight)).toBeGreaterThan(Number(reps.fontWeight));
+    expect(screen.getByText("102.125").props.numberOfLines).toBe(1);
+    await screen.unmount();
+    await renderWithDialogs(<TrackingSetRow {...props({ weight: 102.125, range: { min: 72, max: 132, step: 0.125 }, readOnly: true })} />);
+    expect(size("102.125").fontSize).toBe(weight.fontSize);
+  });
 });

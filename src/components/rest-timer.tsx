@@ -1,6 +1,6 @@
 import { SymbolView } from "expo-symbols";
 import { useEffect, useRef } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -36,7 +36,12 @@ export interface RestTimerProps {
   onSkip: () => void;
   /** Stop the alarm of a ringing timer. */
   onStop: () => void;
+  /** Reset a running timer to idle: holding its badge for {@link RESET_HOLD_MS}. */
+  onReset?: () => void;
 }
+
+/** How long the running badge must be held to reset the timer. */
+export const RESET_HOLD_MS = 1000;
 
 /** Fill and label colour of a finished (done or skipped) timer. */
 const FINISHED_COLOR = Success;
@@ -65,6 +70,7 @@ export function RestTimer({
   onStart,
   onSkip,
   onStop,
+  onReset,
 }: RestTimerProps) {
   const theme = useTheme();
   const totalMs = totalSecs * 1000;
@@ -139,7 +145,24 @@ export function RestTimer({
         />
       )}
 
-      {(status === "running" || finished) && <StatusBadge status={status} />}
+      {status === "running" && onReset ? (
+        // Hold, not tap, so a stray touch never drops a countdown.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Resting"
+          accessibilityHint="Hold to reset the rest timer"
+          accessibilityActions={[{ name: "longpress", label: "Reset rest timer" }]}
+          onAccessibilityAction={(event) => {
+            if (event.nativeEvent.actionName === "longpress") onReset();
+          }}
+          onLongPress={onReset}
+          delayLongPress={RESET_HOLD_MS}
+        >
+          <StatusBadge status="running" decorative />
+        </Pressable>
+      ) : (
+        (status === "running" || finished) && <StatusBadge status={status} />
+      )}
     </View>
   );
 }
@@ -173,15 +196,19 @@ function SpinningHourglass() {
   );
 }
 
-/** What a running or finished timer shows in place of its buttons: a round badge with an icon. */
-function StatusBadge({ status }: { status: "running" | "done" | "skipped" }) {
+/**
+ * What a running or finished timer shows in place of its buttons: a round
+ * badge with an icon. `decorative` when a wrapping button labels it.
+ */
+function StatusBadge({ status, decorative = false }: { status: "running" | "done" | "skipped"; decorative?: boolean }) {
   const label = status === "running" ? "Resting" : status === "done" ? "Done" : "Skipped";
   return (
     <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-      accessibilityState={{ disabled: true }}
+      // Inside the reset button the button carries the label instead.
+      accessible={!decorative}
+      accessibilityRole={decorative ? undefined : "image"}
+      accessibilityLabel={decorative ? undefined : label}
+      accessibilityState={decorative ? undefined : { disabled: true }}
       style={[styles.badge, status === "running" ? styles.badgeRunning : styles.badgeFinished]}
     >
       {status === "running" && <SpinningHourglass />}

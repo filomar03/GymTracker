@@ -162,7 +162,7 @@ export function TrackingSetRow({
             onPress={startTyping}
             hitSlop={8}
           >
-            <ThemedText style={[styles.weightLabel, !readOnly && styles.weightTappable]}>
+            <ThemedText numberOfLines={1} style={[styles.weightLabel, !readOnly && styles.weightTappable]}>
               {formatWeight(shownWeight)}
             </ThemedText>
           </Pressable>
@@ -303,8 +303,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   weightLabel: {
-    ...Type.subheading,
-    width: Spacing.six + Spacing.three,
+    ...Type.figure,
+    width: Spacing.six + Spacing.four,
     textAlign: "center",
     fontVariant: ["tabular-nums"],
   },
@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     color: Accent,
   },
   typedWeight: {
-    width: Spacing.six + Spacing.three,
+    width: Spacing.six + Spacing.four,
     textAlign: "center",
   },
 });
