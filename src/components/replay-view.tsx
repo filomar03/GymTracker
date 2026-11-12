@@ -1,7 +1,8 @@
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { DateTimeField } from "@/components/date-time-field";
 import { FilledInput } from "@/components/filled-input";
+import { KeyboardScrollView } from "@/components/keyboard-scroll-view";
 import { StepButton } from "@/components/step-button";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
@@ -38,7 +39,8 @@ export function ReplayView({ replay, edit }: ReplayViewProps) {
     patchSet(e, s, (set) => ({ reps: String(Math.max(0, (Number(set.reps) || 0) + delta)) }));
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    // Keeps the focused field above the keyboard while editing (R-KBD-1).
+    <KeyboardScrollView contentContainerStyle={styles.content}>
       {draft !== null && (
         <ThemedView type="backgroundElement" style={styles.card}>
           <DateTimeField
@@ -121,7 +123,7 @@ export function ReplayView({ replay, edit }: ReplayViewProps) {
           ) : null}
         </ThemedView>
       ))}
-    </ScrollView>
+    </KeyboardScrollView>
   );
 }
 

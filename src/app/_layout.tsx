@@ -1,6 +1,7 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
@@ -25,20 +26,23 @@ export default function RootLayout() {
     // GestureHandlerRootView is required by the GestureDetector rows of the
     // create screen's drag-to-reorder list.
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <ThemeProvider value={colorScheme === 'dark' ? DarkNavigationTheme : LightNavigationTheme}>
-        <AnimatedSplashOverlay />
-        <Stack screenOptions={{ header: renderAppBar }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="workouts/create" options={{ title: "New plan" }} />
-          <Stack.Screen name="workouts/view/[planId]" options={{ title: "Plan" }} />
-          <Stack.Screen name="workouts/edit/[planId]" options={{ title: "Edit plan" }} />
-          <Stack.Screen name="workouts/tracking/[planId]" options={{ title: "Workout" }} />
-          <Stack.Screen name="progress/session/[sessionId]" options={{ title: "Session" }} />
-        </Stack>
-        <DialogHost />
-        <ToastHost />
-        <StatusBar style="auto" />
-      </ThemeProvider>
+      {/* Keyboard events for the keyboard-aware scroll views (tracking screen). */}
+      <KeyboardProvider>
+        <ThemeProvider value={colorScheme === 'dark' ? DarkNavigationTheme : LightNavigationTheme}>
+          <AnimatedSplashOverlay />
+          <Stack screenOptions={{ header: renderAppBar }}>
+            <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            <Stack.Screen name="workouts/create" options={{ title: "New plan" }} />
+            <Stack.Screen name="workouts/view/[planId]" options={{ title: "Plan" }} />
+            <Stack.Screen name="workouts/edit/[planId]" options={{ title: "Edit plan" }} />
+            <Stack.Screen name="workouts/tracking/[planId]" options={{ title: "Workout" }} />
+            <Stack.Screen name="progress/session/[sessionId]" options={{ title: "Session" }} />
+          </Stack>
+          <DialogHost />
+          <ToastHost />
+          <StatusBar style="auto" />
+        </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

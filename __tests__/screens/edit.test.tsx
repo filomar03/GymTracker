@@ -1,5 +1,6 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
+import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
 import { sessionInProgress } from "@/services/tracking";
 import { createPlan, getPlanDetail } from "@/services/workout";
 
@@ -16,6 +17,7 @@ import {
   renderApp,
   settle,
   stepField,
+  keyboardScrollViewOf,
 } from "../../test/render";
 import { at } from "../../test/time";
 
@@ -180,4 +182,14 @@ describe("edit screen", () => {
     expect(screen.getByText("new tips")).toBeOnTheScreen();
   });
 
+});
+
+describe("the keyboard", () => {
+  test("UI-E09 R-KBD-1: the form scrolls in the shared keyboard-aware view, keeping a focused field above the keyboard", async () => {
+    await createPlan(PLAN());
+    await openEdit();
+    const view = keyboardScrollViewOf(screen.getByPlaceholderText("Plan name"));
+    expect(view.props.bottomOffset).toBe(KEYBOARD_GAP);
+    expect(view.props.keyboardShouldPersistTaps).toBe("handled");
+  });
 });

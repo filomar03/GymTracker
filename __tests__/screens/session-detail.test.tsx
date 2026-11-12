@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
+import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
 import { Accent } from "@/constants/theme";
 import { formatTimeOfDay } from "@/utils/date";
 import { getDaySessions, getSessionDays, getSessionReplay } from "@/services/tracking";
@@ -12,6 +13,7 @@ import {
   currentAlert,
   expectDialog,
   goBack,
+  keyboardScrollViewOf,
   pressButton,
   pressDialogButton,
   renderApp,
@@ -539,5 +541,19 @@ describe("skipped sets", () => {
     expect(screen.getByText("Set 2 · 6 reps · 60 kg")).toBeOnTheScreen();
     expect(screen.queryByText("Set 2 · Skipped")).not.toBeOnTheScreen();
     expect(sessionSets(session)[1]).toEqual([1, 2, 6, 60]);
+  });
+});
+
+describe("the keyboard", () => {
+  test("UI-SD28 R-KBD-1 R-SESS-4: Replay scrolls in the shared keyboard-aware view, and Edit and Save still work", async () => {
+    const { session } = await sessionWithHistory();
+    await renderApp(route(session));
+    const view = keyboardScrollViewOf(screen.getByText("Set 1 · 8 reps · 60 kg"));
+    expect(view.props.bottomOffset).toBe(KEYBOARD_GAP);
+    expect(view.props.keyboardShouldPersistTaps).toBe("handled");
+    await fireEvent.press(screen.getByLabelText("Edit"));
+    await fireEvent.changeText(screen.getByLabelText("Feedback for Row"), "steady");
+    await fireEvent.press(screen.getByLabelText("Save"));
+    expect(sessionFeedback(session)).toEqual(["good", "steady"]);
   });
 });

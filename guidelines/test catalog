@@ -513,6 +513,8 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-33** `seriesPaths` draws a smooth monotone cubic curve through every point (ends included), never above or below the points it joins, with solid and dotted segments split as before. *Why:* smooth graph lines (`app-theming`) must not misreport a weight.
 - **U-34** `stepHour` and `stepMinute` move by one and wrap (23 to 0, 0 to 59; the minute never carries into the hour); `pad2` pads to two digits. *Why:* the time picker's steppers.
 - **U-35** `sessionRoute(session, { fromResume: true })` adds `from: "resume"` to the params; without it (or with `false`) the route is unchanged. *Why:* R-PROG-2b, the marker that admits the session in progress.
+- **U-36** `focusTarget(timers, e, j)`: a set that is not its exercise's last keeps `e`; the last set gives the next exercise with an unconsumed timer (running counts as unconsumed), skipping finished ones; with none later it gives `e`, never an earlier one. `firstUnfinished` gives the first unfinished exercise, or null when all are done. *Why:* R-TRK-16.
+- **U-37** `scrollOffsetFor(card, view, contentHeight)`: a fully visible card (edges included) gives null; a card wholly or partly above or below is centred; one taller than the view is top-aligned; the offset is clamped to 0 and to content minus view. *Why:* R-TRK-16.
 
 ## 6. Components (C)
 
@@ -668,6 +670,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-C06** Going back without saving persists nothing. *Why:* there are no drafts in the DB.
 - **UI-C07** Recreating an exercise name whose plans were all deleted, with blank tips, brings back the old tips [SG-10, linked to KB-2]. *Why:* `Exercise` rows outlive plans.
 - **UI-C08** The screen starts with one empty row whose slider step is 0.5, and a saved step is stored on the exercise; committing an existing exercise's name prefills its stored step, and saving keeps it on the shared row. *Why:* R-CREATE-1 through the UI.
+- **UI-C09** The create form scrolls in the shared keyboard-aware view (`bottomOffset` `KEYBOARD_GAP`, `keyboardShouldPersistTaps="handled"`); the keyboard behaviour itself, and a reorder drag, are DV-08. *Why:* R-KBD-1.
 
 ### Edit (UI-E) — R-EDIT-1/2, R-PLAN-MODIFY
 - **UI-E01** The form is prefilled with title, exercises, numbers, slider steps and tips. *Why:* R-EDIT-1.
@@ -678,6 +681,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-E06** Editing the tracked plan mid-session (clone): home shows the clone, the Resume card still opens the session on the original, and Complete works. *Why:* SC-01 through the UI.
 - **UI-E07** A tips edit on an exercise shared with another chain shows in that chain's view. *Why:* R-DB-EXERCISE through the UI.
 - **UI-E08** A slider-step-only save keeps the version and stores the step; renaming a row to an existing exercise prefills its step, unless the step was typed. *Why:* R-EDIT-1, R-PLAN-MODIFY through the UI.
+- **UI-E09** The edit form scrolls in the same shared keyboard-aware view. *Why:* R-KBD-1.
 
 ### View (UI-V) — R-VIEW-1..5
 - **UI-V01** The title; the "From: `<parent>`" link, which works for an archived parent; exercise blocks in order with tips only when present. *Why:* R-VIEW-1.
@@ -708,6 +712,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-T10** Completed sets stay editable no longer: a skipped set ignores its −/+, weight label and slider and keeps its recorded values; edits before the timer are not stored, and returning shows the seed; skipping stores the shown reps and weight. *Why:* R-TRK-10, R-SES-RECORD.
 - **UI-T11** Resume from stored sets (as after a restart): a block opens on its first unstored set, the stored ones read-only and Done, the next timer startable; with the first exercise stored, its block shows its last set read-only and the second opens on set 1 with its timer startable. *Why:* R-TRK-1, R-TRK-8: progress is stored data.
 - **UI-T12** Once every timer of an exercise is consumed its feedback field is view-only (not editable) and has no clear button, while other exercises stay editable; text typed while the last timer runs is recorded when it reaches zero; resuming with a fully recorded exercise shows its field view-only and writes nothing. *Why:* R-TRK-13.
+- **UI-T13** The tracking content scrolls in the shared keyboard-aware view (`KeyboardScrollView`): `bottomOffset` `KEYBOARD_GAP` (`Spacing.six`) and `keyboardShouldPersistTaps="handled"` (the keyboard behaviour itself is DV-08). *Why:* R-TRK-17, R-KBD-1.
 
 ### Tracking: timers (UI-TT) — R-TRK-7..12, R-TRK-14
 Fake timers, plus the AppState, Vibration and volume-key fakes.
@@ -724,11 +729,14 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-TT11** Confirming writes the still-focused feedback, stores the unrecorded sets with 0 reps, sets `ended_at`, stops any ringing and leaves the screen (to the tab it was opened from). *Why:* R-TRK-13/14, R-SES-COMPLETE.
 - **UI-TT12** A double tap on "Complete workout" leaves the screen exactly once [KB-8, probable]. *Why:* two `router.back()` calls would pop past home.
 - **UI-TT13** A running timer that expires during the exit transition after Complete does not vibrate (under Jest the screen unmounts at once; DV-07 checks a real transition). *Why:* the tick interval lives until unmount.
-- **UI-TT14** Auto-advance: skipping the shown set stores it, read-only, and moves on; a ringing set stays shown, read-only, until Stop, then moves on; the last set stays; viewing another set, the block stays there when the running timer ends (volume-down ends the alarm out of view); a timer that ended while the screen was away opens on the next set; a set left running keeps the values it showed and is stored with them. *Why:* R-TRK-2, R-TRK-10/11/12.
+- **UI-TT14** Auto-advance: skipping the shown set stores it, read-only, and moves on; a ringing set stays shown, read-only, until Stop, then moves on; the last set stays; viewing another set (set 3 while set 1 runs), the block slides to set 1 when it rings, with its Stop button visible, then to set 2 once the alarm stops (Stop or volume-down); a timer that ended while the screen was away opens on the next set; a set left running keeps the values it showed and is stored with them. *Why:* R-TRK-2, R-TRK-10/11/12, R-TRK-15.
 - **UI-TT15** Early completion: Complete stores the rest with 0 reps, the shown set at the weight it shows and the others at their seeds; completing from home's in-progress choice stores every unrecorded set with 0 reps and its seed. *Why:* R-TRK-14, R-HOME-7, R-SES-COMPLETE.
 - **UI-TT16** Interleaving (Bench set 1, Row set 1, Bench set 2 skipped) stores all three; leaving and resuming opens Bench on its last set, fully recorded, and Row on its set 2 with its timer startable; Complete asks about 1 set and stores it with 0 reps. *Why:* R-TRK-8, R-TRK-12, R-SES-RECORD: exercises can be tracked in any order.
 - **UI-TT17** Holding the running "Resting" badge resets the timer: Skip and Rest come back with the full time, the set keeps its shown reps and weight and stays editable, its old end passes silently with no write, and another exercise's timer can start; a tap on the badge does nothing. *Why:* R-TRK-8, R-TRK-9, R-TRK-10.
 - **UI-TT18** With a timer still running, Complete counts its set among the unrecorded ones and, confirmed, stores it with 0 reps at the weight it shows, like every other unrecorded set. *Why:* R-TRK-14, R-SES-COMPLETE: an unconsumed timer's set is a skipped set.
+- **UI-TT19** With laid-out cards (`tracking-scroll.test.tsx`, a mock scroll view recording `scrollTo`): skipping a set of a card half off screen centres it; one of a fully visible card does not scroll; an exercise's last set scrolls to the next exercise with an unconsumed timer, skipping finished ones; the last exercise's last set stays on it, never an earlier unfinished one; a ringing timer brings its own exercise into view (Bench, scrolled away while resting), and stopping it then scrolls to the next unfinished exercise. *Why:* R-TRK-15, R-TRK-16.
+- **UI-TT20** Resuming scrolls, once laid out, to the first exercise with an unconsumed timer; a fresh session whose first card is visible does not scroll. *Why:* R-TRK-16.
+- **UI-TT21** With Row's set 1 done and its block left on set 3, stopping Bench's last alarm, or skipping Bench's last set, opens Row on set 2 (its first open set) and scrolls Row into view. *Why:* R-TRK-16.
 
 ### Tracking: elapsed time (UI-TE) — R-TRK-1
 Fake timers; the session starts at a fixed instant and the screen opens a set time later.
@@ -786,6 +794,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-SD25** For the session in progress Graphs shows only "Graphs are available once the session is complete" (no switch, period or graph), and an unsaved Replay edit survives switching there and back. *Why:* R-SESS-3, R-SESS-1.
 - **UI-SD26** For the session in progress Edit shows "Started" and no "Ended"; a future start writes nothing and shows "The start cannot be in the future."; an earlier start is saved, the header follows it with "In progress", and `ended_at` stays NULL. *Why:* R-SESS-4, R-SES-RECORD.
 - **UI-SD27** A session with a set stored at 0 reps shows it as `Set 2 · Skipped`; corrected to 6 reps in Edit and saved, it reads `Set 2 · 6 reps · 60 kg`. *Why:* R-SESS-2, R-SESS-4.
+- **UI-SD28** Replay scrolls in the shared keyboard-aware view (`bottomOffset` `KEYBOARD_GAP`, `keyboardShouldPersistTaps="handled"`), and Edit and Save still write a feedback change; the keyboard behaviour itself, and a Replay/Graphs swipe, are DV-08. *Why:* R-KBD-1, R-SESS-4.
 
 ### Navigation and Resume card (UI-N) — R-NAV-1..3, R-HOME-8, R-CMP-RESUME
 - **UI-N01** `/` redirects to `/workouts`. *Why:* R-NAV-1.
@@ -809,6 +818,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 - **DV-05** Volume-down while ringing stops the alarm without changing the volume. *Why:* R-TRK-11; the native module is not exercised in Jest.
 - **DV-06** The power button stops the vibration. *Why:* the real AppState sequence differs from the fake.
 - **DV-07** KB-7, KB-8, KB-9, KB-10, KB-13 and KB-16 are confirmed or ruled out with real taps. *Why:* Jest presses are synchronous; real timing differs.
+- **DV-08** On Android and iOS: on the tracking screen, tapping the weight label or the feedback field of the last card; on Create and Edit plan, the last row's rest field and a multi-line tips field; in Replay edit, the last feedback field: each field (or caret) sits a little above the keyboard, a growing multiline field keeps its caret visible, the extra space goes when the keyboard closes, and sticky footers may be covered. Dragging a plan row by its handle still reorders, and swiping between Replay and Graphs still switches tabs. Auto-scroll: a skipped set below the fold, the last set moving to the next unfinished exercise, a ringing timer (shown and scrolled to, with another set shown), its stop, and resuming each bring the right card into view. *Why:* R-KBD-1, R-TRK-15, R-TRK-16, R-TRK-17: real keyboards and scrolling are not simulated under Jest.
 
 ## 9. Register (feeds `guidelines/known bugs`)
 

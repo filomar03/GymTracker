@@ -26,6 +26,9 @@ jest.mock("react-native-reanimated", () => {
   Reanimated.default.call = () => {};
   return Reanimated;
 });
+// The mock react-native-keyboard-controller ships: KeyboardAwareScrollView is
+// a plain ScrollView and KeyboardProvider a pass-through.
+jest.mock("react-native-keyboard-controller", () => require("react-native-keyboard-controller/jest"));
 
 /** A leaked `transaction` depth would make every later write join a dead transaction. */
 function assertTransactionsAreFresh(): void {

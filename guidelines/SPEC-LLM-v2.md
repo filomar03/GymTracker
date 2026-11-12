@@ -302,14 +302,24 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - A timer running when the app is killed is lost (R-TRK-12): its set reopens
   unstored, at its seed, and its edits are gone.
-- A set whose alarm rings while the user views another set of that exercise
-  shows no Stop button: volume-down, leaving the app or the screen, or
-  stepping back to that set ends the alarm (R-TRK-11, R-TRK-15).
 - A forgotten weight on a set without history is saved as 0 and seeds 0 next
   time; the Complete prompt (R-TRK-14) is the only safeguard.
 - The service layer is synchronous; async is a future item.
 - Backlog lives in `guidelines/fixme` and `guidelines/future releases`; those
   items are not normative until added here.
+
+### 3.7 Text fields and the keyboard
+
+- R-KBD-1: On every screen with text fields (tracking, Create, Edit, and the
+  session Replay in edit mode, the in-progress session's included), a field
+  gaining focus is scrolled so it sits a little above the keyboard; for a
+  multiline field (feedback, tips) its caret does, following it as the field
+  grows. While the keyboard is open the scrollable area extends by its
+  height, so fields at the end of the content rise too; the extra space goes
+  when it closes. Sticky footers (Complete workout, Save) keep their place
+  and may be covered by the keyboard. Every such screen scrolls in the one
+  shared keyboard-aware scroll view, so they behave alike. Dragging a plan
+  row to reorder it and swiping between Replay and Graphs work as before.
 
 ---
 
@@ -420,10 +430,29 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   arrow shows the neighbouring set with a horizontal slide (forward from the
   right, back from the left). Changing the shown set changes no timer, value
   or other card; a set stepped to ahead of an earlier open set of the same
-  exercise keeps its timer locked (R-TRK-8) and stays editable. When the shown set's timer is skipped or done (the alarm
-  stopped, or it ended while the screen was away) the card slides to the
-  next set; not while it runs or rings, not on the last set, and not when
-  the user is viewing a different set from the one whose timer ended.
+  exercise keeps its timer locked (R-TRK-8) and stays editable. When a
+  set's timer reaches zero and rings, its card shows that set, sliding to
+  it from whichever set it showed, so its Stop button is always visible.
+  When a set's timer is skipped or done (the alarm stopped, or it ended
+  while the screen was away) its card slides to the set after it, whichever
+  set the card was showing (one the user stepped to included); on the last
+  set it shows that last set. It never slides on while the timer runs or
+  rings.
+- R-TRK-16 (follow the exercise): when a timer reaches zero and rings, the
+  screen brings that timer's exercise into view. When a card slides on after
+  a skipped or stopped timer (R-TRK-15) it brings an exercise into view: the
+  same exercise, unless the consumed set was its last; then the next exercise in plan order with at
+  least one unconsumed timer, or the exercise itself when no later one has
+  any (earlier exercises are never chosen). When that is a different
+  exercise, its card also slides to its first set with an unconsumed timer,
+  whichever set it showed. On opening or returning to the
+  screen it brings into view the first exercise with an unconsumed timer
+  (none when all are consumed). Bringing a card into view scrolls only when
+  it is not fully visible in the scrolling area: animated, centring it, a
+  card taller than the area aligned to its top, within the content's bounds.
+- R-TRK-17 (keyboard): the typed weight field and the feedback fields stay
+  above the keyboard per R-KBD-1, the last card's included; the Complete
+  footer may be covered.
 
 ### 4.6 Progress — calendar [built]
 

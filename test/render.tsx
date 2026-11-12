@@ -72,6 +72,14 @@ function alertTitle(alert: TestInstance): string {
   return texts.length > 0 ? String(texts[0].children.join("")) : "(no title)";
 }
 
+/** The keyboard-aware scroll view (R-KBD-1) holding `inside`: its nearest ancestor with a `bottomOffset`. */
+export function keyboardScrollViewOf(inside: TestInstance): TestInstance {
+  let node: TestInstance | null = inside.parent;
+  while (node && node.props.bottomOffset === undefined) node = node.parent;
+  if (!node) throw new Error("Not inside a keyboard-aware scroll view");
+  return node;
+}
+
 /** The message of the toast on screen, or null. */
 export function toastText(): string | null {
   const toast = screen.queryByTestId("toast");

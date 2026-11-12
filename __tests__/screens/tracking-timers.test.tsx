@@ -494,16 +494,30 @@ describe("auto-advance", () => {
     expect(screen.getByLabelText("Done")).toBeOnTheScreen();
   });
 
-  test("UI-TT14 R-TRK-2: viewing another set, the block stays there when the running timer finishes", async () => {
+  test("UI-TT14 R-TRK-15: viewing another set, a ringing timer slides the block to its set with Stop visible, then to the next set once stopped", async () => {
+    await bench3();
+    await fireEvent.press(start(0));
+    await nextSet();
+    await nextSet();
+    expect(screen.getByText("Set 3 / 3")).toBeOnTheScreen();
+    await advance(60_000 + 250);
+    // Set 1 rings: the block shows it, with its Stop button.
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Stop alarm")).toBeOnTheScreen();
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+  });
+
+  test("UI-TT14 R-TRK-15 R-TRK-11: volume-down stops a ringing set the user had stepped away from, and the block moves on", async () => {
     await bench3();
     await fireEvent.press(start(0));
     await nextSet();
     await advance(60_000 + 250);
-    // Set 1 rings out of view (its Stop button with it); volume-down ends it.
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
     expect(isVolumeArmed()).toBe(true);
     await act(async () => pressVolumeDown());
     expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
-    expect(start(0)).toBeEnabled();
   });
 
   test("UI-TT14 R-TRK-11: a timer that ended while the screen was away opens on the next set", async () => {

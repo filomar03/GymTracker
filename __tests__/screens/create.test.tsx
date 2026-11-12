@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
+import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
 import type { ExerciseRowProps } from "@/components/exercise-row";
 import { createPlan, deletePlan, getPlanDetail } from "@/services/workout";
 
@@ -18,6 +19,7 @@ import {
   pressDialogButton,
   settle,
   stepField,
+  keyboardScrollViewOf,
 } from "../../test/render";
 
 /** The latest props of each row, so a test can drive the JS side of its drag gesture. */
@@ -153,5 +155,14 @@ describe("create screen", () => {
     expect(stepField(0).props.value).toBe("2.5");
     await pressButton("Save plan");
     expect(sql("SELECT name, slider_step FROM Exercise")).toEqual([{ name: "Squat", slider_step: 2.5 }]);
+  });
+});
+
+describe("the keyboard", () => {
+  test("UI-C09 R-KBD-1: the form scrolls in the shared keyboard-aware view, keeping a focused field above the keyboard", async () => {
+    await openCreateScreen();
+    const view = keyboardScrollViewOf(screen.getByPlaceholderText("Plan name"));
+    expect(view.props.bottomOffset).toBe(KEYBOARD_GAP);
+    expect(view.props.keyboardShouldPersistTaps).toBe("handled");
   });
 });

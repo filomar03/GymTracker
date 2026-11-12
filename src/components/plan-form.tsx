@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from "react-native";
@@ -10,6 +9,7 @@ import { attempt, showDialog } from "@/components/dialog";
 import { ActionFooter } from "@/components/action-footer";
 import { FilledInput } from "@/components/filled-input";
 import { ExerciseRow } from "@/components/exercise-row";
+import { KeyboardScrollView } from "@/components/keyboard-scroll-view";
 import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing, Radius } from "@/constants/theme";
@@ -97,11 +97,8 @@ export function PlanForm({
 
   return (
     <View style={styles.screen}>
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      {/* Keeps the focused field above the keyboard (R-KBD-1). */}
+      <KeyboardScrollView style={styles.scroll} contentContainerStyle={styles.content}>
         <FilledInput
           value={title}
           onChangeText={setTitle}
@@ -135,7 +132,7 @@ export function PlanForm({
         >
           <ThemedText style={styles.buttonLabel}>Add exercise</ThemedText>
         </Pressable>
-      </ScrollView>
+      </KeyboardScrollView>
       <ActionFooter>
         <PrimaryButton label={saveLabel} onPress={handleSave} />
       </ActionFooter>

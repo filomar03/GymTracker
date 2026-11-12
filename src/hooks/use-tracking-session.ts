@@ -13,6 +13,7 @@ import {
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
 import { updateAt } from "@/utils/array";
+import { firstUnfinished, focusTarget } from "@/utils/tracking-scroll";
 import {
   anyTimer,
   canActOn,
@@ -32,6 +33,15 @@ import {
   type TimerState,
   type Timers,
 } from "@/utils/tracking-timers";
+
+/**
+ * An exercise the screen should bring into view (R-TRK-16). `seq` grows with
+ * every request, so asking for the same exercise again still triggers.
+ */
+export interface FocusRequest {
+  exercise: number;
+  seq: number;
+}
 
 /** How often the running timers are re-evaluated. */
 const TICK_MS = 250;
@@ -123,6 +133,12 @@ export function useTrackingSession(planId: number) {
   // Per exercise, the index of the set shown.
   const [shownSets, setShownSetsState] = useState<number[]>([]);
   const [now, setNow] = useState(() => Date.now());
+  const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
+
+  /** Ask the screen to bring exercise `exercise` into view. */
+  const requestFocus = useCallback((exercise: number) => {
+    setFocusRequest((last) => ({ exercise, seq: (last?.seq ?? 0) + 1 }));
+  }, []);
 
   // Mirrors of the state for callbacks that run outside a render (the tick
   // interval, focus). Always written together with the state.
@@ -152,20 +168,36 @@ export function useTrackingSession(planId: number) {
   }, []);
 
   /**
-   * Apply a timer change and move each exercise whose shown set's timer just
-   * became skipped or done to its next set (not past the last one).
+   * Apply a timer change and move each exercise with a timer that just became
+   * skipped or done to the set after it (its last set at most), whichever set
+   * it was showing (R-TRK-15), and ask for the exercise to work on to be brought
+   * into view; when that is another exercise, it opens on its first open set
+   * (R-TRK-16).
    */
   const advanceTimers = useCallback(
     (next: Timers) => {
       const before = timersRef.current;
       setTimers(next);
       const shown = shownSetsRef.current;
-      const moved = shown.map((i, e) =>
-        !isOver(before[e]?.[i]) && isOver(next[e]?.[i]) && i < (next[e]?.length ?? 0) - 1 ? i + 1 : i,
-      );
+      let focus: number | null = null;
+      let from: number | null = null;
+      const moved = shown.map((i, e) => {
+        const row = next[e] ?? [];
+        const j = row.findIndex((t, k) => !isOver(before[e]?.[k]) && isOver(t));
+        if (j === -1) return i;
+        // At the moment the card slides, bring the exercise to work on into view.
+        if (focus === null) {
+          focus = focusTarget(next, e, j);
+          from = e;
+        }
+        return Math.min(j + 1, row.length - 1);
+      });
+      // Moving on to another exercise opens it on its first open set (R-TRK-16).
+      if (focus !== null && focus !== from) moved[focus] = firstOpenSet(next[focus]);
       if (moved.some((i, e) => i !== shown[e])) setShownSets(moved);
+      if (focus !== null) requestFocus(focus);
     },
-    [setTimers, setShownSets],
+    [setTimers, setShownSets, requestFocus],
   );
 
   /** Mark set `i` of exercise `e` stored in the local state, once its write succeeded. */
@@ -178,7 +210,8 @@ export function useTrackingSession(planId: number) {
 
   /**
    * Finish every running timer whose end has passed and record its set. On a
-   * live tick (`silent` false) it starts ringing; timers that expired while
+   * live tick (`silent` false) it starts ringing, its block shows it and its
+   * exercise is brought into view; timers that expired while
    * the screen was away go straight to done, without ringing. Returns true
    * when recording a set failed (the caller refetches).
    */
@@ -189,6 +222,12 @@ export function useTrackingSession(planId: number) {
       const { next, expired } = expireTimers(timersRef.current, Date.now(), silent);
       if (expired.length === 0) return false;
       advanceTimers(next);
+      if (!silent) {
+        // A ringing set is shown, with its Stop button, and its exercise
+        // brought into view (R-TRK-15, R-TRK-16); it moves on once stopped.
+        setShownSets(shownSetsRef.current.map((i, e) => expired.find(([x]) => x === e)?.[1] ?? i));
+        requestFocus(expired[0][0]);
+      }
       return !attempt("Could not save set", () => {
         let current = data;
         for (const [e, i] of expired) {
@@ -197,7 +236,7 @@ export function useTrackingSession(planId: number) {
         }
       });
     },
-    [advanceTimers, markStored],
+    [advanceTimers, markStored, setShownSets, requestFocus],
   );
 
   /** End the alarm: every ringing timer becomes done. */
@@ -236,10 +275,13 @@ export function useTrackingSession(planId: number) {
       setTimers(opened);
       setShownSets(opened.map(firstOpenSet));
       setNow(Date.now());
+      // Opening or returning: show the first exercise left to work on.
+      const unfinished = firstUnfinished(opened);
+      if (unfinished !== null) requestFocus(unfinished);
       // A write failure inside reloads would loop; the alert is enough here.
       finishExpired(true);
     });
-  }, [planId, setLoaded, setTimers, setShownSets, finishExpired]);
+  }, [planId, setLoaded, setTimers, setShownSets, finishExpired, requestFocus]);
 
   // Load on focus; leaving the screen (blur or unmount) ends the alarm.
   useFocusEffect(
@@ -459,6 +501,7 @@ export function useTrackingSession(planId: number) {
     shownSets,
     showSet,
     now,
+    focusRequest,
     handleRepsChange,
     handleWeightChange,
     handleTimerStart,
