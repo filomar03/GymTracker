@@ -14,4 +14,5 @@ Catalogue ids below are the next free ones at the time of writing. `rest-timer-f
 
 ## 3. Integration
 
-- [ ] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. On the emulator, check that a running bar moves smoothly, not in 1 s steps. With the user's OK, check on the phone: back up its database first (`~/Ai/projects/GymTracker-backups`), install with `-s`, start a 120 s rest, lock it for about 60 s and unlock. Verify that the bar is about half full and agrees with the label, and does not jump when the timer rings.
+- [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. On the emulator, check that a running bar moves smoothly, not in 1 s steps. With the user's OK, check on the phone: back up its database first (`~/Ai/projects/GymTracker-backups`), install with `-s`, start a 120 s rest, lock it for about 60 s and unlock. Verify that the bar is about half full and agrees with the label, and does not jump when the timer rings.
+  - Done 2026-12-06: lint, typecheck and the suite pass. Emulator: the fill grows between screenshots 0.12 s apart (no 1 s steps), and after 20 s in the background the bar (0.194) agrees with the label (1:37 of 2:00). The phone check (lock for about 60 s) was not run: it needs the user's OK.
