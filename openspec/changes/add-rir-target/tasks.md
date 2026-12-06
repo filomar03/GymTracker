@@ -25,4 +25,5 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Then back up the phone database (`~/Ai/projects/GymTracker-backups`), install on the emulator, and check that existing plans read RIR 2 in View and Tracking and that the five-field form row fits a narrow screen.
+- [x] 6.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Then back up the phone database (`~/Ai/projects/GymTracker-backups`), install on the emulator, and check that existing plans read RIR 2 in View and Tracking and that the five-field form row fits a narrow screen.
+  - Done 2026-12-06: lint, typecheck and the suite (1497 tests) pass. On the emulator the upgrade ran on first open (all 40 plan exercises read RIR 2), View shows "… · RIR 2 · …" and Tracking "RIR 2" by the reps. The five-field row fits at 411 dp; at 360 dp (density 480) the fields still fit, but "Slider step" wraps to two lines and its input sits lower than the others (the design's accepted risk; shortening it to "Step" is left for a follow-up). The phone was not attached, so nothing was installed on it and its database was not backed up: back it up before installing this build.
