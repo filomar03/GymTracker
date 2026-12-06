@@ -65,7 +65,8 @@ export interface TrackingSetRowProps {
  * slider is dragged from anywhere in its row (R-CMP-SLIDER).
  * Tapping the weight label swaps it for a numeric field holding the current
  * weight; submit / blur reports it and returns to the label. Invalid input is
- * ignored. A read-only row shows the same values with every control disabled.
+ * ignored. A read-only row shows the same values with every control disabled,
+ * its slider's thumb and filled track in the secondary text colour.
  */
 export function TrackingSetRow({
   setIdx,
@@ -178,8 +179,9 @@ interface WeightSliderProps {
   step: number;
   /** The weight shown: the live value while dragging, else the stored one. */
   value: number;
+  /** The unfilled track, and the thumb and filled track while disabled (the secondary text colour). */
   trackColor: string;
-  /** Drags and the native control's own adjustments are ignored. */
+  /** Drags and the native control's own adjustments are ignored, and the slider looks inactive. */
   disabled: boolean;
   /** Live value while dragging, null when a drag is cancelled (must be stable). */
   onSliding: (value: number | null) => void;
@@ -195,7 +197,9 @@ interface WeightSliderProps {
  * no touches and only shows the value (its accessibility actions still
  * report through `onSliding` / `onRelease`). `value` is clamped into the
  * range and never non-finite, so the native side only ever receives a
- * position it can show.
+ * position it can show. Disabled, its thumb and filled track take
+ * `trackColor` instead of Accent (an explicit tint overrides the platform's
+ * own disabled look), at the same size and position.
  */
 const WeightSlider = memo(function WeightSlider({
   min,
@@ -207,6 +211,7 @@ const WeightSlider = memo(function WeightSlider({
   onSliding,
   onRelease,
 }: WeightSliderProps) {
+  const tint = disabled ? trackColor : Accent;
   const position = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : min;
 
   // Read by the drag callbacks, which are rebuilt only when `disabled`
@@ -262,9 +267,9 @@ const WeightSlider = memo(function WeightSlider({
             thumbSize={SLIDER_THUMB_SIZE}
             onValueChange={onSliding}
             onSlidingComplete={onRelease}
-            minimumTrackTintColor={Accent}
+            minimumTrackTintColor={tint}
             maximumTrackTintColor={trackColor}
-            thumbTintColor={Accent}
+            thumbTintColor={tint}
           />
         </View>
       </View>

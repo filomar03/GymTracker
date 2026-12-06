@@ -644,6 +644,8 @@ header says `"In progress"`.
   weight with 3 decimals (`"102.125"`) fits on one line.
 - The thumb's touch target is larger than the platform default, so a drag
   pressed slightly off the visible thumb still starts.
+- While read-only, the thumb and filled track are drawn in the secondary text
+  colour (Accent while editable); the thumb keeps its size and position.
 
 ### 5.4 R-CMP-DIALOG — In-app dialog [built]
 

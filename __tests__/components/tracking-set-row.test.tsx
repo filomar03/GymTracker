@@ -1,7 +1,9 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { useState } from "react";
 import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
 
+import { Accent, Colors } from "@/constants/theme";
 import { SLIDER_HEIGHT, SLIDER_THUMB_SIZE, TrackingSetRow, type TrackingSetRowProps } from "@/components/tracking-set-row";
 
 import { dragWeight, fireNativeSlider, renderWithDialogs, SLIDER_WIDTH, typeAndSubmit } from "../../test/render";
@@ -169,7 +171,7 @@ describe("TrackingSetRow", () => {
     expect(label()).toHaveTextContent("60");
   });
 
-  test("C-S07 R-TRK-10: a read-only row shows its values and ignores the reps buttons, the weight label and the slider", async () => {
+  test("C-S07 R-TRK-10: a read-only row shows its values and ignores the reps buttons, the weight label and the slider, whose thumb and filled track are grey", async () => {
     const onRepsChange = jest.fn();
     const onWeightChange = jest.fn();
     await renderWithDialogs(<TrackingSetRow {...props({ readOnly: true, onRepsChange, onWeightChange })} />);
@@ -183,6 +185,9 @@ describe("TrackingSetRow", () => {
     await fireEvent.press(label());
     expect(screen.queryByLabelText("Weight for set 2")).not.toBeOnTheScreen();
     expect(slider().props.disabled).toBe(true);
+    expect(slider().props.thumbTintColor).toBe(Colors.light.textSecondary);
+    expect(slider().props.minimumTrackTintColor).toBe(Colors.light.textSecondary);
+    expect(slider().props.maximumTrackTintColor).toBe(Colors.light.textSecondary);
     const drag = await dragWeight();
     await drag.to(80);
     expect(label()).toHaveTextContent("60");
@@ -191,10 +196,17 @@ describe("TrackingSetRow", () => {
     expect(onWeightChange).not.toHaveBeenCalled();
   });
 
-  test("C-S07 R-TRK-10: an editable row still reports reps, typed weights and drags", async () => {
+  test("C-S07 R-TRK-10: an editable row still reports reps, typed weights and drags, with an Accent thumb and filled track that grey out once read-only", async () => {
     const onRepsChange = jest.fn();
     const onWeightChange = jest.fn();
-    await renderWithDialogs(<TrackingSetRow {...props({ readOnly: false, onRepsChange, onWeightChange })} />);
+    // A switch the test flips, so the same row can turn read-only in place.
+    let setReadOnly: (readOnly: boolean) => void = () => {};
+    function Row() {
+      const [readOnly, set] = useState(false);
+      setReadOnly = set;
+      return <TrackingSetRow {...props({ readOnly, onRepsChange, onWeightChange })} />;
+    }
+    await renderWithDialogs(<Row />);
     await fireEvent.press(screen.getByLabelText("More reps for set 2"));
     expect(onRepsChange).toHaveBeenCalledWith(9);
     await fireEvent.press(label());
@@ -205,6 +217,13 @@ describe("TrackingSetRow", () => {
     await drag.end();
     expect(onWeightChange).toHaveBeenLastCalledWith(70);
     expect(slider().props.disabled).toBe(false);
+    expect(slider().props.thumbTintColor).toBe(Accent);
+    expect(slider().props.minimumTrackTintColor).toBe(Accent);
+
+    // The same row turning read-only greys out at once.
+    await act(async () => setReadOnly(true));
+    expect(slider().props.thumbTintColor).toBe(Colors.light.textSecondary);
+    expect(slider().props.minimumTrackTintColor).toBe(Colors.light.textSecondary);
   });
 
   test("C-S09 R-CMP-SLIDER: the weight is set larger and bolder than the reps, the same when read-only, on one line", async () => {
