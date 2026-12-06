@@ -134,13 +134,15 @@ export function RestTimer({
   const fillStyle = useAnimatedStyle(() => ({
     width: `${Math.min(1, Math.max(0, progress.value)) * 100}%`,
   }));
-  // Over the final countdown the fill and the badge fade from Accent to Alert,
-  // following the fill's own linear progress.
+  // The fill's and the hourglass badge's colour. Over the final countdown
+  // they fade from Accent to Alert, following the fill's own linear progress.
+  // Always set here: an animated colour stays on the view once applied, so
+  // it can't be dropped in favour of a static style.
   const windowStart = finalWindowStart(totalMs);
-  const running = status === "running";
-  const fadeStyle = useAnimatedStyle(() =>
-    running ? { backgroundColor: interpolateColor(progress.value, [windowStart, 1], [Accent, Alert]) } : {},
-  );
+  const colour = status === "running" ? null : alarmed ? Alert : finished ? FINISHED_COLOR : Accent;
+  const colourStyle = useAnimatedStyle(() => ({
+    backgroundColor: colour ?? interpolateColor(progress.value, [windowStart, 1], [Accent, Alert]),
+  }));
 
   const canEnd = inWindow && onEndEarly !== undefined;
   const hint = canEnd
@@ -162,9 +164,9 @@ export function RestTimer({
           style={[
             styles.fill,
             fillStyle,
-            running && fadeStyle,
             alarmed && styles.fillRinging,
             finished && styles.fillFinished,
+            colourStyle,
           ]}
         />
       </View>
@@ -210,7 +212,7 @@ export function RestTimer({
             onLongPress={onReset}
             delayLongPress={RESET_HOLD_MS}
           >
-            <HourglassBadge fadeStyle={fadeStyle} spinning onStopped={settle} />
+            <HourglassBadge colourStyle={colourStyle} spinning onStopped={settle} />
           </Pressable>
         ) : (
           <Pressable
@@ -220,7 +222,7 @@ export function RestTimer({
             disabled={windingDown}
             onPress={windingDown ? undefined : onStop}
           >
-            <HourglassBadge red spinning={!windingDown} onStopped={settle} />
+            <HourglassBadge red colourStyle={colourStyle} spinning={!windingDown} onStopped={settle} />
           </Pressable>
         ))}
 
@@ -280,17 +282,17 @@ function SpinningHourglass({ spinning, onStopped }: { spinning: boolean; onStopp
  */
 function HourglassBadge({
   red = false,
-  fadeStyle,
+  colourStyle,
   spinning,
   onStopped,
 }: {
   red?: boolean;
-  fadeStyle?: ReturnType<typeof useAnimatedStyle>;
+  colourStyle: ReturnType<typeof useAnimatedStyle>;
   spinning: boolean;
   onStopped: () => void;
 }) {
   return (
-    <Animated.View style={[styles.badge, styles.badgeRunning, !red && fadeStyle, red && styles.badgeRinging]}>
+    <Animated.View style={[styles.badge, styles.badgeRunning, red && styles.badgeRinging, colourStyle]}>
       <SpinningHourglass spinning={spinning} onStopped={onStopped} />
     </Animated.View>
   );

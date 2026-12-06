@@ -34,7 +34,7 @@ Catalogue ids below are the next free ones at the time of writing. Other pending
 ## 4. Verify
 
 - [x] 4.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
-- [ ] 4.2 On the emulator, check each of these:
+- [x] 4.2 On the emulator, check each of these:
   - The bar and badge fade to red over the last 10 s.
   - A tap at about 5 s left ends the rest with Done and no vibration.
   - A ringing timer shows the red spinning hourglass.
