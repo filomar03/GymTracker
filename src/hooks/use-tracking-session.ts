@@ -13,6 +13,7 @@ import {
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
 import { updateAt } from "@/utils/array";
+import { holdPulse } from "@/utils/haptics";
 import { firstUnfinished, focusTarget } from "@/utils/tracking-scroll";
 import {
   anyTimer,
@@ -474,12 +475,9 @@ export function useTrackingSession(planId: number) {
     [setTimers],
   );
 
-  /** Skip a timer: its set is completed without the timer running. */
-  const handleTimerSkip = useCallback(
-    (e: number, i: number) => {
-      if (!canActOn(timersRef.current, e, i)) return;
-      const data = loadedRef.current;
-      if (!data) return;
+  /** Skip timer `i` of exercise `e`, storing its set as `data` shows it. */
+  const skipWith = useCallback(
+    (data: Loaded, e: number, i: number) => {
       advanceTimers(withTimer(timersRef.current, e, i, { status: "skipped" }));
       write("Could not save set", () => {
         recordSet(data, e, i);
@@ -487,6 +485,31 @@ export function useTrackingSession(planId: number) {
       });
     },
     [advanceTimers, markStored, write],
+  );
+
+  /** Skip a timer: its set is completed without the timer running. */
+  const handleTimerSkip = useCallback(
+    (e: number, i: number) => {
+      if (!canActOn(timersRef.current, e, i)) return;
+      const data = loadedRef.current;
+      if (data) skipWith(data, e, i);
+    },
+    [skipWith],
+  );
+
+  /**
+   * Skip held: the set's shown reps become 0, then it is skipped as by a tap,
+   * so it is stored with 0 reps and the weight it shows. A pulse confirms it.
+   */
+  const handleTimerSkipZero = useCallback(
+    (e: number, i: number) => {
+      if (!canActOn(timersRef.current, e, i)) return;
+      const data = patchSet(e, i, { reps: 0 });
+      if (!data) return;
+      holdPulse();
+      skipWith(data, e, i);
+    },
+    [patchSet, skipWith],
   );
 
   /**
@@ -610,6 +633,7 @@ export function useTrackingSession(planId: number) {
     handleWeightChange,
     handleTimerStart,
     handleTimerSkip,
+    handleTimerSkipZero,
     handleTimerReset,
     handleTimerEndEarly,
     handleTimerSettled,

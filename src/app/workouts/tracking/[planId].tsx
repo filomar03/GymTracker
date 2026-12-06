@@ -40,6 +40,7 @@ export default function TrackingScreen() {
     handleWeightChange,
     handleTimerStart,
     handleTimerSkip,
+    handleTimerSkipZero,
     handleTimerReset,
     handleTimerEndEarly,
     handleTimerSettled,
@@ -153,6 +154,7 @@ export default function TrackingScreen() {
                 onWeightChange={(i, weight) => handleWeightChange(e, i, weight)}
                 onTimerStart={(i) => handleTimerStart(e, i)}
                 onTimerSkip={(i) => handleTimerSkip(e, i)}
+                onTimerSkipZero={(i) => handleTimerSkipZero(e, i)}
                 onTimerStop={stopRinging}
                 onTimerReset={(i) => handleTimerReset(e, i)}
                 onTimerEndEarly={(i) => handleTimerEndEarly(e, i)}

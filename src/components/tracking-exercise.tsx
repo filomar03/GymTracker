@@ -38,6 +38,8 @@ export interface TrackingExerciseProps {
   onWeightChange: (index: number, weight: number) => void;
   onTimerStart: (index: number) => void;
   onTimerSkip: (index: number) => void;
+  /** Skip a timer with its set's reps set to 0 (Skip held). */
+  onTimerSkipZero?: (index: number) => void;
   /** Stop the ringing alarm. */
   onTimerStop: () => void;
   /** Reset a running timer to idle (its badge held). */
@@ -72,6 +74,7 @@ export function TrackingExercise({
   onWeightChange,
   onTimerStart,
   onTimerSkip,
+  onTimerSkipZero,
   onTimerStop,
   onTimerReset,
   onTimerEndEarly,
@@ -132,6 +135,7 @@ export function TrackingExercise({
                   {...set.timer}
                   onStart={() => onTimerStart(index)}
                   onSkip={() => onTimerSkip(index)}
+                  onSkipZero={onTimerSkipZero && (() => onTimerSkipZero(index))}
                   onStop={onTimerStop}
                   onReset={onTimerReset && (() => onTimerReset(index))}
                   onEndEarly={onTimerEndEarly && (() => onTimerEndEarly(index))}

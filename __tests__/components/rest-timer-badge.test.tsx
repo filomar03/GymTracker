@@ -113,6 +113,40 @@ describe("RestTimer status badge", () => {
     expect(onEndEarly).toHaveBeenCalledTimes(1);
   });
 
+  test("C-T11 R-TRK-8 R-CMP-TIMER: with onSkipZero, holding Skip or its 'Skip set with 0 reps' action calls it, a tap calls only onSkip, and a disabled Skip calls neither", async () => {
+    const onSkip = jest.fn();
+    const onSkipZero = jest.fn();
+    const props: RestTimerProps = { totalSecs: 60, remainingMs: 0, canAct: true, onStart: () => {}, onSkip, onSkipZero, onStop: () => {}, status: "idle" };
+    const { rerender } = await render(<RestTimer {...props} />);
+    const skip = screen.getByRole("button", { name: "Skip rest timer" });
+    expect(skip.props.accessibilityHint).toBe("Hold to skip the set with 0 reps");
+    expect(skip.props.accessibilityActions).toEqual([{ name: "longpress", label: "Skip set with 0 reps" }]);
+
+    await fireEvent(skip, "longPress");
+    expect(onSkipZero).toHaveBeenCalledTimes(1);
+    expect(onSkip).not.toHaveBeenCalled();
+    await fireEvent.press(skip);
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(onSkipZero).toHaveBeenCalledTimes(1);
+    await fireEvent(skip, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(onSkipZero).toHaveBeenCalledTimes(2);
+
+    await rerender(<RestTimer {...props} canAct={false} />);
+    const disabled = screen.getByRole("button", { name: "Skip rest timer" });
+    await fireEvent(disabled, "longPress");
+    await fireEvent.press(disabled);
+    await fireEvent(disabled, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+    expect(onSkip).toHaveBeenCalledTimes(1);
+    expect(onSkipZero).toHaveBeenCalledTimes(2);
+  });
+
+  test("C-T11 R-CMP-TIMER: without onSkipZero, Skip has no hold, hint or action", async () => {
+    await renderTimer("idle");
+    const skip = screen.getByRole("button", { name: "Skip rest timer" });
+    expect(skip.props.accessibilityHint).toBeUndefined();
+    expect(skip.props.accessibilityActions).toBeUndefined();
+  });
+
   describe("wind-down", () => {
     const Reanimated = jest.requireMock("react-native-reanimated");
     let ends: ((finished: boolean) => void)[];

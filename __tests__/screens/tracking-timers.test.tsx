@@ -6,9 +6,10 @@ import { SETTLE_TIMEOUT_MS } from "@/hooks/use-tracking-session";
 import { deleteSession, startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
-import { recordWrites, sql } from "../../test/db";
+import { failOn, recordWrites, sql } from "../../test/db";
 import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
 import { setAppState } from "../../test/mocks/app-state";
+import { pulses } from "../../test/mocks/haptics";
 import { isVolumeArmed, pressVolumeDown } from "../../test/mocks/volume-key";
 import {
   advance,
@@ -548,6 +549,59 @@ describe("auto-advance", () => {
     advanceClock(120_000);
     await pressButton(/^Resume Push/);
     expect(sessionSets(1)).toEqual([[1, 1, 9, 55]]);
+  });
+});
+
+describe("holding Skip", () => {
+  const holdSkip = (index = 0) => fireEvent(skip(index), "longPress");
+
+  test("UI-TT26 R-TRK-8 R-TRK-10: holding Skip stores the set with 0 reps and its shown weight, skipped and read-only, slides on and pulses once", async () => {
+    const { session } = await tracking();
+    await typeWeight(1, "50");
+    expect(screen.getAllByText("8 reps")[0]).toBeOnTheScreen();
+    const log = recordWrites();
+    await holdSkip(0);
+    expect(setWrites(log)).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
+    expect(sessionSets(session)).toEqual([[1, 1, 0, 50]]);
+    expect(pulses()).toBe(1);
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+    await previousSet(0);
+    expect(screen.getByLabelText("Skipped")).toBeOnTheScreen();
+    expect(screen.getAllByText("0 reps")[0]).toBeOnTheScreen();
+    expect(screen.getAllByLabelText("More reps for set 1")[0]).toBeDisabled();
+  });
+
+  test("UI-TT26 R-TRK-10: a tap on Skip stores the reps shown, with no pulse", async () => {
+    const { session } = await tracking();
+    await fireEvent.press(skip(0));
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(pulses()).toBe(0);
+  });
+
+  test("UI-TT26 R-TRK-8: a hold while another timer runs changes nothing", async () => {
+    const { session } = await tracking();
+    await fireEvent.press(start(1));
+    const log = recordWrites();
+    await holdSkip(0);
+    expect(log.writes()).toEqual([]);
+    expect(sessionSets(session)).toEqual([]);
+    expect(pulses()).toBe(0);
+    expect(screen.getAllByText("8 reps")[0]).toBeOnTheScreen();
+    expect(screen.getByText("Set 1 / 2")).toBeOnTheScreen();
+  });
+
+  test("UI-TT26 R-LAYER-2: a failed write alerts 'Could not save set' and reloads the database values", async () => {
+    const { session } = await tracking();
+    const restore = failOn("SessionSet", "INSERT");
+    await holdSkip(0);
+    await expectDialog("Could not save set", "injected");
+    await pressDialogButton("OK");
+    restore();
+    expect(await screen.findAllByText("8 reps")).not.toHaveLength(0);
+    expect(skip(0)).toBeEnabled();
+    expect(screen.getByText("Set 1 / 2")).toBeOnTheScreen();
+    expect(sessionSets(session)).toEqual([]);
   });
 });
 

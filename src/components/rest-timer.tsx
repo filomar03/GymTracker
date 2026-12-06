@@ -37,6 +37,8 @@ export interface RestTimerProps {
   canAct: boolean;
   onStart: () => void;
   onSkip: () => void;
+  /** Skip with 0 reps: Skip held for {@link RESET_HOLD_MS}, or its accessibility action. */
+  onSkipZero?: () => void;
   /** Stop the alarm of a ringing timer. */
   onStop: () => void;
   /** Reset a running timer to idle: holding its badge for {@link RESET_HOLD_MS}. */
@@ -47,7 +49,7 @@ export interface RestTimerProps {
   onSettled?: () => void;
 }
 
-/** How long the running badge must be held to reset the timer. */
+/** How long the running badge must be held to reset the timer, and Skip to skip with 0 reps. */
 export const RESET_HOLD_MS = 1000;
 
 /** Fill and label colour of a finished (done or skipped) timer. */
@@ -78,6 +80,7 @@ export function RestTimer({
   canAct,
   onStart,
   onSkip,
+  onSkipZero,
   onStop,
   onReset,
   onEndEarly,
@@ -182,6 +185,16 @@ export function RestTimer({
             variant="soft"
             disabled={!canAct}
             onPress={onSkip}
+            {...(onSkipZero && {
+              // A long press doesn't also fire the tap, so a hold never skips twice.
+              onLongPress: onSkipZero,
+              delayLongPress: RESET_HOLD_MS,
+              accessibilityHint: "Hold to skip the set with 0 reps",
+              accessibilityActions: [{ name: "longpress", label: "Skip set with 0 reps" }],
+              onAccessibilityAction: (event) => {
+                if (event.nativeEvent.actionName === "longpress") onSkipZero();
+              },
+            })}
           />
           <IconButton
             symbol={{ ios: "timer", android: "timer" }}

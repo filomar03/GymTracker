@@ -239,10 +239,14 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   then a tap on its badge ends it at once as done, without ringing, its set
   stored with the reps and weight it shows (R-TRK-10) and its card moving on
   as for a timer that ended while away (R-TRK-15); before it a tap does
-  nothing. Holding still resets, in or out of the final countdown.
+  nothing. Holding still resets, in or out of the final countdown. Skip held
+  for one second skips with 0 reps: the set's shown reps become 0, then it
+  is skipped exactly as by a tap, under the same gating (a disabled Skip
+  ignores the hold).
 - R-TRK-10: A set is completed when its timer reaches zero (ringing included)
   or is skipped; at that moment the displayed reps **and** weight are stored
-  (R-SES-RECORD; an untouched seed or 0 included). Before that, reps and
+  (R-SES-RECORD; an untouched seed or 0 included). A skip by holding Skip
+  (R-TRK-8) stores 0 reps and the weight shown. Before that, reps and
   weight edits are kept on screen only and nothing is written; leaving the
   screen drops them (the set shows its seed again), except for a set whose
   timer is running, which keeps them until it is stored. A running timer
@@ -618,7 +622,11 @@ header says `"In progress"`.
 - R-TRK-9: A bar that fills left to right while running (empty when idle) and
   the remaining time as `m:ss`. Controls are icons with accessibility labels.
   Idle: a skip button (double right chevron, `"Skip rest timer"`) and a start
-  button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Running: a
+  button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Holding
+  Skip for one second skips with 0 reps (R-TRK-8); it has the hint `"Hold to
+  skip the set with 0 reps"` and the accessibility action `"Skip set with 0
+  reps"`, and a short haptic pulse confirms the hold when it takes effect
+  (none on a refused hold; a device without haptics still skips). Running: a
   round hourglass badge labelled `"Resting"`, the hourglass turning 180° at a
   time with a heavy ease in and out; holding the badge for one second resets
   the timer to idle (R-TRK-8, nothing written; it is a button with the hint

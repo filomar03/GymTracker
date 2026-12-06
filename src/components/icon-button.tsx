@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
-import { Pressable, StyleSheet } from "react-native";
+import { Pressable, StyleSheet, type PressableProps } from "react-native";
 
 import { Accent, Alert, OnAccent, Radius, Size } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
@@ -15,21 +15,44 @@ export interface IconButtonProps {
   variant?: "plain" | "soft" | "accent" | "alert";
   /** Icon colour; the text colour by default. */
   tint?: string;
+  /** A hold, as a second action next to the tap (blocked by `disabled`, like the tap). */
+  onLongPress?: () => void;
+  delayLongPress?: number;
+  accessibilityHint?: string;
+  accessibilityActions?: PressableProps["accessibilityActions"];
+  onAccessibilityAction?: PressableProps["onAccessibilityAction"];
 }
 
 /**
  * A round icon-only button with a comfortable touch target. The label is its
  * accessibility label, since an icon has no text of its own. Holds no state.
  */
-export function IconButton({ symbol, label, onPress, disabled = false, variant = "plain", tint }: IconButtonProps) {
+export function IconButton({
+  symbol,
+  label,
+  onPress,
+  disabled = false,
+  variant = "plain",
+  tint,
+  onLongPress,
+  delayLongPress,
+  accessibilityHint,
+  accessibilityActions,
+  onAccessibilityAction,
+}: IconButtonProps) {
   const theme = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
+      accessibilityHint={accessibilityHint}
+      accessibilityActions={accessibilityActions}
+      onAccessibilityAction={disabled ? undefined : onAccessibilityAction}
       disabled={disabled}
       onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={delayLongPress}
       hitSlop={8}
       style={({ pressed }) => [
         styles.button,
