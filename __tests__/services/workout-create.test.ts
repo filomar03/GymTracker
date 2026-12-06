@@ -52,8 +52,9 @@ describe("createPlan", () => {
     await expectRejectedUnchanged(() => createPlan(planInput({ title })), "A plan needs a title");
   });
 
-  test.failing("SV-05 KB-1 R-PLAN-VALIDATE: an empty exercise list is rejected on create", async () => {
-    await expectRejectedUnchanged(() => createPlan(planInput({ exercises: [] })));
+  test("SV-05 R-PLAN-VALIDATE R-LAYER-2: an empty exercise list is rejected on create, writing nothing", async () => {
+    await expectRejectedUnchanged(() => createPlan(planInput({ exercises: [] })), "A plan needs at least one exercise");
+    expect(sql("SELECT COUNT(*) AS n FROM WorkoutPlan")).toEqual([{ n: 0 }]);
   });
 
   test("SV-06 R-PLAN-VALIDATE: a blank name is rejected, and the message names the 1-based exercise", async () => {

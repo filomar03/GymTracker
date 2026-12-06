@@ -17,13 +17,8 @@ step. New entries take the next free number.
 
 # Known bugs
 
-## KB-1: The service accepts an empty exercise list
-Rules: R-PLAN-VALIDATE, R-LAYER-2
-Symptom: createPlan and modifyPlan accept `exercises: []`; only the form's courtesy check stops it, and a plan with no exercises cannot be tracked usefully.
-Repro: createPlan({ title: "X", exercises: [] }) returns an id instead of throwing.
-Where: src/services/workout.ts, validatePlanInput
-Tests: SV-05 (__tests__/services/workout-create.test.ts), SM-11 (__tests__/services/workout-modify.test.ts)
-Note: fixed by the change enforce-nonempty-plan-in-service. Whichever change lands second turns these tests normal and removes this entry.
+## KB-1: Retired
+The service accepted an empty exercise list: createPlan and modifyPlan persisted a plan with no exercises. Fixed by the change enforce-nonempty-plan-in-service: validatePlanInput rejects it with "A plan needs at least one exercise"; SV-05 and SM-11 are normal tests.
 
 ## KB-2: Clearing tips in Edit is not saved
 Rules: R-PLAN-MODIFY, R-EDIT-1

@@ -98,7 +98,7 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SV-02** Title and names are trimmed of spaces, tabs, newlines and NBSP. *Why:* name identity is matched on the trimmed text.
 - **SV-03** Blank or whitespace tips are stored as NULL; other tips are stored verbatim, surrounding spaces included. *Why:* "no tips" must have one representation.
 - **SV-04** A blank title (`""`, `"  "`, `"\n\t"`) is rejected with its exact message. *Why:* the screen shows the service message as is.
-- **SV-05** An empty exercise list is rejected on create [KB-1 until `enforce-nonempty-plan-in-service` lands]. *Why:* R-LAYER-2: the service, not the form, is the authority.
+- **SV-05** An empty exercise list is rejected on create with "A plan needs at least one exercise", writing nothing (was KB-1). *Why:* R-LAYER-2: the service, not the form, is the authority.
 - **SV-06** A blank name is rejected, and the message names the 1-based exercise. *Why:* the user must find the bad row.
 - **SV-07** Sets or reps of `0`, `-1`, `1.5`, `NaN`, `Infinity`, `-Infinity`, `null` or the string `"3"` (all cast) are rejected. *Why:* JavaScript callers can pass anything; a string must not slip through as a number.
 - **SV-08** Rest of `-1`, `1.5`, `NaN` or `Infinity` is rejected; `0` is accepted; `-0` is stored as 0. *Why:* rest 0 is a legitimate "no rest".
@@ -128,7 +128,7 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SM-08** Modifying a hidden plan, a plan with a child, a missing plan or a `NaN` id is rejected unchanged. *Why:* only the active tail can change.
 - **SM-09** Four successive edits build a 5-version chain whose tail is the only active plan. *Why:* long chains exercise the recursive CTE.
 - **SM-10** A list change together with a tips change clones *and* updates the shared tips, so the archived version also shows the new tips. *Why:* R-DB-EXERCISE; surprising, so pinned.
-- **SM-11** An empty list on modify is rejected; the plan keeps its exercises and no clone is created [KB-1 until fixed]. *Why:* an empty clone would make an untrackable plan.
+- **SM-11** An empty list on modify is rejected with "A plan needs at least one exercise"; the plan stays active, keeps its exercises, and no clone is created (was KB-1). *Why:* an empty clone would make an untrackable plan.
 - **SM-12** A failed validation on modify leaves the original active and creates no clone. *Why:* the validation runs before the transaction.
 - **SM-13** A slider-step-only change keeps the id, writes only `Exercise.slider_step`, and every plan using the exercise reads the new step. *Why:* the step is not versioned (R-PLAN-MODIFY).
 - **SM-14** A slider step of `0`, `-1` or `NaN` is rejected on modify, nothing changes and the plan stays active. *Why:* R-PLAN-VALIDATE.
@@ -367,7 +367,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **B-05** The title is sent untrimmed and the service trims it; a whitespace title is rejected. *Why:* trimming in one place only.
 - **B-06** Blank tips are sent as `undefined`, so clearing tips in Edit does not clear them [KB-2]; a *new* exercise with blank tips is stored with NULL tips. *Why:* the two outcomes of the same mapping.
 - **B-07** Names are trimmed before submit; a zero-width name passes [SG-8]. *Why:* see SV-12.
-- **B-08** Saving with every row deleted shows "Add at least one exercise" (wording to match the service once KB-1 is fixed) and calls no service. *Why:* the courtesy check of R-CMP-FORM.
+- **B-08** Saving with every row deleted shows "A plan needs at least one exercise", the service's wording, and calls no service. *Why:* the courtesy check of R-CMP-FORM.
 
 ### Typed weight on the tracking screen
 - **B-09** `"1,5"` → 1.5, `"62.5"` → 62.5 and `" 0 "` → 0 are shown and, once the timer is skipped, stored. `""`, `"abc"`, `"-1"`, `"1,5,5"` and `"Infinity"` write nothing and restore the label. *Why:* R-TRK-6.
@@ -869,7 +869,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 ### Known bugs
 | Id | Title | Rules | Where | Tests |
 |---|---|---|---|---|
-| KB-1 | The service accepts an empty exercise list (fixed by `enforce-nonempty-plan-in-service`) | R-PLAN-VALIDATE | `workout.ts` `validatePlanInput` | SV-05, SM-11 |
+| KB-1 | *Retired:* the service accepted an empty exercise list; fixed by `enforce-nonempty-plan-in-service` | — | — | — |
 | KB-2 | Clearing tips in Edit is not saved (blank tips sent as `undefined`) | R-PLAN-MODIFY, R-EDIT-1 | `plan-draft.ts` `draftToPlanInput` | UI-E05, B-06 |
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
 | KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |

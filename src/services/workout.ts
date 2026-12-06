@@ -36,6 +36,9 @@ import type { ExerciseBlock, PlanCard, PlanDetail, PlanInput } from "./types";
 /** Throws a descriptive error unless `input` can be stored as a plan. */
 function validatePlanInput(input: PlanInput): void {
   if (input.title.trim() === "") throw new Error("A plan needs a title");
+  // A plan with no exercises can't be tracked (R-PLAN-VALIDATE): refused
+  // here, whatever the caller, before anything is written.
+  if (input.exercises.length === 0) throw new Error("A plan needs at least one exercise");
   input.exercises.forEach((exercise, index) => {
     const label = `Exercise ${index + 1}`;
     if (exercise.name.trim() === "") throw new Error(`${label} needs a name`);

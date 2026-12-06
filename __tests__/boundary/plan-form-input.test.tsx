@@ -127,13 +127,13 @@ describe("plan form", () => {
     expect(stored()[0].name).toBe("​");
   });
 
-  test("B-08 R-CMP-FORM: saving with every row deleted shows 'Add at least one exercise' and calls no service", async () => {
+  test("B-08 R-CMP-FORM R-PLAN-VALIDATE: saving with every row deleted shows the service's 'A plan needs at least one exercise' and calls no service", async () => {
     await openCreateScreen();
     await fireEvent.changeText(screen.getByPlaceholderText("Plan name"), "Push");
     await fireEvent.press(screen.getByLabelText("Delete exercise"));
     const log = recordWrites();
     await pressButton("Save plan");
-    await expectDialog("Add at least one exercise");
+    await expectDialog("A plan needs at least one exercise");
     await pressDialogButton("OK");
     expect(log.writes()).toEqual([]);
   });

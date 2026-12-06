@@ -146,9 +146,12 @@ describe("modifyPlan", () => {
     expect((await getPlanDetail(clone))?.exercises[0].tips).toBe("shared");
   });
 
-  test.failing("SM-11 KB-1 R-PLAN-VALIDATE: an empty list on modify is rejected, and the plan keeps its exercises with no clone", async () => {
+  test("SM-11 R-PLAN-VALIDATE R-LAYER-2: an empty list on modify is rejected, and the plan keeps its exercises with no clone", async () => {
     const id = await createPlan(BASE());
-    await expectRejectedUnchanged(() => modifyPlan(id, { title: "Push", exercises: [] }));
+    await expectRejectedUnchanged(() => modifyPlan(id, { title: "Push", exercises: [] }), "A plan needs at least one exercise");
+    expect(plan(id).hidden).toBe(0);
+    expect(rows(id)).toHaveLength(2);
+    expect(sql("SELECT id FROM WorkoutPlan")).toEqual([{ id }]);
   });
 
   test("SM-12 R-PLAN-VALIDATE: a failed validation on modify leaves the original active and creates no clone", async () => {

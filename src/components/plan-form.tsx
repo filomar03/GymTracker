@@ -88,7 +88,8 @@ export function PlanForm({
 
   const handleSave = useCallback(() => {
     if (exercises.length === 0) {
-      showDialog("Add at least one exercise");
+      // A courtesy check before any service call; the service is the authority.
+      showDialog("A plan needs at least one exercise");
       return;
     }
     const input = draftToPlanInput(title, exercises);
