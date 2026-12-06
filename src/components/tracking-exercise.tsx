@@ -1,4 +1,5 @@
-import { StyleSheet, View } from "react-native";
+import { useEffect, useRef, useState, type ComponentRef } from "react";
+import { Keyboard, StyleSheet, View, type TextInput } from "react-native";
 
 import { Spacing, Type, Radius } from "@/constants/theme";
 import { FilledInput } from "@/components/filled-input";
@@ -84,6 +85,16 @@ export function TrackingExercise({
   onFeedbackClear,
 }: TrackingExerciseProps) {
   const theme = useTheme();
+  // Closing the keyboard (Android back or its hide key) leaves the field
+  // focused: blur it, so the edit ends and is recorded like any other
+  // (R-TRK-13). Listening only while focused.
+  const feedbackRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const [feedbackFocused, setFeedbackFocused] = useState(false);
+  useEffect(() => {
+    if (!feedbackFocused) return;
+    const sub = Keyboard.addListener("keyboardDidHide", () => feedbackRef.current?.blur());
+    return () => sub.remove();
+  }, [feedbackFocused]);
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
       <View style={styles.header}>
@@ -149,9 +160,16 @@ export function TrackingExercise({
 
       <View style={styles.feedbackRow}>
         <FilledInput
+          ref={feedbackRef}
           value={feedback}
           onChangeText={onFeedbackChange}
+          // Every end of an edit records it: focus lost, Enter (which blurs
+          // instead of adding a line break), or the keyboard closed.
           onEndEditing={onFeedbackCommit}
+          onFocus={() => setFeedbackFocused(true)}
+          onBlur={() => setFeedbackFocused(false)}
+          submitBehavior="blurAndSubmit"
+          returnKeyType="done"
           placeholder="Feedback"
           multiline
           editable={!feedbackLocked}

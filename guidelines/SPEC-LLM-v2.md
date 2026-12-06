@@ -434,8 +434,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - Weight per set: R-TRK-4/5/6 (§3.4). Rest timers: R-TRK-7/8/10/11/12 (§3.3),
   displayed per R-CMP-TIMER.
 - R-TRK-13 (feedback): shows the session's feedback (prefilled at start);
-  edits are recorded when editing ends and again on Complete (the field may
-  still be focused); a clear button empties it and records empty; an
+  edits are recorded when editing ends (focus lost, Enter, which ends the
+  edit instead of adding a line break, or the keyboard closed while the
+  field is focused) and again on Complete (the field may still be
+  focused); a clear button empties it and records empty; an
   untouched prefill stays recorded as-is. Once every timer of the exercise
   is consumed (done, ringing or skipped: every set recorded) the field is
   view-only, in the secondary text colour, with no clear button; text typed

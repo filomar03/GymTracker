@@ -1,3 +1,4 @@
+import type { ComponentRef, Ref } from "react";
 import { StyleSheet, TextInput, type TextInputProps } from "react-native";
 
 import { Radius, Size, Spacing, Type } from "@/constants/theme";
@@ -8,6 +9,8 @@ export interface FilledInputProps extends TextInputProps {
   variant?: "body" | "heading";
   /** Fill colour role; `field` suits a field on a card, `backgroundElement` one on the screen. */
   fill?: "field" | "backgroundElement";
+  /** The underlying `TextInput`, e.g. to blur it. */
+  ref?: Ref<ComponentRef<typeof TextInput>>;
 }
 
 /**

@@ -1,5 +1,6 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { useState } from "react";
+import { Keyboard, TextInput } from "react-native";
 
 import { TrackingExercise, type TrackingExerciseProps } from "@/components/tracking-exercise";
 import { renderWithDialogs, slideWeight } from "../../test/render";
@@ -71,6 +72,56 @@ describe("TrackingExercise", () => {
     expect(onFeedbackCommit).not.toHaveBeenCalled();
     await fireEvent(input, "endEditing");
     expect(onFeedbackCommit).toHaveBeenCalledTimes(1);
+  });
+
+  test("C-S05 R-TRK-13: Enter and closing the keyboard each end the edit once; a closed keyboard while not focused does nothing; the listener goes on blur and unmount", async () => {
+    const onFeedbackCommit = jest.fn();
+    // The keyboard-hide listeners the card holds, as the native emitter would.
+    const hides = new Set<() => void>();
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, handler: () => void) => {
+      if (event === "keyboardDidHide") hides.add(handler);
+      return { remove: () => hides.delete(handler) };
+    }) as unknown as typeof Keyboard.addListener);
+    const blur = jest.spyOn(TextInput.prototype, "blur");
+    const hideKeyboard = () => act(async () => [...hides].forEach((hide) => hide()));
+    try {
+      const view = await renderWithDialogs(<TrackingExercise {...props({ onFeedbackCommit })} />);
+      const input = screen.getByPlaceholderText("Feedback");
+      expect(input.props.submitBehavior).toBe("blurAndSubmit");
+      expect(input.props.returnKeyType).toBe("done");
+      expect(input.props.multiline).toBe(true);
+
+      // Not focused: closing the keyboard concerns another field.
+      await hideKeyboard();
+      expect(blur).not.toHaveBeenCalled();
+      expect(onFeedbackCommit).not.toHaveBeenCalled();
+
+      // Focused, then the keyboard closes: the field is blurred, which ends the edit once.
+      await fireEvent(input, "focus");
+      expect(hides.size).toBe(1);
+      await hideKeyboard();
+      expect(blur).toHaveBeenCalledTimes(1);
+      await fireEvent(input, "blur");
+      await fireEvent(input, "endEditing");
+      expect(onFeedbackCommit).toHaveBeenCalledTimes(1);
+      expect(hides.size).toBe(0);
+
+      // Enter submits and blurs natively (blurAndSubmit): one more record, not two.
+      await fireEvent(input, "focus");
+      await fireEvent(input, "submitEditing");
+      expect(onFeedbackCommit).toHaveBeenCalledTimes(1);
+      await fireEvent(input, "blur");
+      await fireEvent(input, "endEditing");
+      expect(onFeedbackCommit).toHaveBeenCalledTimes(2);
+
+      // Unmounting while focused drops the listener.
+      await fireEvent(input, "focus");
+      expect(hides.size).toBe(1);
+      await view.unmount();
+      expect(hides.size).toBe(0);
+    } finally {
+      jest.restoreAllMocks();
+    }
   });
 
   test("C-S05 R-TRK-13: Clear is disabled when empty, and otherwise calls onFeedbackClear", async () => {

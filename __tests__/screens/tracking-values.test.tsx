@@ -1,4 +1,5 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
+import { Keyboard, TextInput } from "react-native";
 
 import { setFeedback, startSession } from "@/services/tracking";
 import { createPlan, modifyPlan } from "@/services/workout";
@@ -469,8 +470,8 @@ describe("feedback once the exercise is done", () => {
   }
   const fields = () => screen.getAllByPlaceholderText("Feedback");
 
-  test("UI-T12 R-TRK-13: skipping an exercise's last timer makes its feedback view-only, without a clear button; the other stays editable", async () => {
-    await twoExercises();
+  test("UI-T12 R-TRK-13: skipping an exercise's last timer makes its feedback view-only, without a clear button, and records the text typed but never submitted; the other stays editable", async () => {
+    const { session } = await twoExercises();
     await fireEvent.changeText(fields()[0], "solid");
     await skip(0);
     expect(fields()[0].props.editable).toBe(true);
@@ -478,6 +479,7 @@ describe("feedback once the exercise is done", () => {
     await skip(0);
     expect(fields()[0].props.editable).toBe(false);
     expect(fields()[0].props.value).toBe("solid");
+    expect(sessionFeedback(session)).toEqual(["solid", null]);
     expect(screen.queryByLabelText("Clear feedback for Bench")).not.toBeOnTheScreen();
     expect(fields()[1].props.editable).toBe(true);
     expect(screen.getByLabelText("Clear feedback for Row")).toBeOnTheScreen();
@@ -507,6 +509,66 @@ describe("feedback once the exercise is done", () => {
     expect(screen.queryByLabelText("Clear feedback for Bench")).not.toBeOnTheScreen();
     expect(fields()[1].props.editable).toBe(true);
     expect(log.writes()).toEqual([]);
+  });
+});
+
+describe("ending a feedback edit", () => {
+  const field = () => screen.getAllByPlaceholderText("Feedback")[0];
+
+  test("UI-T14 R-TRK-13: Enter, a closed keyboard and a lost focus each record the latest text", async () => {
+    const hides = new Set<() => void>();
+    jest.spyOn(Keyboard, "addListener").mockImplementation(((event: string, handler: () => void) => {
+      if (event === "keyboardDidHide") hides.add(handler);
+      return { remove: () => hides.delete(handler) };
+    }) as unknown as typeof Keyboard.addListener);
+    // Blurring natively ends the edit: blur, then endEditing.
+    jest.spyOn(TextInput.prototype, "blur").mockImplementation(() => {});
+    const endEdit = async () => {
+      await fireEvent(field(), "blur");
+      await fireEvent(field(), "endEditing");
+    };
+    try {
+      const { session } = await tracking(1);
+
+      // Enter: blurAndSubmit submits and blurs.
+      await fireEvent(field(), "focus");
+      await fireEvent.changeText(field(), "Felt heavy");
+      await fireEvent(field(), "submitEditing");
+      await endEdit();
+      expect(sessionFeedback(session)).toEqual(["Felt heavy"]);
+
+      // The keyboard closed while focused: the field is blurred.
+      await fireEvent(field(), "focus");
+      await fireEvent.changeText(field(), "Felt light");
+      await act(async () => [...hides].forEach((hide) => hide()));
+      expect(TextInput.prototype.blur).toHaveBeenCalledTimes(1);
+      await endEdit();
+      expect(sessionFeedback(session)).toEqual(["Felt light"]);
+
+      // Focus moved elsewhere.
+      await fireEvent(field(), "focus");
+      await fireEvent.changeText(field(), "Felt fine");
+      await endEdit();
+      expect(sessionFeedback(session)).toEqual(["Felt fine"]);
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  test("UI-T14 R-TRK-13 R-SES-FEEDBACK: a prefilled feedback with a line break shows and stays as it is when not edited", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 1 })] }));
+    await trackSession(plan, { at: "2026-10-01T10:00:00.000Z", feedback: ["Line one\nLine two"] });
+    at(NOW);
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    expect(field().props.value).toBe("Line one\nLine two");
+    // Recorded as-is from the start (R-SES-FEEDBACK), and still after an edit that changed nothing.
+    expect(sessionFeedback(session)).toEqual(["Line one\nLine two"]);
+    await fireEvent(field(), "focus");
+    await fireEvent(field(), "blur");
+    await fireEvent(field(), "endEditing");
+    expect(sessionFeedback(session)).toEqual(["Line one\nLine two"]);
   });
 });
 
