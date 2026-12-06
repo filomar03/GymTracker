@@ -160,8 +160,8 @@ def build(path: str, today: date) -> None:
     for day, title in sorted(schedule):
         plan_id = plan_rows[title][0][0]
         start = datetime.combine(day, time(18, rng.randrange(0, 50)), ROME)
-        bad_day = rng.random() < 0.07
-        minutes = 0.0
+        bad_day = rng.random() < 0.04
+        minutes = rng.uniform(8, 12)  # warm-up
         session_id = db.execute(
             "INSERT INTO Session (workout_id, started_at, ended_at) VALUES (?, ?, NULL)", (plan_id, iso(start))
         ).lastrowid
@@ -170,7 +170,7 @@ def build(path: str, today: date) -> None:
             sess_ex = db.execute(
                 "INSERT INTO SessionExercise (session_id, wk_ex_id, feedback) VALUES (?, ?, ?)", (session_id, wk_id, feedback)
             ).lastrowid
-            top = target(title, name, day) * (0.92 if bad_day else 1) + rng.gauss(0, step * 0.3)
+            top = target(title, name, day) * (0.95 if bad_day else 1) + rng.gauss(0, step * 0.25)
             top = snap(max(top, step), step)
             for set_idx in range(1, sets + 1):
                 done = reps - (rng.random() < 0.25 * set_idx / sets) - (1 if bad_day and set_idx == sets else 0)
@@ -179,7 +179,7 @@ def build(path: str, today: date) -> None:
                     "INSERT INTO SessionSet (sess_ex_id, set_idx, reps, weight) VALUES (?, ?, ?, ?)",
                     (sess_ex, set_idx, max(done, 1), weight),
                 )
-                minutes += (rest + 40) / 60
+                minutes += (rest + 60) / 60
         end = start + timedelta(minutes=minutes + rng.uniform(3, 10))
         db.execute("UPDATE Session SET ended_at = ? WHERE id = ?", (iso(end), session_id))
 
