@@ -254,6 +254,8 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-26** A start of the session in progress after now, or not in the stored form, is rejected and the start is unchanged. *Why:* R-SES-RECORD, R-DB-TIME.
 - **SS-27** `applyReplayChanges` on the session in progress writes a new start with the set and feedback changes; a future start writes none of them; completing afterwards keeps the moved start and the day reads list it on that start's local day. *Why:* R-SES-RECORD, R-SES-COMPLETE, R-SES-DAY.
 - **SS-28** Interleaved inserts (A set 1, B set 1, A set 2) are all stored; an index past the exercise is still refused; `completeSession` then stores only the remaining set with 0 reps, in plan and set order. *Why:* R-SES-RECORD, R-SES-COMPLETE: exercises can be tracked in any order.
+- **SS-29** `unrecordSet` deletes an exercise's last stored set (one DELETE), leaving its other sets, the other exercises, the feedback and the start as they were; the set can be stored again with new values, and after a second un-record the set before it is the last one and can be un-recorded too. *Why:* R-SES-RECORD: the in-place undo of a finished set.
+- **SS-30** `unrecordSet` refuses, writing nothing: an earlier set ("not its last stored set"), an unstored set, an unknown exercise or a non-integer position, an index outside the set count (0, 3, 1.5, NaN), a completed session and a missing one. *Why:* R-SES-RECORD: storage stays gap-free, and completed sessions are corrected through Replay.
 
 ### 3.9 Data from previous sessions (SH) — R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY
 - **SH-01** Each set's seed comes from the most recent completed session that has that set index. *Why:* R-SES-SEED.

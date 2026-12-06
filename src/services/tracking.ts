@@ -15,6 +15,8 @@
  * - A `SessionSet` row exists only once its set was performed: the screen
  *   records it (`recordSet`) when the set's rest timer is consumed, strictly in
  *   order, and completing a session fills the sets still missing with 0 reps.
+ *   The last stored set of an exercise can be un-recorded (`unrecordSet`)
+ *   while the session is in progress, and then stored again.
  *   0 is a recorded weight like any other and counts as history. Weights are
  *   stored rounded to 3 decimals.
  */
@@ -182,6 +184,24 @@ function sessionExerciseSets(sessionId: number): SessionExerciseSets[] {
   }));
 }
 
+/**
+ * The exercise at `position` (1-based) of in-progress session `sessionId`,
+ * with its stored set indexes. Throws on an unknown or completed session, an
+ * unknown exercise, or a `setIdx` outside the exercise's set count.
+ */
+function inProgressExercise(sessionId: number, position: number, setIdx: number): SessionExerciseSets {
+  const session = getRow("Session", sessionId);
+  if (!session) throw new Error(`Session ${sessionId} does not exist`);
+  if (session.ended_at !== null) throw new Error(`Session ${sessionId} is already completed`);
+  const exercises = sessionExerciseSets(sessionId);
+  const exercise = Number.isInteger(position) ? exercises[position - 1] : undefined;
+  if (!exercise) throw new Error(`Session ${sessionId} has no exercise at position ${position}`);
+  if (!Number.isInteger(setIdx) || setIdx < 1 || setIdx > exercise.sets) {
+    throw new Error(`Exercise ${position} has no set ${setIdx} (it has ${exercise.sets})`);
+  }
+  return exercise;
+}
+
 /** Throws unless `reps` is a whole number ≥ 0 and `weight` a finite number ≥ 0. */
 function checkSetValues(reps: number | undefined, weight: number | undefined): void {
   if (reps !== undefined && (!Number.isInteger(reps) || reps < 0)) {
@@ -210,15 +230,7 @@ export function recordSet(
 ): void {
   checkSetValues(reps, weight);
   transaction(() => {
-    const session = getRow("Session", sessionId);
-    if (!session) throw new Error(`Session ${sessionId} does not exist`);
-    if (session.ended_at !== null) throw new Error(`Session ${sessionId} is already completed`);
-    const exercises = sessionExerciseSets(sessionId);
-    const exercise = Number.isInteger(position) ? exercises[position - 1] : undefined;
-    if (!exercise) throw new Error(`Session ${sessionId} has no exercise at position ${position}`);
-    if (!Number.isInteger(setIdx) || setIdx < 1 || setIdx > exercise.sets) {
-      throw new Error(`Exercise ${position} has no set ${setIdx} (it has ${exercise.sets})`);
-    }
+    const exercise = inProgressExercise(sessionId, position, setIdx);
     if (exercise.stored.has(setIdx)) {
       throw new Error(`Set ${setIdx} of exercise ${position} is already stored`);
     }
@@ -233,6 +245,27 @@ export function recordSet(
       reps,
       weight: roundWeight(weight),
     });
+  });
+}
+
+/**
+ * Un-record set `setIdx` (1-based) of the exercise at `position` (1-based)
+ * of an in-progress session: its `SessionSet` row is deleted, so it can be
+ * stored again. Only the exercise's highest stored set qualifies, so storage
+ * stays gap-free (R-SES-RECORD). Throws, writing nothing, on an unknown or
+ * completed session, an unknown exercise, an index outside the exercise's set
+ * count, a set not stored, or a set with a later stored set.
+ */
+export function unrecordSet(sessionId: number, position: number, setIdx: number): void {
+  transaction(() => {
+    const exercise = inProgressExercise(sessionId, position, setIdx);
+    if (!exercise.stored.has(setIdx)) {
+      throw new Error(`Set ${setIdx} of exercise ${position} is not stored`);
+    }
+    if ([...exercise.stored].some((idx) => idx > setIdx)) {
+      throw new Error(`Set ${setIdx} of exercise ${position} is not its last stored set`);
+    }
+    run("DELETE FROM SessionSet WHERE sess_ex_id = ? AND set_idx = ?", [exercise.sessionExerciseId, setIdx]);
   });
 }
 

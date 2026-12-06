@@ -2,14 +2,15 @@
 
 ## 1. Prerequisites
 
-- [ ] 1.1 Check whether `commit-feedback-on-edit-end` is archived (`openspec list --json`; design decision 8). If it is, copy "Feedback field behavior" again from `openspec/specs/session-tracking/spec.md` into this delta, and re-apply only this change's edit: the un-record sentence and "Un-recording unlocks the feedback". If it isn't, change nothing; task 7.3 checks again before archiving. Verify: `openspec validate remove-finished-set-on-hold --strict` passes. If the other change is archived, also check that the delta's block contains "Enter ends the edit".
-- [ ] 1.2 Back up the phone DB to `~/Ai/projects/GymTracker-backups` with a sha256, before installing a build on it. Verify: the backup file and its checksum exist.
+- [x] 1.1 Check whether `commit-feedback-on-edit-end` is archived (`openspec list --json`; design decision 8). If it is, copy "Feedback field behavior" again from `openspec/specs/session-tracking/spec.md` into this delta, and re-apply only this change's edit: the un-record sentence and "Un-recording unlocks the feedback". If it isn't, change nothing; task 7.3 checks again before archiving. Verify: `openspec validate remove-finished-set-on-hold --strict` passes. If the other change is archived, also check that the delta's block contains "Enter ends the edit".
+- [x] 1.2 Back up the phone DB to `~/Ai/projects/GymTracker-backups` with a sha256, before installing a build on it. Verify: the backup file and its checksum exist.
+  - 2026-12-06: the phone was not attached (`adb devices` lists only the emulator), so no build was installed on it and there was nothing to back up. Back it up before the first install of this build on the phone.
 
 ## 2. Service: un-record the last stored set
 
-- [ ] 2.1 Add `unrecordSet(sessionId, position, setIdx)` to `src/services/tracking.ts` (design decision 1): one transaction, the same session, exercise and index checks as `recordSet`, it refuses an unstored set and a set with a later stored set, and it deletes the row by `sess_ex_id` + `set_idx`. Document it in the module header. Verify: `npx tsc --noEmit`.
-- [ ] 2.2 Add catalogue entries SS-29 (deletes the last stored set and it can be stored again with new values; other exercises and feedback unchanged) and SS-30 (refuses an earlier set, an unstored set, a completed or missing session, an unknown exercise or index, writing nothing) to `guidelines/test catalog` §3.8, and their tests in `__tests__/services/tracking-lifecycle.test.ts`. Verify: `npm test -- tracking-lifecycle` passes and `npm run test:coverage` keeps `src/services` at its thresholds.
-- [ ] 2.3 Update R-SES-RECORD in `guidelines/SPEC-LLM-v2.md`: the last stored set of an exercise of the session in progress can be deleted (un-recorded), never an earlier one, never on a completed session. Verify: the text matches the `service-layer` delta.
+- [x] 2.1 Add `unrecordSet(sessionId, position, setIdx)` to `src/services/tracking.ts` (design decision 1): one transaction, the same session, exercise and index checks as `recordSet`, it refuses an unstored set and a set with a later stored set, and it deletes the row by `sess_ex_id` + `set_idx`. Document it in the module header. Verify: `npx tsc --noEmit`.
+- [x] 2.2 Add catalogue entries SS-29 (deletes the last stored set and it can be stored again with new values; other exercises and feedback unchanged) and SS-30 (refuses an earlier set, an unstored set, a completed or missing session, an unknown exercise or index, writing nothing) to `guidelines/test catalog` §3.8, and their tests in `__tests__/services/tracking-lifecycle.test.ts`. Verify: `npm test -- tracking-lifecycle` passes and `npm run test:coverage` keeps `src/services` at its thresholds.
+- [x] 2.3 Update R-SES-RECORD in `guidelines/SPEC-LLM-v2.md`: the last stored set of an exercise of the session in progress can be deleted (un-recorded), never an earlier one, never on a completed session. Verify: the text matches the `service-layer` delta.
 
 ## 3. Eligibility helper
 

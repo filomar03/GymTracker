@@ -161,6 +161,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   exercise's set count is rejected. Other exercises do not matter: exercises
   can be recorded in any order or interleaved. A stored set's reps and
   weight can then be rewritten any number of times (Replay, R-SESS-4).
+  While the session is in progress, the **last** stored set of an exercise
+  (its highest stored index) can be deleted (un-recorded), so it can be
+  stored again; never an earlier one, which would leave a gap, never a set
+  that isn't stored, never on a completed session.
   Feedback can be written any number of times; empty or whitespace-only text is stored as
   empty. The start and end of a **completed** session can be rewritten too;
   a session that does not exist, a value that is not a stored-form instant

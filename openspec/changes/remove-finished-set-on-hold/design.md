@@ -41,7 +41,7 @@
    - This change's own edit: the closing description sentence "When one of the exercise's sets is un-recorded, the field SHALL become editable again, with its clear button, until every timer is consumed again, at which point the text it holds SHALL be recorded again.", and the scenario "Un-recording unlocks the feedback".
    - The other change's edit: the sentence "An edit SHALL be recorded each time it ends: …" (after the clear-button sentence), and five scenarios: "Recorded when focus moves away", "Enter ends the edit", "Closing the keyboard ends the edit", "Every edit is recorded" and "Existing line breaks are kept".
    - The check runs twice. At the start of apply (task 1.1) it merges early. Just before archiving (task 7.3) it runs again, because the other change may have been archived in between. If the other change is already archived: copy the requirement again from `openspec/specs/session-tracking/spec.md` and re-apply only this change's edit. `commit-feedback-on-edit-end` has the mirror rule (its design decision 5), so the order doesn't matter for the spec.
-   - "Holding a running timer resets it" is modified by this change only, so it needs no such check.
+   - "Holding a running timer resets it" was also modified by `rest-timer-final-countdown` (archived 2026-12-06: a short press does nothing only before the final countdown). At apply time this delta's copy was rebuilt from the main spec, keeping that wording, with this change's edit (the haptic pulse, the finished-timer pointer) on top.
 
 ## Risks / Trade-offs
 

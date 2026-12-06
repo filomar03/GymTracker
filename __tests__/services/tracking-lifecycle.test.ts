@@ -4,6 +4,7 @@ import {
   recordSet,
   setFeedback,
   startSession,
+  unrecordSet,
   updateSet,
 } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
@@ -238,6 +239,50 @@ describe("session lifecycle", () => {
       [2, 1, 6, 40],
       [2, 2, 0, 0],
     ]);
+  });
+
+  test("SS-29 R-SES-RECORD: unrecordSet deletes an exercise's last stored set, which can then be stored again with new values; other exercises and the feedback stay", async () => {
+    const { session } = await started();
+    await recordSet(session, 1, 1, 8, 60);
+    await recordSet(session, 1, 2, 7, 62.5);
+    await recordSet(session, 2, 1, 6, 40);
+    await setFeedback(session, 1, "heavy");
+    const startedAt = sessionRow(session).started_at;
+    const log = recordWrites();
+    await unrecordSet(session, 1, 2);
+    expect(log.writes()).toEqual([{ table: "SessionSet", operation: "DELETE", rowId: 2, changed: [] }]);
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 60],
+      [2, 1, 6, 40],
+    ]);
+    expect(sessionFeedback(session)).toEqual(["heavy", null]);
+    expect(sessionRow(session)).toMatchObject({ started_at: startedAt, ended_at: null });
+    // The set is open again, and then the set before it is the last stored one.
+    await recordSet(session, 1, 2, 5, 65);
+    expect(sessionSets(session)).toContainEqual([1, 2, 5, 65]);
+    await unrecordSet(session, 1, 2);
+    await unrecordSet(session, 1, 1);
+    expect(sessionSets(session)).toEqual([[2, 1, 6, 40]]);
+  });
+
+  test("SS-30 R-SES-RECORD: unrecordSet refuses an earlier set, an unstored set, an unknown exercise or index, writing nothing", async () => {
+    const { session } = await started();
+    await recordSet(session, 1, 1, 8, 60);
+    await recordSet(session, 1, 2, 7, 62.5);
+    await expectRejectedUnchanged(() => unrecordSet(session, 1, 1), "Set 1 of exercise 1 is not its last stored set");
+    await expectRejectedUnchanged(() => unrecordSet(session, 2, 1), "Set 1 of exercise 2 is not stored");
+    await expectRejectedUnchanged(() => unrecordSet(session, 3, 1), `Session ${session} has no exercise at position 3`);
+    await expectRejectedUnchanged(() => unrecordSet(session, 1.5, 1), `Session ${session} has no exercise at position 1.5`);
+    for (const setIdx of [0, 3, 1.5, NaN]) {
+      await expectRejectedUnchanged(() => unrecordSet(session, 1, setIdx), `Exercise 1 has no set ${setIdx} (it has 2)`);
+    }
+  });
+
+  test("SS-30 R-SES-RECORD R-SES-COMPLETE: unrecordSet refuses a completed or missing session, writing nothing", async () => {
+    const { session } = await recorded();
+    await completeSession(session);
+    await expectRejectedUnchanged(() => unrecordSet(session, 1, 2), `Session ${session} is already completed`);
+    await expectRejectedUnchanged(() => unrecordSet(999, 1, 1), "Session 999 does not exist");
   });
 
   test("SS-23 R-SES-RECORD: a set already stored is refused and keeps its values", async () => {
