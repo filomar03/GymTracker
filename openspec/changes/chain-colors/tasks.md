@@ -58,4 +58,5 @@ Catalogue ids below are the next free ones at the time of writing. If another ch
 ## 5. Verify
 
 - [x] 5.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test` (`npm run test:coverage` for the thresholds), and report any failure. Verify: all of them pass.
-- [ ] 5.2 On the emulator, in light and dark themes, check that the 7 colours are distinct, that the white day numbers are readable, that today's ring is visible on a coloured day, and that the card circle doesn't crowd long titles. Verify: screenshots reviewed, with any palette tweak written back into design.md.
+- [x] 5.2 On the emulator, in light and dark themes, check that the 7 colours are distinct, that the white day numbers are readable, that today's ring is visible on a coloured day, and that the card circle doesn't crowd long titles. Verify: screenshots reviewed, with any palette tweak written back into design.md.
+  - Done 2026-12-06 on the emulator, light and dark: the 7 colours on December 1-8 are distinct, the white day numbers readable, today's ring visible on a coloured day (dark in light mode, white in dark); a two-line title wraps clear of the card circle. No palette tweak: the values in design.md stand.
