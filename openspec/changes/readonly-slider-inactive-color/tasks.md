@@ -9,4 +9,4 @@
 ## 2. Verify
 
 - [x] 2.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
-- [ ] 2.2 On the emulator (light and dark themes), skip a set while it's shown and step back to it: its thumb and filled track are grey at the same size and position, and an open set's slider is blue. Verify: a screenshot reviewed.
+- [x] 2.2 On the emulator (light and dark themes), skip a set while it's shown and step back to it: its thumb and filled track are grey at the same size and position, and an open set's slider is blue. Verify: a screenshot reviewed.
