@@ -126,6 +126,14 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   has fewer), an even count taking the mean of the two middle durations;
   none when it has none. In-progress sessions and unusable ones (ended
   before they started) never count, nor take one of the 10 places.
+- R-PLAN-COLOR: Every plan chain has a colour slot, **never stored**: the
+  0-based rank, by id, of its root (the plan with no parent) among all roots
+  in the database, hidden ones included. Every version of the chain has its
+  root's slot, so modify-as-clone, renaming, archiving and reactivating
+  never change any slot; only removing a root row (the hard delete of a
+  never-tracked plan, R-PLAN-DEFERRED) shifts the chains after it down one.
+  A plan on a corrupt cycle has no root and no slot. The screens map a slot
+  to a colour of a 7-colour palette, slot mod 7 (R-HOME-2, R-PROG-2).
 
 ---
 
@@ -186,7 +194,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SES-PROGRESS-READS: Day and month reads of sessions (which days of a
   month have sessions; which sessions a day has) consider completed sessions
   only and group by local day (R-SES-DAY), including sessions of archived
-  plan versions.
+  plan versions. The calendar's month read gives each such day its number of
+  sessions and, when it has exactly one, that session's chain colour slot
+  (R-PLAN-COLOR).
 - R-SES-LATEST-IN-WINDOW: For exercise E, plan P and two instants A < B, the
   start time of the most recent **completed** session of any version of P's
   chain with a recorded set of E that started strictly after A and no later

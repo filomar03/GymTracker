@@ -1,5 +1,6 @@
-import { getDaySessions, getSessionDays } from "@/services/tracking";
-import { createPlan, getEstimatedDuration } from "@/services/workout";
+import { chainColorSlots } from "@/services/chain";
+import { getCalendarDays, getDaySessions, getSessionDays } from "@/services/tracking";
+import { createPlan, getEstimatedDuration, modifyPlan } from "@/services/workout";
 
 import { sql } from "../../test/db";
 import { ex, planInput, trackSession } from "../../test/factories";
@@ -196,6 +197,67 @@ describe.each(ZONES)("day and month reads in %s", (zone) => {
       expect(await daySessionIds("2026-10-22")).toEqual([]);
       expect(await getSessionDays(2026, 10)).toEqual(["2026-10-21"]);
     });
+  });
+});
+
+describe("calendar days", () => {
+  test("ST-19 R-PROG-2 R-PLAN-COLOR: local days ascending with their session count, and the chain slot only for a single-session day", async () => {
+    await inRome(async () => {
+      const a = await createPlan(planInput({ title: "A", exercises: [ex("A", { sets: 1 })] }));
+      const b = await createPlan(planInput({ title: "B", exercises: [ex("B", { sets: 1 })] }));
+      // 3 March: one session of B. 4 March: two of A. 5 March: A and B.
+      await trackSession(b, { at: "2026-03-03T10:00:00.000Z" });
+      await trackSession(a, { at: "2026-03-04T08:00:00.000Z" });
+      await trackSession(a, { at: "2026-03-04T18:00:00.000Z" });
+      await trackSession(a, { at: "2026-03-05T08:00:00.000Z" });
+      await trackSession(b, { at: "2026-03-05T18:00:00.000Z" });
+      expect(chainColorSlots().get(b)).toBe(1);
+      expect(await getCalendarDays(2026, 3)).toEqual([
+        { date: "2026-03-03", sessions: 1, colorSlot: 1 },
+        { date: "2026-03-04", sessions: 2 },
+        { date: "2026-03-05", sessions: 2 },
+      ]);
+      // The same days as the plain read.
+      expect((await getCalendarDays(2026, 3)).map((day) => day.date)).toEqual(await getSessionDays(2026, 3));
+    });
+  });
+
+  test("ST-19 R-PROG-2: a session in progress does not count, and a clone's day has its chain's slot", async () => {
+    await inRome(async () => {
+      const first = await createPlan(planInput({ title: "First", exercises: [ex("A", { sets: 1 })] }));
+      const v1 = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 1 })] }));
+      await trackSession(v1, { at: "2026-03-02T10:00:00.000Z" });
+      const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ex("B", { sets: 1 })] }));
+      await trackSession(v2, { at: "2026-03-06T10:00:00.000Z" });
+      // First's session on 6 March is still in progress: only P's counts there.
+      await trackSession(first, { at: "2026-03-06T08:00:00.000Z", end: null });
+      expect(await getCalendarDays(2026, 3)).toEqual([
+        { date: "2026-03-02", sessions: 1, colorSlot: 1 },
+        { date: "2026-03-06", sessions: 1, colorSlot: 1 },
+      ]);
+    });
+  });
+
+  test("ST-19 R-SES-DAY R-SES-PROGRESS-READS: days are grouped at local midnight, in Rome and in Los Angeles", async () => {
+    const plan = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 1 })] }));
+    await trackSession(plan, { at: "2026-10-31T23:30:00.000Z", end: "2026-10-31T23:45:00.000Z" });
+    await trackSession(plan, { at: "2026-11-01T05:00:00.000Z", end: "2026-11-01T05:30:00.000Z" });
+    await inRome(async () => {
+      expect(await getCalendarDays(2026, 11)).toEqual([{ date: "2026-11-01", sessions: 2 }]);
+      expect(await getCalendarDays(2026, 10)).toEqual([]);
+    });
+    await inLosAngeles(async () => {
+      expect(await getCalendarDays(2026, 10)).toEqual([{ date: "2026-10-31", sessions: 2 }]);
+      expect(await getCalendarDays(2026, 11)).toEqual([]);
+    });
+  });
+
+  test.each([-1, 10000, 2026.5, NaN])("ST-19 R-SES-PROGRESS-READS: year %d is rejected", (year) => {
+    expect(() => getCalendarDays(year, 1)).toThrow(`Invalid year: ${year}`);
+  });
+
+  test.each([0, 13, 1.5, NaN])("ST-19 R-SES-PROGRESS-READS: month %d is rejected", (month) => {
+    expect(() => getCalendarDays(2026, month)).toThrow(`Invalid month: ${month} (expected 1-12)`);
   });
 });
 

@@ -43,6 +43,30 @@ export function getChainIds(planId: number): number[] {
   ).map((row) => row.id);
 }
 
+/**
+ * Every plan id mapped to its chain's colour slot (R-PLAN-COLOR): the 0-based
+ * rank, by id, of the chain's root among all roots (plans without a parent,
+ * hidden ones included). Never stored: clones, renames, archiving and
+ * reactivation keep every slot; only removing a root row (a never-tracked
+ * plan's hard delete) shifts the chains after it. Walks down from each root,
+ * so plans on a (corrupt) cycle, which has no root, get no slot.
+ */
+export function chainColorSlots(): Map<number, number> {
+  const rows = all<{ id: number; slot: number }>(
+    `WITH RECURSIVE
+       roots(id, slot) AS (
+         SELECT id, ROW_NUMBER() OVER (ORDER BY id) - 1 FROM WorkoutPlan WHERE parent_id IS NULL
+       ),
+       members(id, slot) AS (
+         SELECT id, slot FROM roots
+         UNION ALL
+         SELECT p.id, m.slot FROM WorkoutPlan p JOIN members m ON p.parent_id = m.id
+       )
+     SELECT id, slot FROM members`,
+  );
+  return new Map(rows.map((row) => [row.id, row.slot]));
+}
+
 /** Sessions recorded on exactly this plan version, oldest first. */
 export function getPlanSessions(planId: number): SessionRow[] {
   return all<SessionRow>(

@@ -8,6 +8,9 @@ import {
   modifyPlan,
 } from "@/services/workout";
 
+import { chainColorSlots } from "@/services/chain";
+
+import { sql } from "../../test/db";
 import { ex, planInput, trackSession } from "../../test/factories";
 import { allowInconsistentDb } from "../../test/invariants";
 import { at } from "../../test/time";
@@ -37,7 +40,7 @@ describe("plan reads", () => {
     const v1 = await createPlan(planInput());
     await trackSession(v1, { at: "2026-10-01T10:00:00.000Z" });
     const v2 = await modifyPlan(v1, planInput({ exercises: [ex("Other")] }));
-    expect(await getActivePlans()).toEqual([{ id: v2, title: "Push" }]);
+    expect(await getActivePlans()).toEqual([{ id: v2, title: "Push", colorSlot: 0 }]);
     expect(await getEstimatedDuration(v1)).toBe(3600);
     expect(await getEstimatedDuration(v2)).toBeNull();
   });
@@ -83,6 +86,53 @@ describe("plan reads", () => {
 
     await trackSession(id, { at: "2026-10-05T10:00:00.000Z", end: null });
     expect(await getEstimatedDuration(id)).toBe(5400);
+  });
+
+  test("SQ-10 R-PLAN-COLOR: a chain's colour slot is its root's rank by id among all roots, clones and gaps included, and cards carry it", async () => {
+    const a1 = await createPlan(planInput({ title: "A" }));
+    const a2 = await modifyPlan(a1, planInput({ title: "A", exercises: [ex("B")] }));
+    const b1 = await createPlan(planInput({ title: "B" }));
+    const b2 = await modifyPlan(b1, planInput({ title: "B", exercises: [ex("C")] }));
+    const c1 = await createPlan(planInput({ title: "C" }));
+    // Roots a1, b1, c1, with clone ids between them.
+    expect([a1, b1, c1]).toEqual([1, 3, 5]);
+    expect(Object.fromEntries(chainColorSlots())).toEqual({ [a1]: 0, [a2]: 0, [b1]: 1, [b2]: 1, [c1]: 2 });
+    const cards = await getActivePlans();
+    expect(Object.fromEntries(cards.map((card) => [card.title, card.colorSlot]))).toEqual({ A: 0, B: 1, C: 2 });
+
+    // A clone keeps its chain's slot, and no other slot moves.
+    const c2 = await modifyPlan(c1, planInput({ title: "C", exercises: [ex("D")] }));
+    expect(chainColorSlots().get(c2)).toBe(2);
+    expect(Object.fromEntries((await getActivePlans()).map((card) => [card.title, card.colorSlot]))).toEqual({ A: 0, B: 1, C: 2 });
+  });
+
+  test("SQ-10 R-PLAN-COLOR R-PLAN-DELETE: a hidden tracked chain keeps its slot; removing a never-tracked root shifts the chains after it", async () => {
+    const a = await createPlan(planInput({ title: "A" }));
+    const b = await createPlan(planInput({ title: "B" }));
+    const c = await createPlan(planInput({ title: "C" }));
+    const d = await createPlan(planInput({ title: "D" }));
+    await trackSession(a, { at: "2026-10-01T10:00:00.000Z" });
+
+    // Tracked: hidden, its root row stays, so nothing shifts.
+    await deletePlan(a);
+    expect(Object.fromEntries(chainColorSlots())).toEqual({ [a]: 0, [b]: 1, [c]: 2, [d]: 3 });
+    expect((await getActivePlans()).map((card) => card.colorSlot)).toEqual([1, 2, 3]);
+
+    // Never tracked: its root row goes, and the later chains move down one.
+    await deletePlan(b);
+    expect(Object.fromEntries(chainColorSlots())).toEqual({ [a]: 0, [c]: 1, [d]: 2 });
+    expect(Object.fromEntries((await getActivePlans()).map((card) => [card.title, card.colorSlot]))).toEqual({ C: 1, D: 2 });
+  });
+
+  test("SQ-10 R-PLAN-COLOR: plans on a corrupt cycle, which has no root, get no slot, and their card falls back to 0", async () => {
+    // Both plans stay active, so each also has a child (R-INV-2).
+    allowInconsistentDb("chain-acyclic", "R-INV-2");
+    const a = await createPlan(planInput({ title: "A" }));
+    const b = await createPlan(planInput({ title: "B" }));
+    sql(`UPDATE WorkoutPlan SET parent_id = ${b} WHERE id = ${a}`);
+    sql(`UPDATE WorkoutPlan SET parent_id = ${a} WHERE id = ${b}`);
+    expect(chainColorSlots().size).toBe(0);
+    expect((await getActivePlans()).map((card) => card.colorSlot)).toEqual([0, 0]);
   });
 
   test("SQ-06 R-VIEW-1 R-VIEW-3: getPlanDetail gives the parent, archived, canReactivateParent and hasChild flags", async () => {

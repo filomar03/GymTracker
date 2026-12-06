@@ -166,6 +166,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SQ-07** `sessionInProgress` returns id, plan id, title and start, also when the plan is hidden. *Why:* the Resume card must survive the plan's archival.
 - **SQ-08** `getSessionReplay` returns plan order, set order and the exact stored values; a missing session gives null. *Why:* Replay is the only way to see recorded data.
 - **SQ-09** A completed session whose `started_at` is in the future (clock set forward) stays first in MRU until another session is newer (characterization). *Why:* MRU uses stored instants, not the order of recording.
+- **SQ-10** `chainColorSlots()` maps every plan to its root's rank by id among all roots (roots 1, 3, 5 with clones between → 0, 1, 2), a clone keeps its chain's slot and moves no other; a tracked chain deleted (hidden) keeps its slot and shifts nothing, a never-tracked root hard-deleted shifts the later chains down one; plans on a corrupt cycle get none; `getActivePlans` cards carry `colorSlot` (0 on a corrupt chain). *Why:* R-PLAN-COLOR: colours are computed, never stored, and stable across edits.
 
 ### 3.6 Deletion, soft vs hard (SD) — R-PLAN-DELETE, R-PLAN-DEFERRED, R-SES-DELETE, R-INV-3
 - **SD-01** A tail with no sessions is hard-deleted with its `WorkoutExercise` rows; `Exercise` rows remain. *Why:* hard-delete branch.
@@ -314,6 +315,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **ST-16** In-progress sessions are excluded from month days and day lists. *Why:* R-PROG-2b.
 - **ST-17** Sessions on 29 Feb 2028 are found. *Why:* leap-day bounds.
 - **ST-18** A session that starts at 23:50 and ends at 00:20 the next day belongs only to its start day. *Why:* R-SES-DAY uses the start.
+- **ST-19** `getCalendarDays(year, month)` gives the local days ascending with their completed-session count, the chain slot only on a single-session day (two sessions of one chain, or of two, give none), the same dates as `getSessionDays`; an in-progress session doesn't count; a clone's day has its chain's slot; days are grouped at local midnight (Rome and Los Angeles); an invalid year or month throws as `getSessionDays` does. *Why:* R-PROG-2, R-SES-PROGRESS-READS, R-PLAN-COLOR.
 
 ### 3.11 Atomicity and random sequences (SA)
 - **SA-01** With `failOn`, each of the following throws and leaves the snapshot unchanged:

@@ -20,6 +20,7 @@ import {
 } from "@/db/repositories";
 import type { PlanExerciseRow, WorkoutPlanRow } from "@/db/types";
 import {
+  chainColorSlots,
   countPlanSessions,
   estimateDurationSeconds,
   getChainIds,
@@ -329,11 +330,14 @@ export function getActivePlans(): PlanCard[] {
      GROUP BY p.id
      ORDER BY lastTrackedAt IS NOT NULL, lastTrackedAt ASC, p.id ASC`,
   );
+  const slots = chainColorSlots();
   return plans.map((plan) => ({
     id: plan.id,
     title: plan.title,
     estimatedDurationSeconds: getEstimatedDuration(plan.id) ?? undefined,
     lastTrackedAt: plan.lastTrackedAt ?? undefined,
+    // Every plan has a root (R-INV); a corrupt chain falls back to slot 0.
+    colorSlot: slots.get(plan.id) ?? 0,
   }));
 }
 

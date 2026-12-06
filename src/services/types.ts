@@ -45,7 +45,7 @@ export interface PlanInput {
 export interface PlanCard {
   id: number;
   title: string;
-  /** Average duration of the plan's completed sessions; absent when it has none. */
+  /** Median duration of the plan's 10 most recent completed sessions; absent when it has none. */
   estimatedDurationSeconds?: number;
   /**
    * (additive) ISO `started_at` of the plan's most recent completed session,
@@ -53,6 +53,11 @@ export interface PlanCard {
    * progress does not count.
    */
   lastTrackedAt?: string;
+  /**
+   * The plan chain's colour slot (R-PLAN-COLOR), never a colour: the screen
+   * maps it to the palette. 0 for a plan on a corrupt chain, which has no root.
+   */
+  colorSlot: number;
 }
 
 /** View / edit screen content. `exercises` are in position order. */
@@ -137,6 +142,16 @@ export interface TrackingState {
 }
 
 /** Day-screen card. */
+/** A day of the progress calendar with completed sessions (R-PROG-2, R-PLAN-COLOR). */
+export interface CalendarDay {
+  /** Local day, `YYYY-MM-DD`. */
+  date: string;
+  /** Completed sessions that started that day (at least 1). */
+  sessions: number;
+  /** The colour slot of its only session's chain; absent with 2 or more sessions (or a corrupt chain). */
+  colorSlot?: number;
+}
+
 export interface SessionSummary {
   id: number;
   workoutTitle: string;

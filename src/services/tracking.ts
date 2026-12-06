@@ -30,9 +30,10 @@ import {
 import type { PlanExerciseRow, SessionSetRow, SessionWithSets } from "@/db/types";
 import { localDateKey, localDayRange, localMonthRange } from "@/utils/date";
 import { sliderRange } from "@/utils/slider";
-import { getChainIds, sessionDurationSeconds } from "./chain";
+import { chainColorSlots, getChainIds, sessionDurationSeconds } from "./chain";
 import { lastFeedbackIn, lastWeightsBySet } from "./history";
 import type {
+  CalendarDay,
   InProgressSession,
   ReplayChanges,
   SessionReplay,
@@ -536,6 +537,17 @@ export function getDaySessions(date: string): SessionSummary[] {
   }));
 }
 
+/** The UTC bounds of local month `month` (1-12) of `year`; throws on an invalid year or month. */
+function validMonthRange(year: number, month: number) {
+  if (!Number.isInteger(year) || year < 0 || year > 9999) {
+    throw new Error(`Invalid year: ${year}`);
+  }
+  if (!Number.isInteger(month) || month < 1 || month > 12) {
+    throw new Error(`Invalid month: ${month} (expected 1-12)`);
+  }
+  return localMonthRange(year, month);
+}
+
 /**
  * The distinct local days (`YYYY-MM-DD`, ascending, device timezone) of
  * calendar month `month` (1-12) of `year` on which at least one completed
@@ -543,13 +555,7 @@ export function getDaySessions(date: string): SessionSummary[] {
  * progress does not count. Throws on an invalid year or month.
  */
 export function getSessionDays(year: number, month: number): string[] {
-  if (!Number.isInteger(year) || year < 0 || year > 9999) {
-    throw new Error(`Invalid year: ${year}`);
-  }
-  if (!Number.isInteger(month) || month < 1 || month > 12) {
-    throw new Error(`Invalid month: ${month} (expected 1-12)`);
-  }
-  const range = localMonthRange(year, month);
+  const range = validMonthRange(year, month);
   const rows = all<{ started_at: string }>(
     `SELECT started_at
      FROM Session
@@ -558,6 +564,36 @@ export function getSessionDays(year: number, month: number): string[] {
     [range.start, range.end],
   );
   return [...new Set(rows.map((row) => localDateKey(row.started_at)))].sort();
+}
+
+/**
+ * The local days of calendar month `month` (1-12) of `year` on which at least
+ * one completed session started, ascending, each with its number of such
+ * sessions and, when it has exactly one, that session's chain colour slot
+ * (R-PLAN-COLOR). A session in progress does not count. Throws on an invalid
+ * year or month, as {@link getSessionDays}.
+ */
+export function getCalendarDays(year: number, month: number): CalendarDay[] {
+  const range = validMonthRange(year, month);
+  const rows = all<{ started_at: string; workout_id: number }>(
+    `SELECT started_at, workout_id
+     FROM Session
+     WHERE started_at >= ? AND started_at < ?
+       AND ended_at IS NOT NULL`,
+    [range.start, range.end],
+  );
+  // Days are local, so they are grouped here, not in SQL.
+  const byDay = new Map<string, number[]>();
+  for (const row of rows) {
+    const day = localDateKey(row.started_at);
+    byDay.set(day, [...(byDay.get(day) ?? []), row.workout_id]);
+  }
+  const slots = chainColorSlots();
+  return [...byDay.keys()].sort().map((date): CalendarDay => {
+    const plans = byDay.get(date)!;
+    const slot = plans.length === 1 ? slots.get(plans[0]) : undefined;
+    return { date, sessions: plans.length, ...(slot !== undefined && { colorSlot: slot }) };
+  });
 }
 
 /**
