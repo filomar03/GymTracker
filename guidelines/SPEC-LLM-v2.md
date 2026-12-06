@@ -663,8 +663,9 @@ header says `"In progress"`.
 
 - R-CMP-GRAPH-1 (data): x = session start time (R-CMP-GRAPH-10), oldest
   first, first and last plotted date labelled (whatever the chosen period).
-  Per session two points: **blue** the average and **red** the heaviest
-  weight of its sets (0 weights count). A legend names only "Average" (blue)
+  Per session two points: **blue** the average weight of its sets weighted
+  by reps (Σ weight × reps / Σ reps; 0 weights count) and **red** the
+  heaviest weight of its sets. A legend names only "Average" (blue)
   and "Heaviest" (red). Every completed session of the exercise across the
   whole chain that started inside the graph's window (R-SESS-3) is plotted,
   including sessions newer than the opened one. A graph has at least two

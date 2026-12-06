@@ -115,15 +115,15 @@ describe("tooltip placement", () => {
 });
 
 describe("aggregateHistory", () => {
-  const point = (planVersionId: number, date: string, weight: number, setIdx = 1): ExerciseProgressPoint => ({
+  const point = (planVersionId: number, date: string, weight: number, setIdx = 1, reps = 8): ExerciseProgressPoint => ({
     planVersionId,
     date,
     setIdx,
-    reps: 8,
+    reps,
     weight,
   });
 
-  test("U-16 R-CMP-GRAPH-1: one point per version@start, with a running average, the max and the own flag", () => {
+  test("U-16 R-CMP-GRAPH-1: one point per version@start, with a rep-weighted average, the max and the own flag", () => {
     expect(
       aggregateHistory(
         [
@@ -141,10 +141,29 @@ describe("aggregateHistory", () => {
     expect(aggregateHistory([], 1)).toEqual([]);
   });
 
+  test("U-16 R-CMP-GRAPH-1: the average is weighted by reps", () => {
+    const [session] = aggregateHistory(
+      [
+        point(1, "2026-01-01T10:00:00.000Z", 100, 1, 10),
+        point(1, "2026-01-01T10:00:00.000Z", 100, 2, 10),
+        point(1, "2026-01-01T10:00:00.000Z", 120, 3, 2),
+      ],
+      1,
+    );
+    expect(session.average).toBeCloseTo(2240 / 22);
+    expect(session.max).toBe(120);
+  });
+
   test("U-16 R-CMP-GRAPH-1: 0 weights count", () => {
     expect(
       aggregateHistory([point(1, "2026-01-01T10:00:00.000Z", 0), point(1, "2026-01-01T10:00:00.000Z", 10, 2)], 1),
     ).toEqual([{ date: "2026-01-01T10:00:00.000Z", average: 5, max: 10, own: true }]);
+    expect(
+      aggregateHistory(
+        [point(1, "2026-01-01T10:00:00.000Z", 0, 1, 12), point(1, "2026-01-01T10:00:00.000Z", 20, 2, 4)],
+        1,
+      ),
+    ).toEqual([{ date: "2026-01-01T10:00:00.000Z", average: 5, max: 20, own: true }]);
   });
 
   test("U-16 R-CMP-GRAPH-1: two sessions on one version with an identical start merge (characterization)", () => {

@@ -434,7 +434,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - a 2-tooltip stack has the stacked height
 
   *Why:* R-CMP-GRAPH-7 "entirely inside the plot area".
-- **U-16** `aggregateHistory`: one point per `version@start`, a running average, the max, the `own` flag, 0 weights counted. Two sessions on the same version with an identical `started_at` merge (characterization, a trap for tests). *Why:* R-CMP-GRAPH-1.
+- **U-16** `aggregateHistory`: one point per `version@start`, a rep-weighted average, Σ weight × reps / Σ reps (100 × 10, 100 × 10 and 120 × 2 give 2240 / 22; 0 × 12 and 20 × 4 give 5), the max, the `own` flag, 0 weights counted. Two sessions on the same version with an identical `started_at` merge (characterization, a trap for tests). *Why:* R-CMP-GRAPH-1.
 - **U-17** `monthGrid`:
   - leading blanks with Monday first
   - a month starting on Monday (no blanks) and on Sunday (6 blanks)
