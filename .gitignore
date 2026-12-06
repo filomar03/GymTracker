@@ -52,3 +52,6 @@ example
 modules/*/android/build/
 
 .claude/
+
+# generated test databases (scripts/make-test-db.py)
+test-data/
