@@ -70,7 +70,7 @@ Every set, including the last set of each exercise, SHALL have a rest timer, and
 ### Requirement: Rest timer controls
 Rest timers SHALL run in order within each exercise (sets in order); exercises SHALL NOT wait for one another, so they can be tracked in any order or interleaved. Each timer SHALL be started by the user and SHALL offer a skip control. A timer SHALL be startable or skippable only when it has not been started or skipped, no timer of the session is running or ringing, and every earlier timer of the same exercise has finished or been skipped. A running timer SHALL show its remaining time and a bar that fills from left to right as the rest elapses (empty before the timer starts). Skipping a timer SHALL complete its set without running the timer.
 
-On reaching zero a timer SHALL start ringing: its set is completed, the device SHALL vibrate in a repeating pattern (no sound), and the timer SHALL show a stop control in place of its start control. Ringing SHALL end when the user presses the stop control, when the user presses the volume-down button (on Android, without changing the volume), or when the app leaves the foreground (for example when the power button turns the screen off) or the tracking screen is left. A timer that reached zero while the app was away SHALL be finished without ringing. A finished or skipped timer SHALL show a full bar styled as exhausted and SHALL NOT be startable again.
+On reaching zero a timer SHALL start ringing: its set is completed, the device SHALL vibrate in a repeating pattern (no sound), and the timer SHALL show a stop control in place of its start control. Ringing SHALL end when the user presses the stop control, when the user presses the volume-down button (on Android, without changing the volume), or when the app leaves the foreground (for example when the power button turns the screen off) or the tracking screen is left. A timer that reached zero while the app was away SHALL be finished without ringing. A finished or skipped timer SHALL show a full bar styled as exhausted and SHALL NOT be startable again, unless its set is un-recorded (see "Holding a finished timer un-records its set").
 
 #### Scenario: Later timer is locked until earlier ones are finished or skipped
 - **WHEN** the timer of set 1 of the first exercise has neither finished nor been skipped
@@ -101,7 +101,7 @@ On reaching zero a timer SHALL start ringing: its set is completed, the device S
 - **THEN** the ringing stops and, on return, the timer shows as exhausted
 
 ### Requirement: Feedback field behavior
-Each exercise's feedback field SHALL show the session's feedback (prefilled from the chain's last session), SHALL record the user's edits, and SHALL offer a clear button that empties and records the field as empty. An edit SHALL be recorded each time it ends: when the field loses focus, when the user presses Enter (which ends the edit and closes the keyboard instead of inserting a line break), and when the keyboard is closed while the field is focused. An untouched prefilled value SHALL remain recorded as-is. Once every timer of the exercise is consumed (finished, ringing or skipped, so every set is recorded), the field SHALL be view-only: it SHALL show the feedback without accepting input, and the clear button SHALL NOT be offered. Text typed until that moment SHALL be recorded. This includes resuming a session whose exercise is already fully recorded.
+Each exercise's feedback field SHALL show the session's feedback (prefilled from the chain's last session), SHALL record the user's edits, and SHALL offer a clear button that empties and records the field as empty. An edit SHALL be recorded each time it ends: when the field loses focus, when the user presses Enter (which ends the edit and closes the keyboard instead of inserting a line break), and when the keyboard is closed while the field is focused. An untouched prefilled value SHALL remain recorded as-is. Once every timer of the exercise is consumed (finished, ringing or skipped, so every set is recorded), the field SHALL be view-only: it SHALL show the feedback without accepting input, and the clear button SHALL NOT be offered. Text typed until that moment SHALL be recorded. This includes resuming a session whose exercise is already fully recorded. When one of the exercise's sets is un-recorded, the field SHALL become editable again, with its clear button, until every timer is consumed again, at which point the text it holds SHALL be recorded again.
 
 #### Scenario: Clearing feedback
 - **WHEN** the user taps the clear button of a prefilled feedback field
@@ -138,6 +138,10 @@ Each exercise's feedback field SHALL show the session's feedback (prefilled from
 #### Scenario: Locked after resuming
 - **WHEN** the user resumes a session in which every set of an exercise is recorded
 - **THEN** that exercise's feedback field is view-only
+
+#### Scenario: Un-recording unlocks the feedback
+- **WHEN** every set of an exercise is recorded, its feedback is view-only, and the user un-records its last set by holding the set's badge
+- **THEN** the feedback field accepts input and offers its clear button; when that set's timer is consumed again, the text the field holds is recorded and the field is view-only again
 
 ### Requirement: Completing from the tracking screen
 The tracking screen's complete action SHALL ask for confirmation when any set has no recorded row, stating how many; without confirmation nothing SHALL change. On completion (directly, or after confirmation) the screen SHALL end the session and return the user to the home screen. Completing SHALL record every set that has no row, in order, with 0 reps and the weight currently shown for it (its seed when untouched, else 0), so unrecorded sets are never left in the middle of recorded ones. A set whose timer is idle or still running at that moment has no row: it SHALL be counted in the confirmation and recorded with 0 reps, as a skipped set.
@@ -291,15 +295,15 @@ When a set's rest timer reaches zero and rings, the block of its exercise SHALL 
 - **THEN** the block slides to set 1 with its stop control visible, and once the alarm is stopped it slides to set 2
 
 ### Requirement: Holding a running timer resets it
-Holding the badge of a running timer for one second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing before the timer's final countdown (during it, a tap ends the rest, see "A running timer can be ended in its last seconds"). The badge of a finished or skipped timer, and a ringing timer, SHALL NOT react to holding.
+Holding the badge of a running timer for one second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing before the timer's final countdown (during it, a tap ends the rest, see "A running timer can be ended in its last seconds"). The reset SHALL be confirmed by a short haptic pulse at the moment it takes effect. A ringing timer SHALL NOT react to holding; a finished or skipped timer reacts only as described in "Holding a finished timer un-records its set".
 
 #### Scenario: Reset a running timer
 - **WHEN** set 2's timer is running and the user holds its badge for one second
-- **THEN** set 2's timer shows its start and skip controls with an empty bar and the full rest time, set 2 is not recorded, and its reps and weight are still editable
+- **THEN** set 2's timer shows its start and skip controls with an empty bar and the full rest time, set 2 is not recorded, its reps and weight are still editable, and the device gives a haptic pulse
 
 #### Scenario: Short press does nothing
 - **WHEN** the user taps the badge of a running timer before its final countdown
-- **THEN** the timer keeps running
+- **THEN** the timer keeps running and the device gives no haptic pulse
 
 #### Scenario: Another timer can start after a reset
 - **WHEN** a timer of exercise A is reset by holding its badge
@@ -477,3 +481,49 @@ While a rest timer runs, its bar SHALL be filled to the time elapsed since it st
 #### Scenario: Reopened screen
 - **WHEN** the user leaves the tracking screen while a 60 s timer runs and reopens it 20 s later
 - **THEN** the bar is one third full
+
+### Requirement: Holding a finished timer un-records its set
+Holding the badge of a finished or skipped timer for one second SHALL un-record its set, when that set is the last recorded set of its exercise and no later timer of the exercise is running or ringing. The set's recorded reps and weight SHALL be removed, its timer SHALL return to the not-started state, and the set SHALL be editable again, showing the reps and weight it was recorded with. The exercise's set count does not change. No confirmation SHALL be asked.
+
+#### Scenario: Un-record a skipped set
+- **WHEN** sets 1 and 2 of an exercise are recorded (set 2 skipped with 8 reps at 60), set 3's timer is not started, and the user holds set 2's badge for one second
+- **THEN** set 2 is no longer recorded, its timer shows its start and skip controls with an empty bar and the full rest time, and its reps (8) and weight (60) are shown and editable
+
+#### Scenario: Un-record a done set
+- **WHEN** the last recorded set of an exercise finished by reaching zero and its alarm was stopped, and the user holds its "Done" badge for one second
+- **THEN** that set is no longer recorded and its timer is startable again under the usual order rules
+
+#### Scenario: Earlier finished set does not react
+- **WHEN** sets 1 and 2 of an exercise are recorded and the user holds set 1's badge
+- **THEN** nothing changes and set 1 stays recorded
+
+#### Scenario: Not while the next timer runs
+- **WHEN** set 1 is recorded, set 2's timer is running, and the user holds set 1's badge
+- **THEN** nothing changes: set 1 stays recorded and set 2's timer keeps running
+
+#### Scenario: Ringing timer does not react
+- **WHEN** a timer is ringing and the user holds its stop control
+- **THEN** its set is not un-recorded
+
+#### Scenario: Short press does nothing
+- **WHEN** the user taps the badge of the last recorded set
+- **THEN** the set stays recorded and the device gives no haptic pulse
+
+#### Scenario: Card and other exercises stay put
+- **WHEN** the user un-records a set
+- **THEN** the exercise's card keeps showing that set, the screen does not scroll, and no other exercise's set or timer changes
+
+#### Scenario: Un-recorded set is open after resuming
+- **WHEN** the user un-records a set, leaves the tracking screen and returns
+- **THEN** the set is open, its timer is startable when nothing else runs, and it shows its seed like any other unrecorded set
+
+### Requirement: Un-recording gives haptic feedback
+Un-recording a set by holding its badge SHALL be confirmed by a short haptic pulse at the moment it takes effect. A hold that does not un-record a set SHALL NOT give a pulse. When the device cannot give haptic feedback, the action SHALL still take effect.
+
+#### Scenario: Pulse on un-record
+- **WHEN** the user holds the badge of the last recorded set of an exercise for one second
+- **THEN** the device gives a haptic pulse as the set is un-recorded
+
+#### Scenario: Haptics unavailable
+- **WHEN** the device has haptic feedback turned off or unsupported and the user un-records a set or resets a running timer
+- **THEN** the set is un-recorded or the timer reset as usual

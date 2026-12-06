@@ -58,6 +58,39 @@ Each exercise's feedback field SHALL show the session's feedback (prefilled from
 - **WHEN** every set of an exercise is recorded, its feedback is view-only, and the user un-records its last set by holding the set's badge
 - **THEN** the feedback field accepts input and offers its clear button; when that set's timer is consumed again, the text the field holds is recorded and the field is view-only again
 
+### Requirement: Rest timer controls
+Rest timers SHALL run in order within each exercise (sets in order); exercises SHALL NOT wait for one another, so they can be tracked in any order or interleaved. Each timer SHALL be started by the user and SHALL offer a skip control. A timer SHALL be startable or skippable only when it has not been started or skipped, no timer of the session is running or ringing, and every earlier timer of the same exercise has finished or been skipped. A running timer SHALL show its remaining time and a bar that fills from left to right as the rest elapses (empty before the timer starts). Skipping a timer SHALL complete its set without running the timer.
+
+On reaching zero a timer SHALL start ringing: its set is completed, the device SHALL vibrate in a repeating pattern (no sound), and the timer SHALL show a stop control in place of its start control. Ringing SHALL end when the user presses the stop control, when the user presses the volume-down button (on Android, without changing the volume), or when the app leaves the foreground (for example when the power button turns the screen off) or the tracking screen is left. A timer that reached zero while the app was away SHALL be finished without ringing. A finished or skipped timer SHALL show a full bar styled as exhausted and SHALL NOT be startable again, unless its set is un-recorded (see "Holding a finished timer un-records its set").
+
+#### Scenario: Later timer is locked until earlier ones are finished or skipped
+- **WHEN** the timer of set 1 of the first exercise has neither finished nor been skipped
+- **THEN** the start and skip controls of the first exercise's later timers are disabled, and set 1 of the second exercise can be started or skipped
+
+#### Scenario: Only one timer at a time
+- **WHEN** a timer is running or ringing
+- **THEN** no other timer of the session, in any exercise, can be started or skipped
+
+#### Scenario: Skipping unlocks the next timer
+- **WHEN** the user skips set 1's timer
+- **THEN** set 1 is completed with its displayed reps and weight, its timer shows as exhausted, and set 2's timer becomes startable
+
+#### Scenario: Interleaving exercises
+- **WHEN** the user skips set 1 of exercise A, then skips set 1 of exercise B, then starts set 2 of exercise A
+- **THEN** both set 1s are recorded, set 2 of A is running, and set 2 of B stays startable once A's timer is over
+
+#### Scenario: Timer end rings until stopped
+- **WHEN** a running timer reaches zero
+- **THEN** its bar is full, a stop control is shown, and the device vibrates repeatedly until the user presses stop, after which the timer shows as exhausted and cannot be started again
+
+#### Scenario: Volume-down stops the alarm
+- **WHEN** a timer is ringing on Android and the user presses the volume-down button
+- **THEN** the ringing stops, the timer shows as exhausted, and the device volume is unchanged
+
+#### Scenario: Screen off stops the alarm
+- **WHEN** a timer is ringing and the user presses the power button
+- **THEN** the ringing stops and, on return, the timer shows as exhausted
+
 ## ADDED Requirements
 
 ### Requirement: Holding a finished timer un-records its set
