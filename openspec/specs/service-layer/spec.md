@@ -237,7 +237,7 @@ The service reads that list the days of a month with sessions and the sessions o
 - **THEN** it belongs to that day, not to the next one
 
 ### Requirement: Rewriting a completed session's dates
-The service layer SHALL offer a write that sets the start and end instants of a completed session. It SHALL reject, writing nothing, a session that does not exist, a session in progress, an instant that is not a valid ISO-8601 instant, an end before the start, and an end after the current time. A replay edit that carries a start or end SHALL apply it together with its set and feedback changes. Changing the start SHALL move the session to the local calendar day of the new start in every date-based read.
+The service layer SHALL offer a write that sets the start and end instants of a completed session. It SHALL reject, writing nothing, a session that does not exist, an instant that is not a valid ISO-8601 instant, an end before the start, and an end after the current time. For the session in progress it SHALL follow "Rewriting the start of the session in progress" instead. A replay edit that carries a start or end SHALL apply it together with its set and feedback changes. Changing the start SHALL move the session to the local calendar day of the new start in every date-based read.
 
 #### Scenario: Valid rewrite
 - **WHEN** the dates of a completed session are set to a start and a later end in the past
@@ -248,8 +248,8 @@ The service layer SHALL offer a write that sets the start and end instants of a 
 - **THEN** the call fails and the stored start and end are unchanged
 
 #### Scenario: In-progress session rejected
-- **WHEN** the dates of the session in progress are rewritten
-- **THEN** the call fails and the session stays in progress
+- **WHEN** an end is written for the session in progress, alone or with a start
+- **THEN** the call fails, nothing is written, and the session stays in progress
 
 #### Scenario: Future end rejected
 - **WHEN** the end given is after the current time
@@ -304,7 +304,7 @@ The service layer SHALL offer a read that returns the stored slider step of the 
 - **THEN** nothing is returned
 
 ### Requirement: Sets are inserted in order
-The service SHALL offer a write that inserts the next set of an in-progress session, given the exercise position, the set index, reps (an integer of 0 or more) and weight (a finite number of 0 or more, stored to three decimals). It SHALL accept a set only when every earlier set of the session (earlier sets of the same exercise, then all sets of earlier exercises) is already stored, and only for an index within the exercise's set count; otherwise it SHALL fail and write nothing. Storing a set that already exists SHALL fail.
+The service SHALL offer a write that inserts the next set of an exercise of an in-progress session, given the exercise position, the set index, reps (an integer of 0 or more) and weight (a finite number of 0 or more, stored to three decimals). It SHALL accept a set only when every earlier set of the same exercise is already stored, and only for an index within the exercise's set count; otherwise it SHALL fail and write nothing. Sets of other exercises SHALL NOT matter: exercises can be recorded in any order or interleaved. Storing a set that already exists SHALL fail.
 
 #### Scenario: Next set is accepted
 - **WHEN** set 1 of the first exercise is stored and set 2 is inserted with 8 reps and 60
@@ -316,7 +316,11 @@ The service SHALL offer a write that inserts the next set of an in-progress sess
 
 #### Scenario: Earlier exercise first
 - **WHEN** the first exercise has an unstored set and the second exercise's set 1 is inserted
-- **THEN** the call fails and nothing is stored
+- **THEN** set 1 of the second exercise is stored, and the first exercise's sets are unchanged
+
+#### Scenario: Interleaved exercises
+- **WHEN** set 1 of exercise 1, set 1 of exercise 2 and set 2 of exercise 1 are inserted in that order
+- **THEN** all three are stored, and completing the session then stores only the remaining sets with 0 reps
 
 #### Scenario: Duplicate refused
 - **WHEN** set 1 is already stored and set 1 is inserted again
@@ -339,3 +343,26 @@ The tracking state SHALL tell, for every set, whether it is stored, with its sto
 #### Scenario: Stored flag
 - **WHEN** the tracking state is read for a session with sets 1 and 2 of an exercise stored
 - **THEN** those two sets are reported stored with their values and the others are reported unstored with their seed and target reps
+
+### Requirement: Rewriting the start of the session in progress
+The date write SHALL accept a new start for the session in progress when the start is a valid stored-form instant no later than the current time, and SHALL leave its end null. It SHALL reject, writing nothing, an end for it and a start after the current time. Only completing a session SHALL set its end. The new start SHALL be what every later read of the session returns: the in-progress session read, tracking state and, once completed, the day reads.
+
+#### Scenario: Start of the session in progress rewritten
+- **WHEN** the start of the session in progress is set to an instant 20 minutes before now
+- **THEN** reading the in-progress session returns that start, its end is still null, and it is still the session in progress
+
+#### Scenario: Future start rejected
+- **WHEN** the start of the session in progress is set to an instant after the current time
+- **THEN** the call fails and the stored start is unchanged
+
+#### Scenario: Replay edit of the session in progress
+- **WHEN** a replay edit of the session in progress carries a new start together with a changed set and feedback
+- **THEN** all three are written and the session stays in progress
+
+#### Scenario: Rejected start writes nothing else
+- **WHEN** a replay edit of the session in progress carries a start after the current time together with a changed set
+- **THEN** the call fails and neither the start nor the set is written
+
+#### Scenario: Completing keeps the rewritten start
+- **WHEN** the start of the session in progress was moved to yesterday and the session is then completed
+- **THEN** the session ends now, keeps yesterday's start, and the day reads list it on yesterday's local day

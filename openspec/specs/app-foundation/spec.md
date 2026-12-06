@@ -21,7 +21,7 @@ The application SHALL start without error and SHALL present a navigable route st
 - **THEN** a screen renders for that route (stub content is acceptable) and back navigation returns to the previous screen
 
 ### Requirement: Home screen lists active plans
-The home screen (Workouts tab) SHALL display all active plans as cards sorted with the longest-untracked plan first: plans with no completed session come first, then plans by the start date of their most recent completed session, oldest first, and each card SHALL show the plan title, the date the plan was last tracked (or "Never tracked" when it has no completed session), and its estimated workout duration (or "No duration estimate" when it has no completed session). Only completed sessions SHALL count: a session still in progress SHALL NOT affect a plan's MRU position, its last tracked date, or its duration estimate. The last tracked date SHALL be the start date of the plan's most recent completed session, the same session that determines its MRU position. The Workouts tab's app bar SHALL show the title "Workout plans" and a create action rendered as a "+" symbol; tapping it SHALL open plan creation. The visible text inside the screen SHALL not repeat the word "workout". When there are no active plans, the screen SHALL show a vertically centered empty state whose text ("No plans yet.") and create button prompt plan creation.
+The home screen (Workouts tab) SHALL display all active plans as cards sorted with the longest-untracked plan first: plans with no completed session come first, then plans by the start date of their most recent completed session, oldest first, and each card SHALL show the plan title, the date the plan was last tracked (or "Never tracked" when it has no completed session), and its estimated workout duration written as "N min estimated duration" (or "No duration estimate" when it has no completed session). Only completed sessions SHALL count: a session still in progress SHALL NOT affect a plan's MRU position, its last tracked date, or its duration estimate. The last tracked date SHALL be the start date of the plan's most recent completed session, the same session that determines its MRU position. The Workouts tab's app bar SHALL show the title "Workout plans" and no create action. The list SHALL end with an empty "new plan" card, always last, showing only a centred plus symbol and labelled "Create plan"; tapping it SHALL open plan creation and holding it SHALL do nothing. The visible text inside the screen SHALL not repeat the word "workout". When there are no active plans, the screen SHALL show a vertically centered empty state whose text ("No plans yet.") and create button prompt plan creation; the new-plan card is not shown then.
 
 #### Scenario: Cards are listed least-recently-tracked first
 - **WHEN** the home screen is displayed with several active plans, some with completed sessions
@@ -45,15 +45,27 @@ The home screen (Workouts tab) SHALL display all active plans as cards sorted wi
 
 #### Scenario: App bar is titled "Workout plans"
 - **WHEN** the home screen is displayed
-- **THEN** the app bar shows the title "Workout plans" and a "+" create action, and no visible text inside the screen repeats the word "workout"
+- **THEN** the app bar shows the title "Workout plans" and no create action, and no visible text inside the screen repeats the word "workout"
 
 #### Scenario: App-bar create action opens plan creation
-- **WHEN** the user taps the "+" create action in the app bar
+- **WHEN** the user taps the create control, which is now the new-plan card at the end of the list rather than a "+" in the app bar
 - **THEN** the plan creation screen is shown
+
+#### Scenario: Estimated duration wording
+- **WHEN** an active plan's estimate is 12 minutes
+- **THEN** its card shows "12 min estimated duration"
+
+#### Scenario: New-plan card is last and opens plan creation
+- **WHEN** the home screen lists active plans and the user taps the empty card at the end of the list
+- **THEN** the plan creation screen is shown, and the card shows only a plus symbol
+
+#### Scenario: Holding the new-plan card does nothing
+- **WHEN** the user holds the new-plan card
+- **THEN** no menu or dialog opens and no screen changes
 
 #### Scenario: Empty state when no active plans
 - **WHEN** no active plans exist
-- **THEN** the screen shows a vertically centered empty state with the text "No plans yet." and a create button, neither of which contains the word "workout"
+- **THEN** the screen shows a vertically centered empty state with the text "No plans yet." and a create button, neither of which contains the word "workout", and no new-plan card
 
 ### Requirement: Home screen starts tracking from a card
 Tapping a plan card SHALL start tracking that plan: a session for the plan is created and the tracking screen is shown. No new session SHALL be started while a session is in progress.
@@ -67,7 +79,7 @@ Tapping a plan card SHALL start tracking that plan: a session for the plan is cr
 - **THEN** a choice to resume, complete, or discard the in-progress session is presented and no new session is started
 
 ### Requirement: Home screen resolves an in-progress session
-While a session is in progress, the home screen and the Progress calendar screen SHALL each show the same compact card titled "Resume", distinct from the plan cards and pinned at the bottom of the screen outside the scrolling content with a clear separation from it, naming the plan being tracked and the time the session was started. The card SHALL be absent when no session is in progress. The card is an addition: it SHALL NOT hide, replace, move, or alter the plan card of the plan being tracked. Tapping the card SHALL open the in-progress session on the tracking screen. Holding the card, or tapping a plan card, SHALL present a choice to resume, complete, or discard the session; resuming SHALL open the session on the tracking screen, completing SHALL end it, and discarding SHALL, after confirmation, remove the session and its recorded data. The choice SHALL NOT be presented automatically when the app starts or the screen gains focus.
+While a session is in progress, the home screen and the Progress calendar screen SHALL each show the same compact card titled "Resume", distinct from the plan cards and pinned at the bottom of the screen outside the scrolling content with a clear separation from it, naming the plan being tracked and the time the session was started. The card SHALL be absent when no session is in progress. The card is an addition: it SHALL NOT hide, replace, move, or alter the plan card of the plan being tracked. Tapping the card SHALL open the in-progress session on the tracking screen. Holding the card, or tapping a plan card, SHALL present a choice to resume, complete, or discard the session; resuming SHALL open the session on the tracking screen, completing SHALL end it, and discarding SHALL, after confirmation, remove the session and its recorded data. The choice presented by holding the card SHALL also offer Edit, which opens the session's detail screen; the choice presented by tapping a plan card SHALL NOT. The choice SHALL NOT be presented automatically when the app starts or the screen gains focus.
 
 #### Scenario: Card shown while a session is in progress
 - **WHEN** a session of plan "Push day" is in progress and the home screen is shown
@@ -87,7 +99,7 @@ While a session is in progress, the home screen and the Progress calendar screen
 
 #### Scenario: Startup offers resume/complete/discard
 - **WHEN** the app is launched while a session is in progress
-- **THEN** the home screen shows the "Resume" card, which offers resume by tap and complete/discard by hold, and no choice is presented automatically
+- **THEN** the home screen shows the "Resume" card, which offers resume by tap and edit/complete/discard by hold, and no choice is presented automatically
 
 #### Scenario: Resume continues the existing session
 - **WHEN** the user taps the "Resume" card, or chooses resume in the presented choice
@@ -95,7 +107,15 @@ While a session is in progress, the home screen and the Progress calendar screen
 
 #### Scenario: Hold shows the choice
 - **WHEN** the user holds the "Resume" card
-- **THEN** the choice to resume, complete, or discard the in-progress session is presented, the same one shown when a plan card is tapped during a session
+- **THEN** the choice to resume, edit, complete, or discard the in-progress session is presented
+
+#### Scenario: Plan-card tap offers no Edit
+- **WHEN** a session is in progress and the user taps a plan card
+- **THEN** the choice to resume, complete, or discard the in-progress session is presented, without an Edit option
+
+#### Scenario: Edit opens the session detail
+- **WHEN** the user holds the "Resume" card and chooses Edit
+- **THEN** the session detail screen of the in-progress session is shown over the tabs, and the session stays in progress
 
 #### Scenario: Complete ends the session
 - **WHEN** the user chooses complete
@@ -167,3 +187,38 @@ The data layer SHALL define TypeScript types for each table row such that consum
 #### Scenario: Types match columns
 - **WHEN** any table row is read
 - **THEN** the object's fields and types correspond one-to-one with the table's columns
+
+### Requirement: Focused text fields stay above the keyboard
+On every screen that has text fields (tracking, Create plan, Edit plan, and the session Replay in Edit mode), a field gaining focus SHALL be scrolled so that it sits a little above the keyboard. For a multiline field the caret SHALL sit there, following it as the field grows. This SHALL also hold for fields at the end of the content: while the keyboard is open the scrollable area SHALL extend by the keyboard's height, and the extra space SHALL go when it closes. Sticky footers (Complete workout, Save) SHALL keep their place and MAY be covered by the keyboard.
+
+#### Scenario: Typed weight on the last tracking card
+- **WHEN** the user taps the weight label of the last exercise's set on the tracking screen and the numeric keyboard opens
+- **THEN** the weight field is visible a little above the keyboard
+
+#### Scenario: Feedback field of the last tracking card
+- **WHEN** the user taps the feedback field of the last exercise, which sits at the end of the content
+- **THEN** the field is visible a little above the keyboard, though the content was too short to scroll that far without the keyboard
+
+#### Scenario: Last exercise row on Create plan
+- **WHEN** on Create plan the user taps the rest field of the last exercise row
+- **THEN** the rest field is visible a little above the keyboard
+
+#### Scenario: Growing tips field
+- **WHEN** on Create or Edit plan the user types several lines into an exercise's tips field
+- **THEN** the caret stays visible above the keyboard as the field grows
+
+#### Scenario: Edit plan
+- **WHEN** on Edit plan the user taps a field of the last exercise row
+- **THEN** that field is visible a little above the keyboard
+
+#### Scenario: Replay edit
+- **WHEN** in a session's Replay Edit mode the user taps the feedback field of the last exercise
+- **THEN** the field is visible a little above the keyboard
+
+#### Scenario: Keyboard closes
+- **WHEN** the keyboard closes
+- **THEN** the extra scrollable space is removed and the content stays usable
+
+#### Scenario: Reordering still works
+- **WHEN** on Create plan the user drags an exercise row by its handle to a new position
+- **THEN** the rows reorder as before, without the scroll view taking over the drag

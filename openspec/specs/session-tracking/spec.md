@@ -7,7 +7,7 @@ Defines the tracking screen as implemented: opening the in-progress session, rep
 ## Requirements
 
 ### Requirement: Tracking screen opens the in-progress session
-The tracking screen SHALL show the in-progress session of the plan identified by the route, presenting each exercise of the plan in order as a block with the exercise name and tips, the controls of one set at a time (see "Exercise block tracks one set at a time"), and a feedback field. When no in-progress session belongs to that plan, the screen SHALL show a message instead of the tracking content and SHALL NOT start a session.
+The tracking screen SHALL show the in-progress session of the plan identified by the route, presenting each exercise of the plan in order as a block with the exercise name and tips, the controls of one set at a time (see "Exercise block tracks one set at a time"), and a feedback field. Next to the plan title it SHALL show the time elapsed since the session started, in whole minutes (for example "12 min", at least 1), and SHALL keep it current while the screen is open. When no in-progress session belongs to that plan, the screen SHALL show a message instead of the tracking content and SHALL NOT start a session.
 
 #### Scenario: Resuming shows recorded values
 - **WHEN** the user resumes an in-progress session in which set 1 of bench press was recorded at 8 reps and 60 kg and its timer was skipped
@@ -16,6 +16,18 @@ The tracking screen SHALL show the in-progress session of the plan identified by
 #### Scenario: No session for the plan
 - **WHEN** the tracking route is opened for a plan that has no in-progress session
 - **THEN** a message says there is no session in progress for this plan and no session is created
+
+#### Scenario: Elapsed minutes beside the title
+- **WHEN** the tracking screen opens for a session that started 12 minutes ago
+- **THEN** "12 min" is shown next to the plan title
+
+#### Scenario: Elapsed minutes keep updating
+- **WHEN** the screen stays open with no rest timer running and one more minute passes
+- **THEN** the figure advances to "13 min" without any user action
+
+#### Scenario: Just started
+- **WHEN** the session started a few seconds ago
+- **THEN** "1 min" is shown
 
 ### Requirement: Typed weight on a slider set
 When a set shows a weight slider, its weight label SHALL be tappable and SHALL turn into a numeric text field holding the current weight. A valid weight (a number of zero or more) entered there SHALL be recorded immediately and the field SHALL return to the label. If the entered weight lies within the slider's current range, the range SHALL stay unchanged; otherwise the entered weight SHALL become the set's seed and the slider range SHALL be recomputed from it by the seeded-range rule (0 to 100 with a step of 1 for 0). When the entry is the first weight change of set 1 without history since the screen was opened, the value and range then cascade to the sets below it. An invalid entry SHALL record nothing and SHALL leave the weight unchanged.
@@ -56,21 +68,25 @@ Every set, including the last set of each exercise, SHALL have a rest timer, and
 - **THEN** nothing changes: set 1 keeps its recorded reps and weight
 
 ### Requirement: Rest timer controls
-Rest timers SHALL run strictly in screen order (exercises in plan order, sets in order within each exercise). Each timer SHALL be started by the user and SHALL offer a skip control. A timer SHALL be startable or skippable only when it has not been started or skipped, no timer of the session is running or ringing, and every timer above it on the screen, including those of earlier exercises, has finished or been skipped. A running timer SHALL show its remaining time and a bar that fills from left to right as the rest elapses (empty before the timer starts). Skipping a timer SHALL complete its set without running the timer.
+Rest timers SHALL run in order within each exercise (sets in order); exercises SHALL NOT wait for one another, so they can be tracked in any order or interleaved. Each timer SHALL be started by the user and SHALL offer a skip control. A timer SHALL be startable or skippable only when it has not been started or skipped, no timer of the session is running or ringing, and every earlier timer of the same exercise has finished or been skipped. A running timer SHALL show its remaining time and a bar that fills from left to right as the rest elapses (empty before the timer starts). Skipping a timer SHALL complete its set without running the timer.
 
 On reaching zero a timer SHALL start ringing: its set is completed, the device SHALL vibrate in a repeating pattern (no sound), and the timer SHALL show a stop control in place of its start control. Ringing SHALL end when the user presses the stop control, when the user presses the volume-down button (on Android, without changing the volume), or when the app leaves the foreground (for example when the power button turns the screen off) or the tracking screen is left. A timer that reached zero while the app was away SHALL be finished without ringing. A finished or skipped timer SHALL show a full bar styled as exhausted and SHALL NOT be startable again.
 
 #### Scenario: Later timer is locked until earlier ones are finished or skipped
 - **WHEN** the timer of set 1 of the first exercise has neither finished nor been skipped
-- **THEN** the start and skip controls of every timer below it, including those of later exercises, are disabled
+- **THEN** the start and skip controls of the first exercise's later timers are disabled, and set 1 of the second exercise can be started or skipped
 
 #### Scenario: Only one timer at a time
 - **WHEN** a timer is running or ringing
-- **THEN** no other timer of the session can be started or skipped
+- **THEN** no other timer of the session, in any exercise, can be started or skipped
 
 #### Scenario: Skipping unlocks the next timer
 - **WHEN** the user skips set 1's timer
 - **THEN** set 1 is completed with its displayed reps and weight, its timer shows as exhausted, and set 2's timer becomes startable
+
+#### Scenario: Interleaving exercises
+- **WHEN** the user skips set 1 of exercise A, then skips set 1 of exercise B, then starts set 2 of exercise A
+- **THEN** both set 1s are recorded, set 2 of A is running, and set 2 of B stays startable once A's timer is over
 
 #### Scenario: Timer end rings until stopped
 - **WHEN** a running timer reaches zero
@@ -85,14 +101,26 @@ On reaching zero a timer SHALL start ringing: its set is completed, the device S
 - **THEN** the ringing stops and, on return, the timer shows as exhausted
 
 ### Requirement: Feedback field behavior
-Each exercise's feedback field SHALL show the session's feedback (prefilled from the chain's last session), SHALL record the user's edits, and SHALL offer a clear button that empties and records the field as empty. An untouched prefilled value SHALL remain recorded as-is.
+Each exercise's feedback field SHALL show the session's feedback (prefilled from the chain's last session), SHALL record the user's edits, and SHALL offer a clear button that empties and records the field as empty. An untouched prefilled value SHALL remain recorded as-is. Once every timer of the exercise is consumed (finished, ringing or skipped, so every set is recorded), the field SHALL be view-only: it SHALL show the feedback without accepting input, and the clear button SHALL NOT be offered. Text typed until that moment SHALL be recorded. This includes resuming a session whose exercise is already fully recorded.
 
 #### Scenario: Clearing feedback
 - **WHEN** the user taps the clear button of a prefilled feedback field
 - **THEN** the field is empty and the exercise's feedback is recorded as empty
 
+#### Scenario: Feedback locks with the exercise's last timer
+- **WHEN** the timer of an exercise's last set is skipped, or reaches zero, while its other sets are recorded
+- **THEN** that exercise's feedback field no longer accepts input and has no clear button, while other exercises' fields stay editable
+
+#### Scenario: Text being typed is kept
+- **WHEN** the user is typing feedback for an exercise and its last timer reaches zero
+- **THEN** the typed text is recorded as the exercise's feedback and shown read-only
+
+#### Scenario: Locked after resuming
+- **WHEN** the user resumes a session in which every set of an exercise is recorded
+- **THEN** that exercise's feedback field is view-only
+
 ### Requirement: Completing from the tracking screen
-The tracking screen's complete action SHALL ask for confirmation when any set has no recorded row, stating how many; without confirmation nothing SHALL change. On completion (directly, or after confirmation) the screen SHALL end the session and return the user to the home screen. Completing SHALL record every set that has no row, in order, with 0 reps and the weight currently shown for it (its seed when untouched, else 0), so unrecorded sets are never left in the middle of recorded ones.
+The tracking screen's complete action SHALL ask for confirmation when any set has no recorded row, stating how many; without confirmation nothing SHALL change. On completion (directly, or after confirmation) the screen SHALL end the session and return the user to the home screen. Completing SHALL record every set that has no row, in order, with 0 reps and the weight currently shown for it (its seed when untouched, else 0), so unrecorded sets are never left in the middle of recorded ones. A set whose timer is idle or still running at that moment has no row: it SHALL be counted in the confirmation and recorded with 0 reps, as a skipped set.
 
 #### Scenario: Clean completion returns home
 - **WHEN** every timer has finished or been skipped and the user taps complete
@@ -109,6 +137,10 @@ The tracking screen's complete action SHALL ask for confirmation when any set ha
 #### Scenario: Early completion records the rest with 0 reps
 - **WHEN** an exercise of 4 sets has sets 1 and 2 recorded, set 3 is shown at 62.5, and the user confirms Complete workout
 - **THEN** sets 3 and 4 are recorded with 0 reps, set 3 at 62.5 and set 4 at its seed, and the session ends
+
+#### Scenario: Running timer counts as skipped
+- **WHEN** set 2's timer is running with 8 reps at 60 shown, and the user taps complete and confirms
+- **THEN** the confirmation counted set 2, and set 2 is recorded with 0 reps at 60
 
 ### Requirement: Weight slider for sets without history
 A set without weight history SHALL show a weight slider with a range of 0 to 100 and a step of 1, whatever its exercise's slider step, starting at 0, and its weight SHALL be 0 from the start of the session. The same range and step SHALL apply to a set whose seed is 0. Its weight label SHALL be tappable as on any slider set. Moving the slider SHALL record the weight when the user releases it.
@@ -220,7 +252,7 @@ Each exercise block SHALL show only one of its sets at a time: a header reading 
 - **THEN** set 2's start and skip controls are disabled and set 2's reps and weight can be edited
 
 ### Requirement: Block advances when a set's timer is over
-When the rest timer of the set a block is showing finishes (the alarm stopped, or ended while the app was away) or is skipped, the block SHALL slide to the next set. It SHALL NOT slide while the timer is running or ringing, SHALL NOT slide on the last set, and SHALL NOT slide when the user was viewing a different set than the one whose timer ended.
+When a set's rest timer reaches zero and rings, the block of its exercise SHALL show that set, sliding to it from whichever set it was showing, so its stop control is visible. When the alarm stops (finished), when the timer is skipped, or when it ended while the app was away, the block SHALL slide to the set after it, whichever set it was showing. On the last set the block SHALL show that last set. It SHALL NOT slide on while the timer is running or ringing.
 
 #### Scenario: Skip moves to the next set
 - **WHEN** the block shows "Set 1 / 3" and the user skips its timer
@@ -235,5 +267,83 @@ When the rest timer of the set a block is showing finishes (the alarm stopped, o
 - **THEN** the block stays on the last set
 
 #### Scenario: Viewing another set
-- **WHEN** set 1's timer is running and the user steps to set 2, then set 1's timer finishes
-- **THEN** the block keeps showing set 2
+- **WHEN** set 1's timer is running and the user steps to set 3, then set 1's timer reaches zero and rings
+- **THEN** the block slides to set 1 with its stop control visible, and once the alarm is stopped it slides to set 2
+
+### Requirement: Holding a running timer resets it
+Holding the badge of a running timer for one second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing. The badge of a finished or skipped timer, and a ringing timer, SHALL NOT react to holding.
+
+#### Scenario: Reset a running timer
+- **WHEN** set 2's timer is running and the user holds its badge for one second
+- **THEN** set 2's timer shows its start and skip controls with an empty bar and the full rest time, set 2 is not recorded, and its reps and weight are still editable
+
+#### Scenario: Short press does nothing
+- **WHEN** the user taps the badge of a running timer
+- **THEN** the timer keeps running
+
+#### Scenario: Another timer can start after a reset
+- **WHEN** a timer of exercise A is reset by holding its badge
+- **THEN** no timer is running, so set 1 of exercise B can be started
+
+### Requirement: Weight is easy to read while tracking
+On the tracking screen the weight shown next to the slider SHALL be set larger and bolder than the reps label, so it can be read at a glance during a workout. Its size SHALL NOT change between the editable and read-only states, and a weight of up to three decimals SHALL fit without wrapping or truncation.
+
+#### Scenario: Weight larger than reps
+- **WHEN** the tracking screen shows a set with 8 reps at 62.5
+- **THEN** "62.5" is displayed in a larger type than "8 reps"
+
+#### Scenario: Long weight fits
+- **WHEN** the set's weight is 102.125
+- **THEN** the whole value is shown on one line next to the slider
+
+### Requirement: The screen follows the exercise to work on
+The tracking screen SHALL bring an exercise into view at two moments:
+- When a timer reaches zero and rings: that timer's own exercise.
+- When a timer is consumed and its block slides on (its alarm stopped, or the timer skipped):
+  - If the consumed set was not the exercise's last, that exercise.
+  - If it was the last, the next exercise in plan order with at least one unconsumed timer.
+  - If no later exercise has one, the exercise itself; earlier exercises are never chosen.
+
+When the exercise chosen this way is a different exercise, its block SHALL also slide to its first set with an unconsumed timer, whichever set it was showing.
+
+#### Scenario: Next set of the same exercise
+- **WHEN** the user skips set 1 of Bench (3 sets) after scrolling Bench partly off screen
+- **THEN** the screen scrolls so Bench is in view
+
+#### Scenario: Last set moves to the next unfinished exercise
+- **WHEN** plan order is Bench, Row, Squat, Row is fully recorded, and Bench's last timer is skipped
+- **THEN** the screen brings Squat into view
+
+#### Scenario: Next exercise opens on its first open set
+- **WHEN** Row's set 1 is recorded and its block was left showing set 3, and Bench's last timer rings and its alarm is stopped (or Bench's last timer is skipped)
+- **THEN** the screen brings Row into view and Row's block shows set 2
+
+#### Scenario: No later unfinished exercise
+- **WHEN** Squat is the last exercise and its last timer is skipped while Bench still has open sets
+- **THEN** the screen brings Squat into view, not Bench
+
+#### Scenario: Ringing brings its exercise into view, stop moves on
+- **WHEN** the user has scrolled Bench out of view and Bench's last timer reaches zero and rings, with Row still unfinished
+- **THEN** the screen brings Bench into view with its ringing set shown, and once the alarm is stopped it brings Row into view
+
+### Requirement: Bringing an exercise into view
+Bringing an exercise into view SHALL scroll only when its card is not fully visible in the scrolling area. It SHALL then scroll, animated, so the card is centred in that area. A card taller than the area SHALL be aligned to the area's top. The scroll SHALL stay within the content's bounds.
+
+#### Scenario: Already visible
+- **WHEN** the card to bring into view is fully visible
+- **THEN** the screen does not scroll
+
+#### Scenario: Below the visible area
+- **WHEN** the card lies partly or wholly below the visible area
+- **THEN** the screen scrolls so the card's centre is at the centre of the visible area, or as close as the content allows
+
+### Requirement: Opening the tracking screen shows the current exercise
+When the tracking screen is opened or returned to, it SHALL bring into view the first exercise in plan order with at least one unconsumed timer. It SHALL NOT scroll when every timer is consumed, or when that exercise is already fully visible.
+
+#### Scenario: Resume an interleaved session
+- **WHEN** Bench and Row are fully recorded and the user resumes a session whose third exercise, Squat, is below the visible area
+- **THEN** the screen scrolls to bring Squat into view
+
+#### Scenario: Fresh session
+- **WHEN** a session is opened with nothing recorded and the first exercise visible
+- **THEN** the screen does not scroll
