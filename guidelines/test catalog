@@ -556,7 +556,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-F04** A drag through the row callbacks and `onLayout` heights moves rows up and down; `onSubmit` receives the new order; heights move with their rows; every row shows its own values after the move. *Why:* R-CREATE-2; rows are keyed by index, so values could stay behind.
 - **C-F05** Add and delete are ignored while a drag is in flight. *Why:* the slot math assumes a stable list.
 - **C-F06** A drag before all heights are measured, or a release without movement, does not reorder. *Why:* avoids NaN slots and accidental moves.
-- **C-F07** Slider step field: a new row starts at 0.5; a committed name no exercise has keeps it, and it stays editable; a committed name matching a stored exercise (trimmed) prefills that exercise's step; a typed step is never overwritten by a committed name; a later name matching nothing leaves a prefilled step alone. *Why:* R-CREATE-1 prefill rules.
+- **C-F07** Slider step field, labelled "Step" on screen (one line beside Sets, Reps, RIR and Rest) and "Slider step" for screen readers: a new row starts at 0.5; a committed name no exercise has keeps it, and it stays editable; a committed name matching a stored exercise (trimmed) prefills that exercise's step; a typed step is never overwritten by a committed name; a later name matching nothing leaves a prefilled step alone. *Why:* R-CREATE-1 prefill rules.
 
 ### Tracking set row and exercise card (C-S) — R-TRK-2/3/4/6/13, R-CMP-SLIDER
 - **C-S01** The row shows "N reps" (its set number is in the card header); "Fewer reps" is disabled at 0; +/− call `onRepsChange(±1)`. *Why:* R-TRK-3.

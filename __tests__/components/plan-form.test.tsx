@@ -211,6 +211,13 @@ describe("PlanForm slider step", () => {
     expect(step(1)).toBe("0.5");
   });
 
+  test("C-F07 R-CREATE-1: the step field reads 'Step', so the row's labels stay on one line, and screen readers still hear 'Slider step'", async () => {
+    await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);
+    expect(screen.getByText("Step")).toBeOnTheScreen();
+    expect(screen.queryByText("Slider step")).toBeNull();
+    expect(screen.getByLabelText("Slider step")).toHaveProp("value", "0.5");
+  });
+
   test("C-F07 R-CREATE-1: a committed name no exercise has keeps the step, which stays editable", async () => {
     await createPlan(planInput({ exercises: [ex("Squat", { sliderStep: 2.5 })] }));
     await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={jest.fn()} />);

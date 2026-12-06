@@ -254,7 +254,7 @@ export function ExerciseRow({
             onTextChange={(rest) => onChange({ rest })}
           />
           <NumberField
-            label="Slider step"
+            label="Step"
             value={value.sliderStep}
             onTextChange={(sliderStep) => onChange({ sliderStep, sliderStepEdited: true })}
             keyboardType="decimal-pad"
