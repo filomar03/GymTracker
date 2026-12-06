@@ -9,8 +9,8 @@ Catalogue ids below are the next free ones at the time of writing. `rest-timer-f
 
 ## 2. Fix
 
-- [ ] 2.1 In `src/components/rest-timer.tsx`, add the `endsAt` prop, set `progress` from `elapsedFraction` on render, and drive it with `useFrameCallback` while running (design decisions 1-3). Remove the `withTiming` and `cancelAnimation` use on `progress`. Add `endsAt` to `TrackingExerciseSet.timer` in `src/components/tracking-exercise.tsx` and pass `timer.endsAt` from `src/app/workouts/tracking/[planId].tsx`. Turn the KB-17 test into a normal test and remove KB-17 from `guidelines/known bugs`. Verify with `npm test -- rest-timer tracking known-bugs` and `npx tsc --noEmit`.
-- [ ] 2.2 Update R-TRK-9 / R-CMP-TIMER in `guidelines/SPEC-LLM-v2.md`: the bar fill is the real elapsed time over the rest time at every moment, the time asleep or away included. If `rest-timer-final-countdown` is still pending, add a note to its design.md decision 3 that `progress` is now recomputed each frame rather than animated. Verify with `npm test -- meta` and `openspec validate fix-timer-bar-sleep-drift`.
+- [x] 2.1 In `src/components/rest-timer.tsx`, add the `endsAt` prop, set `progress` from `elapsedFraction` on render, and drive it with `useFrameCallback` while running (design decisions 1-3). Remove the `withTiming` and `cancelAnimation` use on `progress`. Add `endsAt` to `TrackingExerciseSet.timer` in `src/components/tracking-exercise.tsx` and pass `timer.endsAt` from `src/app/workouts/tracking/[planId].tsx`. Turn the KB-17 test into a normal test and remove KB-17 from `guidelines/known bugs`. Verify with `npm test -- rest-timer tracking known-bugs` and `npx tsc --noEmit`.
+- [x] 2.2 Update R-TRK-9 / R-CMP-TIMER in `guidelines/SPEC-LLM-v2.md`: the bar fill is the real elapsed time over the rest time at every moment, the time asleep or away included. If `rest-timer-final-countdown` is still pending, add a note to its design.md decision 3 that `progress` is now recomputed each frame rather than animated. Verify with `npm test -- meta` and `openspec validate fix-timer-bar-sleep-drift`.
 
 ## 3. Integration
 

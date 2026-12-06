@@ -620,7 +620,9 @@ header says `"In progress"`.
 ### 5.2 R-CMP-TIMER — Rest timer row [built]
 
 - R-TRK-9: A bar that fills left to right while running (empty when idle) and
-  the remaining time as `m:ss`. Controls are icons with accessibility labels.
+  the remaining time as `m:ss`. While running, the bar's fill is at every
+  moment the real time elapsed over the rest time, the time the device slept
+  or the app or screen was away included, so it always agrees with the label. Controls are icons with accessibility labels.
   Idle: a skip button (double right chevron, `"Skip rest timer"`) and a start
   button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Holding
   Skip for one second skips with 0 reps (R-TRK-8); it has the hint `"Hold to

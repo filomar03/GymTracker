@@ -19,7 +19,7 @@ export interface TrackingExerciseSet {
   /** The set is completed (recorded): shown, but its controls ignore input. */
   readOnly?: boolean;
   /** The rest timer after this set (every set has one, the last included). */
-  timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "canAct">;
+  timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "endsAt" | "canAct">;
 }
 
 export interface TrackingExerciseProps {

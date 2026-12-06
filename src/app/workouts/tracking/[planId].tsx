@@ -132,6 +132,7 @@ export default function TrackingScreen() {
                 totalSecs: set.restSecs,
                 status: timer.status,
                 remainingMs: timer.status === "running" ? Math.max(0, timer.endsAt - now) : 0,
+                endsAt: timer.status === "running" ? timer.endsAt : undefined,
                 canAct,
               },
             };

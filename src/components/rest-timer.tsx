@@ -1,5 +1,5 @@
 import { SymbolView } from "expo-symbols";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -7,6 +7,7 @@ import Animated, {
   interpolateColor,
   runOnJS,
   useAnimatedStyle,
+  useFrameCallback,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -17,7 +18,7 @@ import { Accent, Alert, OnAccent, Radius, Size, Spacing, Success, Type } from "@
 import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
-import { FINAL_WINDOW_MS, finalWindowStart } from "@/utils/tracking-timers";
+import { elapsedFraction, FINAL_WINDOW_MS, finalWindowStart } from "@/utils/tracking-timers";
 
 /**
  * - idle: not started; Start and Skip offered (each gated by the screen).
@@ -31,8 +32,13 @@ export type RestTimerStatus = "idle" | "running" | "ringing" | "done" | "skipped
 export interface RestTimerProps {
   totalSecs: number;
   status: RestTimerStatus;
-  /** Remaining time while running; ignored otherwise. */
+  /** Remaining time while running, for the label (the screen's tick); ignored otherwise. */
   remainingMs: number;
+  /**
+   * Wall-clock end of a running timer (`Date.now()` based): the bar is filled
+   * from it on every frame. Without it the end is taken as `remainingMs` from now.
+   */
+  endsAt?: number;
   /** Whether Start and Skip are enabled (the screen owns the gating rule). */
   canAct: boolean;
   onStart: () => void;
@@ -68,15 +74,17 @@ function formatClock(totalSeconds: number): string {
  * Empty while idle, filling left to right while running (fading to red over
  * the final countdown, when a tap on the badge ends the rest), full and red
  * while ringing (a red spinning hourglass that stops the alarm, winding down
- * its half turn before the done check), full and green once done or skipped. The fill is animated on the UI thread:
- * each status change starts one linear timing over the remaining rest, so the
- * bar moves smoothly between the screen's ticks. The screen drives the
- * countdown and the alarm.
+ * its half turn before the done check), full and green once done or skipped.
+ * While running, the fill is recomputed on the UI thread on every frame from
+ * the wall-clock end, so it moves smoothly between the screen's ticks and
+ * keeps up with time the device slept (an animation's clock stops then). The
+ * screen drives the countdown and the alarm.
  */
 export function RestTimer({
   totalSecs,
   status,
   remainingMs,
+  endsAt,
   canAct,
   onStart,
   onSkip,
@@ -115,36 +123,45 @@ export function RestTimer({
     onSettledRef.current?.();
   };
 
-  // Latest remaining time, read when the status changes (not on every tick,
-  // which would restart the animation).
+  // Latest remaining time, read when the status changes (not on every tick).
   const remainingRef = useRef(remaining);
   useEffect(() => {
     remainingRef.current = remaining;
   }, [remaining]);
 
-  const progress = useSharedValue(status === "idle" ? 0 : 1);
+  // The bar's fill, 0..1: empty while idle, full once over, and while running
+  // the wall-clock time elapsed, set on every frame from `end`. The first
+  // render already shows the right fill (a remount after time away).
+  const [initialFill] = useState(() =>
+    status === "idle" ? 0 : status === "running" ? elapsedFraction(endsAt ?? Date.now() + remaining, totalMs, Date.now()) : 1,
+  );
+  const progress = useSharedValue(initialFill);
+  const end = useSharedValue(0);
+  const total = useSharedValue(totalMs);
+  const onFrame = useCallback(() => {
+    "worklet";
+    progress.set(elapsedFraction(end.get(), total.get(), Date.now()));
+  }, [progress, end, total]);
+  const frame = useFrameCallback(onFrame, false);
+  const running = status === "running";
   useEffect(() => {
-    cancelAnimation(progress);
-    if (status === "running" && totalMs > 0) {
-      const left = Math.max(0, remainingRef.current);
-      progress.value = 1 - left / totalMs;
-      progress.value = withTiming(1, { duration: left, easing: Easing.linear });
-    } else {
-      progress.value = status === "idle" ? 0 : 1;
-    }
-  }, [status, totalMs, progress]);
+    end.set(endsAt ?? Date.now() + remainingRef.current);
+    total.set(totalMs);
+    progress.set(status === "idle" ? 0 : running ? elapsedFraction(end.get(), totalMs, Date.now()) : 1);
+    frame.setActive(running);
+  }, [status, running, endsAt, totalMs, end, total, progress, frame]);
 
   const fillStyle = useAnimatedStyle(() => ({
-    width: `${Math.min(1, Math.max(0, progress.value)) * 100}%`,
+    width: `${Math.min(1, Math.max(0, progress.get())) * 100}%`,
   }));
   // The fill's and the hourglass badge's colour. Over the final countdown
-  // they fade from Accent to Alert, following the fill's own linear progress.
+  // they fade from Accent to Alert, following the fill's progress.
   // Always set here: an animated colour stays on the view once applied, so
   // it can't be dropped in favour of a static style.
   const windowStart = finalWindowStart(totalMs);
   const colour = status === "running" ? null : alarmed ? Alert : finished ? FINISHED_COLOR : Accent;
   const colourStyle = useAnimatedStyle(() => ({
-    backgroundColor: colour ?? interpolateColor(progress.value, [windowStart, 1], [Accent, Alert]),
+    backgroundColor: colour ?? interpolateColor(progress.get(), [windowStart, 1], [Accent, Alert]),
   }));
 
   const canEnd = inWindow && onEndEarly !== undefined;
