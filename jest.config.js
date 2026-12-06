@@ -20,6 +20,7 @@ module.exports = {
     "^@/modules/volume-key$": "<rootDir>/test/mocks/volume-key.ts",
     "^@/components/splash-overlay$": "<rootDir>/test/mocks/splash-overlay.tsx",
     "^expo-splash-screen$": "<rootDir>/test/mocks/splash-screen.ts",
+    "^expo-haptics$": "<rootDir>/test/mocks/haptics.ts",
   },
   collectCoverageFrom: ["src/**/*.{ts,tsx}", "!src/**/*.web.*"],
   // The measured values, rounded down to the nearest 5 (design D15).
