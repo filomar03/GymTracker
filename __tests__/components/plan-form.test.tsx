@@ -42,6 +42,7 @@ const draft = (name: string): DraftExercise => ({
   sliderStepEdited: false,
   sets: "3",
   reps: "8",
+  rir: "2",
   rest: "90",
 });
 
@@ -79,20 +80,20 @@ describe("PlanForm", () => {
     expect(names()).toEqual(["A", "C"]);
   });
 
-  test("C-F02 R-CMP-FORM: the title goes as typed, names trimmed, numbers through Number and blank tips as undefined", async () => {
+  test("C-F02 R-CMP-FORM: the title goes as typed, names trimmed, numbers through Number, a blank RIR as NaN and blank tips as undefined", async () => {
     const onSubmit = jest.fn();
     await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={onSubmit} />);
     await fillPlanForm("  Title  ", [
-      { name: "  Bench ", tips: "  ", sets: "3", reps: "abc", rest: "" },
-      { name: "Row", tips: " keep ", sets: "2.5", reps: "8", rest: "60", sliderStep: "1,5" },
+      { name: "  Bench ", tips: "  ", sets: "3", reps: "abc", rir: "", rest: "" },
+      { name: "Row", tips: " keep ", sets: "2.5", reps: "8", rir: " 1 ", rest: "60", sliderStep: "1,5" },
     ]);
     await fireEvent.press(screen.getByLabelText("Save"));
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
       title: "  Title  ",
       exercises: [
-        { name: "Bench", tips: undefined, sliderStep: 0.5, sets: 3, reps: NaN, restSecs: 0 },
-        { name: "Row", tips: "keep", sliderStep: 1.5, sets: 2.5, reps: 8, restSecs: 60 },
+        { name: "Bench", tips: undefined, sliderStep: 0.5, sets: 3, reps: NaN, rir: NaN, restSecs: 0 },
+        { name: "Row", tips: "keep", sliderStep: 1.5, sets: 2.5, reps: 8, rir: 1, restSecs: 60 },
       ],
     });
   });

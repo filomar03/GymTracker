@@ -457,6 +457,7 @@ function buildTrackingSet(
   return {
     setIdx,
     targetReps: exercise.reps,
+    targetRir: exercise.rir,
     reps: recorded ? recorded.reps : exercise.reps,
     weight: recorded ? recorded.weight : (seed ?? 0),
     stored: recorded !== undefined,

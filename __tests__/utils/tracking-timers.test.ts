@@ -35,6 +35,7 @@ function set(overrides: Partial<TrackingSet> = {}): TrackingSet {
   return {
     setIdx: 1,
     targetReps: 8,
+    targetRir: 2,
     reps: 8,
     weight: 0,
     stored: false,

@@ -12,7 +12,7 @@ import { createPlan, modifyPlan } from "@/services/workout";
 
 /** An exercise block: 3 × 8, 90 s of rest, slider step 0.5, unless overridden. */
 export function ex(name: string, overrides: Partial<ExerciseBlock> = {}): ExerciseBlock {
-  return { name, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90, ...overrides };
+  return { name, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90, rir: 2, ...overrides };
 }
 
 export function planInput(overrides: Partial<PlanInput> = {}): PlanInput {

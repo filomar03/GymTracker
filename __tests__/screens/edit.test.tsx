@@ -28,7 +28,7 @@ const PLAN = () =>
     title: "Push",
     exercises: [
       ex("Bench", { sets: 3, reps: 8, restSecs: 90, tips: "elbows in", sliderStep: 2.5 }),
-      ex("Row", { sets: 4, reps: 10, restSecs: 60 }),
+      ex("Row", { sets: 4, reps: 10, restSecs: 60, rir: 1 }),
     ],
   });
 
@@ -44,17 +44,42 @@ async function openEdit(title = "Push") {
 }
 
 describe("edit screen", () => {
-  test("UI-E01 R-EDIT-1: the form is prefilled with title, exercises, numbers, slider steps and tips", async () => {
+  test("UI-E01 R-EDIT-1: the form is prefilled with title, exercises, numbers, RIR targets, slider steps and tips", async () => {
     await createPlan(PLAN());
     await openEdit();
     expect(screen.getByPlaceholderText("Plan name").props.value).toBe("Push");
     expect(screen.getAllByPlaceholderText("Exercise").map((input) => input.props.value)).toEqual(["Bench", "Row"]);
     expect(screen.getAllByPlaceholderText("Tips (optional)").map((input) => input.props.value)).toEqual(["elbows in", ""]);
     const first = numberFields(0);
-    expect([first.sets.props.value, first.reps.props.value, first.rest.props.value]).toEqual(["3", "8", "90"]);
+    expect([first.sets.props.value, first.reps.props.value, first.rir.props.value, first.rest.props.value]).toEqual(["3", "8", "2", "90"]);
     const second = numberFields(1);
-    expect([second.sets.props.value, second.reps.props.value, second.rest.props.value]).toEqual(["4", "10", "60"]);
+    expect([second.sets.props.value, second.reps.props.value, second.rir.props.value, second.rest.props.value]).toEqual(["4", "10", "1", "60"]);
     expect([stepField(0).props.value, stepField(1).props.value]).toEqual(["2.5", "0.5"]);
+  });
+
+  test("UI-E10 R-EDIT-1 R-PLAN-MODIFY R-DB-RIR: a RIR-only save clones and hides the old version, which keeps its RIR", async () => {
+    const id = await createPlan(PLAN());
+    await openEdit();
+    await fillRow(0, { rir: "1" });
+    await pressButton("Save changes");
+    const rows = planRows();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id, hidden: 1 });
+    expect(rows[1]).toMatchObject({ parent_id: id, hidden: 0, title: "Push" });
+    expect((await getPlanDetail(id))?.exercises.map((e) => e.rir)).toEqual([2, 1]);
+    expect((await getPlanDetail(rows[1].id))?.exercises.map((e) => e.rir)).toEqual([1, 1]);
+    expect(screen).toHavePathname("/workouts");
+  });
+
+  test("UI-E10 R-EDIT-1 R-PLAN-VALIDATE: a cleared RIR is rejected, with no clone and no change", async () => {
+    await createPlan(PLAN());
+    await openEdit();
+    const before = snapshotDb();
+    await fillRow(1, { rir: "" });
+    await pressButton("Save changes");
+    await expectDialog("Could not save plan", "Exercise 2 (Row) needs a RIR from 0 to 5");
+    await pressDialogButton("OK");
+    expect(snapshotDb()).toEqual(before);
   });
 
   test("UI-E08 R-EDIT-1 R-PLAN-MODIFY: a step-only save keeps the version and stores the step on the exercise", async () => {

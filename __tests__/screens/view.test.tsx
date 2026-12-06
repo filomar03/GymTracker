@@ -39,15 +39,24 @@ async function openView(title: string) {
 describe("view screen", () => {
   test("UI-V01 R-VIEW-1: the title and the exercise blocks in order, with tips only when present", async () => {
     const id = await createPlan(
-      planInput({ title: "Push", exercises: [ex("Bench", { tips: "elbows in", sets: 3, reps: 8, restSecs: 90 }), ex("Row", { sets: 4, reps: 10, restSecs: 60 })] }),
+      planInput({ title: "Push", exercises: [ex("Bench", { tips: "elbows in", sets: 3, reps: 8, restSecs: 90 }), ex("Row", { sets: 4, reps: 10, restSecs: 60, rir: 1 })] }),
     );
     await renderApp(`/workouts/view/${id}`);
     expect(await screen.findByText("Push")).toBeOnTheScreen();
     expect(screen.getAllByText(/^(Bench|Row)$/).map((node) => node.children.join(""))).toEqual(["Bench", "Row"]);
     expect(screen.getByText("elbows in")).toBeOnTheScreen();
-    expect(screen.getByText("3 sets · 8 reps · rest 90 s")).toBeOnTheScreen();
-    expect(screen.getByText("4 sets · 10 reps · rest 60 s")).toBeOnTheScreen();
+    expect(screen.getByText("3 sets · 8 reps · RIR 2 · rest 90 s")).toBeOnTheScreen();
+    expect(screen.getByText("4 sets · 10 reps · RIR 1 · rest 60 s")).toBeOnTheScreen();
     expect(screen.queryByRole("link")).not.toBeOnTheScreen();
+  });
+
+  test("UI-V01 R-VIEW-1 R-DB-RIR: an archived version shows its own RIR target, not the later one", async () => {
+    const v1 = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, reps: 8, restSecs: 90, rir: 2 })] }));
+    const v2 = await modifyPlan(v1, planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, reps: 8, restSecs: 90, rir: 1 })] }));
+    expect(hiddenOf(v1)).toBe(1);
+    await renderApp(`/workouts/view/${v1}`);
+    expect(await screen.findByText("3 sets · 8 reps · RIR 2 · rest 90 s")).toBeOnTheScreen();
+    expect(v2).not.toBe(v1);
   });
 
   test("UI-V01 R-VIEW-1: the 'From:' link opens the parent, also when archived", async () => {

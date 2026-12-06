@@ -20,6 +20,7 @@ Table WorkoutExercise {
   sets integer [not null]
   reps integer [not null]
   rest_secs integer [not null]
+  rir integer [not null, default: 2, note: 'RIR target, integer 0..5']
 
   indexes {
     (workout_id, position) [unique]

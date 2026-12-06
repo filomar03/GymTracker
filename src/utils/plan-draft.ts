@@ -16,6 +16,8 @@ export interface DraftExercise {
   sliderStepEdited: boolean;
   sets: string;
   reps: string;
+  /** The RIR target, an integer 0..5 once parsed. */
+  rir: string;
   rest: string;
 }
 
@@ -30,23 +32,30 @@ export function blankExercise(): DraftExercise {
     sliderStepEdited: false,
     sets: "",
     reps: "",
+    rir: "",
     rest: "",
   };
 }
 
 /**
- * The slider step typed in `text`, a decimal comma accepted. Blank text is
- * NaN, not `Number("")`'s 0, so the service rejects it as not a number.
+ * The number typed in `text`, trimmed. Blank text is NaN, not `Number("")`'s
+ * 0, so the service rejects it as missing instead of saving 0.
  */
-export function parseSliderStep(text: string): number {
+export function parseRequiredNumber(text: string): number {
   const trimmed = text.trim();
-  return trimmed === "" ? NaN : Number(trimmed.replace(",", "."));
+  return trimmed === "" ? NaN : Number(trimmed);
+}
+
+/** The slider step typed in `text`, a decimal comma accepted; blank text is NaN. */
+export function parseSliderStep(text: string): number {
+  return parseRequiredNumber(text.replace(",", "."));
 }
 
 /**
  * The form's values as a plan: names and tips trimmed, numbers through
- * `Number` (the slider step through `parseSliderStep`). The service owns
- * validation.
+ * `Number` (the slider step through `parseSliderStep`, the RIR through
+ * `parseRequiredNumber`, so a blank one is rejected rather than saved as 0).
+ * The service owns validation.
  */
 export function draftToPlanInput(title: string, exercises: DraftExercise[]): PlanInput {
   return {
@@ -57,6 +66,7 @@ export function draftToPlanInput(title: string, exercises: DraftExercise[]): Pla
       sliderStep: parseSliderStep(ex.sliderStep),
       sets: Number(ex.sets),
       reps: Number(ex.reps),
+      rir: parseRequiredNumber(ex.rir),
       restSecs: Number(ex.rest),
     })),
   };

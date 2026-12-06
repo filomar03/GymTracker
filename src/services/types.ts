@@ -30,6 +30,11 @@ export interface ExerciseBlock {
   sets: number;
   reps: number;
   restSecs: number;
+  /**
+   * RIR (reps in reserve) target, an integer 0..5. It belongs to this plan
+   * version's exercise, like reps: a change of it alone saves a new version.
+   */
+  rir: number;
 }
 
 /**
@@ -87,6 +92,8 @@ export interface TrackingSet {
   /** 1-based set index within the exercise. */
   setIdx: number;
   targetReps: number;
+  /** The plan exercise's RIR target, the same for every set of it (display only). */
+  targetRir: number;
   /** Current reps: the stored reps once `stored`, else the plan's target. */
   reps: number;
   /**

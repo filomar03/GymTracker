@@ -25,8 +25,8 @@ describe("reactivatePlan", () => {
     expect(sql("SELECT id FROM Session WHERE workout_id = ?", [id])).toHaveLength(1);
   });
 
-  test("SR-02 R-PLAN-REACTIVATE: an archived plan with a child is cloned as the child of the current tail", async () => {
-    const [p, middle, t] = await createChain(3, planInput({ exercises: [ex("A", { sets: 2, reps: 5, restSecs: 30 }), ex("B")] }));
+  test("SR-02 R-PLAN-REACTIVATE R-DB-RIR: an archived plan with a child is cloned as the child of the current tail, RIR targets included", async () => {
+    const [p, middle, t] = await createChain(3, planInput({ exercises: [ex("A", { sets: 2, reps: 5, restSecs: 30, rir: 4 }), ex("B", { rir: 0 })] }));
     const clone = await reactivatePlan(p);
     expect(clone).not.toBe(t);
     expect(sql("SELECT id, title, parent_id, hidden FROM WorkoutPlan WHERE id = ?", [clone])).toEqual([
@@ -36,8 +36,9 @@ describe("reactivatePlan", () => {
     expect(hiddenOf(p)).toBe(1);
     expect(hiddenOf(middle)).toBe(1);
     const shape = (id: number) =>
-      sql("SELECT exercise_id, position, sets, reps, rest_secs FROM WorkoutExercise WHERE workout_id = ? ORDER BY position", [id]);
+      sql("SELECT exercise_id, position, sets, reps, rest_secs, rir FROM WorkoutExercise WHERE workout_id = ? ORDER BY position", [id]);
     expect(shape(clone)).toEqual(shape(p));
+    expect(shape(clone).map((row) => (row as { rir: number }).rir)).toEqual([4, 0]);
   });
 
   test("SR-03 R-PLAN-REACTIVATE: a tail already archived by a delete stays hidden", async () => {

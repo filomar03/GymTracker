@@ -189,4 +189,32 @@ describe("createPlan", () => {
     expect((await getPlanDetail(first))?.exercises[0].sliderStep).toBe(5);
     expect((await getPlanDetail(second))?.exercises[0].sliderStep).toBe(5);
   });
+
+  test("SV-20 R-DB-RIR R-PLAN-CREATE: each plan exercise stores its RIR target and reports it, 0 and 5 included", async () => {
+    const id = await createPlan(planInput({ exercises: [ex("A", { rir: 0 }), ex("B", { rir: 5 }), ex("C", { rir: 1 })] }));
+    expect(sql("SELECT position, rir FROM WorkoutExercise WHERE workout_id = ? ORDER BY position", [id])).toEqual([
+      { position: 1, rir: 0 },
+      { position: 2, rir: 5 },
+      { position: 3, rir: 1 },
+    ]);
+    expect((await getPlanDetail(id))?.exercises.map((exercise) => exercise.rir)).toEqual([0, 5, 1]);
+  });
+
+  test.each([-1, 6, 1.5, NaN, Infinity, null, undefined, "2"])(
+    "SV-21 R-PLAN-VALIDATE R-DB-RIR: a RIR of %p is rejected on create, naming the exercise, and nothing is written",
+    async (rir) => {
+      await expectRejectedUnchanged(
+        () => createPlan(planInput({ exercises: [ex("A"), ex("B", { rir: rir as number })] })),
+        "Exercise 2 (B) needs a RIR from 0 to 5",
+      );
+    },
+  );
+
+  test("SV-22 R-DB-RIR R-DB-EXERCISE: two plans sharing an exercise keep their own RIR target", async () => {
+    const a = await createPlan(planInput({ title: "A", exercises: [ex("Squat", { rir: 1 })] }));
+    const b = await createPlan(planInput({ title: "B", exercises: [ex("Squat", { rir: 3 })] }));
+    expect(sql("SELECT COUNT(*) AS n FROM Exercise")).toEqual([{ n: 1 }]);
+    expect((await getPlanDetail(a))?.exercises[0].rir).toBe(1);
+    expect((await getPlanDetail(b))?.exercises[0].rir).toBe(3);
+  });
 });

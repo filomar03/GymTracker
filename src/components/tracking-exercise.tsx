@@ -14,6 +14,8 @@ import { useTheme } from "@/hooks/use-theme";
 export interface TrackingExerciseSet {
   setIdx: number;
   reps: number;
+  /** The exercise's RIR target, the same for every set. */
+  targetRir?: number;
   weight: number;
   /** Slider range and step. */
   range: { min: number; max: number; step: number };
@@ -141,6 +143,7 @@ export function TrackingExercise({
                 key={set.setIdx}
                 setIdx={set.setIdx}
                 reps={set.reps}
+                targetRir={set.targetRir}
                 weight={set.weight}
                 range={set.range}
                 readOnly={set.readOnly}

@@ -226,6 +226,17 @@ describe("TrackingSetRow", () => {
     expect(slider().props.minimumTrackTintColor).toBe(Colors.light.textSecondary);
   });
 
+  test("C-S10 R-TRK-3: the row shows the exercise's 'RIR <n>' by its reps, in the secondary colour, also when read-only; without a target, none", async () => {
+    const view = await renderWithDialogs(<TrackingSetRow {...props({ targetRir: 2 })} />);
+    expect(screen.getByText("RIR 2")).toHaveStyle({ color: Colors.light.textSecondary });
+    await view.unmount();
+    await renderWithDialogs(<TrackingSetRow {...props({ targetRir: 0, readOnly: true })} />);
+    expect(screen.getByText("RIR 0")).toBeOnTheScreen();
+    await screen.unmount();
+    await renderWithDialogs(<TrackingSetRow {...props()} />);
+    expect(screen.queryByText(/^RIR/)).toBeNull();
+  });
+
   test("C-S09 R-CMP-SLIDER: the weight is set larger and bolder than the reps, the same when read-only, on one line", async () => {
     await renderWithDialogs(<TrackingSetRow {...props({ weight: 102.125, range: { min: 72, max: 132, step: 0.125 } })} />);
     const size = (text: string) => StyleSheet.flatten(screen.getByText(text).props.style);

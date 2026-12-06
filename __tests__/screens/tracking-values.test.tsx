@@ -589,6 +589,30 @@ describe("ending a feedback edit", () => {
   });
 });
 
+describe("the RIR target", () => {
+  test("UI-T16 R-TRK-3 R-DB-RIR: every set of an exercise shows its plan's 'RIR <n>', open or recorded", async () => {
+    at(NOW);
+    const plan = await createPlan(
+      planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, rir: 1 }), ex("Row", { sets: 1, rir: 4 })] }),
+    );
+    await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    expect(screen.getByText("RIR 1")).toBeOnTheScreen();
+    expect(screen.getByText("RIR 4")).toBeOnTheScreen();
+    await fireEvent.press(screen.getAllByLabelText("Skip rest timer")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Next set")[0]);
+    expect(screen.getAllByText("Set 3 / 3")).toHaveLength(1);
+    expect(screen.getByText("RIR 1")).toBeOnTheScreen();
+    // Set 1, recorded and read-only, keeps it.
+    await fireEvent.press(screen.getAllByLabelText("Previous set")[0]);
+    await fireEvent.press(screen.getAllByLabelText("Previous set")[0]);
+    expect(screen.getAllByText("Set 1 / 3")).toHaveLength(1);
+    // Bench's (the first card's) set 1 is read-only.
+    expect(screen.getAllByLabelText("More reps for set 1")[0]).toBeDisabled();
+    expect(screen.getByText("RIR 1")).toBeOnTheScreen();
+  });
+});
+
 describe("a failing write", () => {
   test("UI-T08 R-LAYER-2: a failed set write shows 'Could not save set', and the screen shows the database values again", async () => {
     const { session } = await tracking(1);

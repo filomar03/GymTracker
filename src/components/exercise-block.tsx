@@ -14,10 +14,10 @@ export interface ExerciseBlockProps {
 
 /**
  * Presentational, read-only exercise card: name, tips (when present), and
- * "3 sets · 8 reps · rest 60 s" (singular for one). Holds no state.
+ * "3 sets · 8 reps · RIR 2 · rest 60 s" (singular for one). Holds no state.
  */
 export function ExerciseBlock({ exercise }: ExerciseBlockProps) {
-  const { name, tips, sets, reps, restSecs } = exercise;
+  const { name, tips, sets, reps, restSecs, rir } = exercise;
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
       <ThemedText style={styles.name}>{name}</ThemedText>
@@ -27,7 +27,7 @@ export function ExerciseBlock({ exercise }: ExerciseBlockProps) {
         </ThemedText>
       ) : null}
       <ThemedText style={styles.prescription}>
-        {`${count(sets, "set")} · ${count(reps, "rep")} · rest ${restSecs} s`}
+        {`${count(sets, "set")} · ${count(reps, "rep")} · RIR ${rir} · rest ${restSecs} s`}
       </ThemedText>
     </ThemedView>
   );

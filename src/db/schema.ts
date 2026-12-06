@@ -28,6 +28,7 @@ export const SCHEMA = `
     sets INTEGER NOT NULL,
     reps INTEGER NOT NULL,
     rest_secs INTEGER NOT NULL,
+    rir INTEGER NOT NULL DEFAULT 2,
     UNIQUE (workout_id, position)
   );
 
@@ -64,5 +65,10 @@ export const UPGRADES: { needed: string; sql: string }[] = [
     // `Exercise.slider_step` (add-exercise-slider-step): existing rows get 0.5.
     needed: "SELECT COUNT(*) AS n FROM pragma_table_info('Exercise') WHERE name = 'slider_step'",
     sql: "ALTER TABLE Exercise ADD COLUMN slider_step REAL NOT NULL DEFAULT 0.5",
+  },
+  {
+    // `WorkoutExercise.rir` (add-rir-target): existing plan exercises get 2.
+    needed: "SELECT COUNT(*) AS n FROM pragma_table_info('WorkoutExercise') WHERE name = 'rir'",
+    sql: "ALTER TABLE WorkoutExercise ADD COLUMN rir INTEGER NOT NULL DEFAULT 2",
   },
 ];

@@ -158,7 +158,7 @@ describe("plan reads", () => {
       canReactivateParent: true,
       hasChild: false,
     });
-    expect((await getPlanDetail(tail))?.exercises).toEqual([{ name: "C", tips: null, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }]);
+    expect((await getPlanDetail(tail))?.exercises).toEqual([{ name: "C", tips: null, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90, rir: 2 }]);
     expect(await getPlanDetail(999)).toBeNull();
 
     const lone = await createPlan(planInput({ title: "lone" }));

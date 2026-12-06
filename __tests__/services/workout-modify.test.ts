@@ -182,4 +182,27 @@ describe("modifyPlan", () => {
     );
     expect(plan(id).hidden).toBe(0);
   });
+
+  test("SM-15 R-PLAN-MODIFY R-DB-RIR: a RIR-only change clones; the original keeps its RIR and its session", async () => {
+    const id = await createPlan(BASE());
+    const session = await trackSession(id, { at: "2026-10-21T10:00:00.000Z" });
+    const clone = await modifyPlan(id, planInput({ title: "Push", exercises: [ex("A", { tips: "a tips", rir: 1 }), ex("B")] }));
+    expect(clone).not.toBe(id);
+    expect(plan(id).hidden).toBe(1);
+    expect(plan(clone)).toMatchObject({ parent_id: id, hidden: 0 });
+    expect((await getPlanDetail(id))?.exercises.map((exercise) => exercise.rir)).toEqual([2, 2]);
+    expect((await getPlanDetail(clone))?.exercises.map((exercise) => exercise.rir)).toEqual([1, 2]);
+    expect(sql("SELECT workout_id FROM Session WHERE id = ?", [session])).toEqual([{ workout_id: id }]);
+    // The same RIR saved again is no change: no clone.
+    expect(await modifyPlan(clone, planInput({ title: "Push", exercises: [ex("A", { tips: "a tips", rir: 1 }), ex("B")] }))).toBe(clone);
+  });
+
+  test.each([-1, 6, 1.5, NaN])("SM-16 R-PLAN-VALIDATE R-DB-RIR: a RIR of %p is rejected on modify and nothing changes", async (rir) => {
+    const id = await createPlan(BASE());
+    await expectRejectedUnchanged(
+      () => modifyPlan(id, planInput({ title: "Push", exercises: [ex("A", { tips: "a tips", rir }), ex("B")] })),
+      "Exercise 1 (A) needs a RIR from 0 to 5",
+    );
+    expect(plan(id).hidden).toBe(0);
+  });
 });

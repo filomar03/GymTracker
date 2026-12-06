@@ -71,13 +71,15 @@ Pins the expo-sqlite semantics the services rely on, so the `node:sqlite` adapte
 ### 2.4 Schema (DB-S)
 - **DB-S01** The unique `parent_id` index rejects a second child (R-INV-1). *Why:* the last line of defence for the chain shape.
 - **DB-S02** `UNIQUE(workout_id, position)` rejects a duplicate position. *Why:* plan order must be unambiguous.
-- **DB-S03** Each NOT NULL column rejects NULL (one table-driven test). *Why:* proves the schema still matches `db_schema`.
+- **DB-S03** Each NOT NULL column rejects NULL (one table-driven test), `WorkoutExercise.rir` included. *Why:* proves the schema still matches `db_schema`.
 - **DB-S04** Foreign keys reject a `WorkoutExercise` for a missing plan, a `Session` for a missing plan and a `SessionSet` for a missing `SessionExercise`. *Why:* orphans would break every join.
 - **DB-S05** Running `SCHEMA` twice keeps existing data. *Why:* the migration runs on every app start.
 - **DB-S06** Several plans with `parent_id` NULL are allowed (many roots). *Why:* a change to the index semantics would make the second chain impossible.
 - **DB-S07** Duplicate `set_idx` values are possible at the DB level (characterization). *Why:* the consistency checker is the only guard; this documents that.
 - **DB-S08** A database created before `Exercise.slider_step` existed is upgraded in place: every exercise reads 0.5, every other row is unchanged, and running the upgrade again changes nothing. *Why:* `CREATE ... IF NOT EXISTS` never adds a column to an existing table, and installed apps hold real history.
 - **DB-S09** A fresh database has `Exercise.slider_step` with default 0.5, and the upgrade is a no-op on it. *Why:* new installs and upgraded ones must end up with the same schema.
+- **DB-S10** A database created before `WorkoutExercise.rir` existed is upgraded in place: every plan exercise reads 2, every other row is unchanged, and a second run changes nothing. *Why:* R-DB-RIR; installed apps hold real plans.
+- **DB-S11** A fresh database has `WorkoutExercise.rir` with default 2 (an explicit 0 kept), and the upgrade is a no-op on it. *Why:* new installs and upgraded ones must end up with the same schema.
 
 ### 2.5 Async readiness (DB-X) [async]
 They pass trivially while everything is synchronous. Once the service layer is async, they become the regression guard for interleaving.
@@ -111,6 +113,9 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SV-17** The slider step of each exercise is stored on its `Exercise` row and reported by the plan detail. *Why:* the step belongs to the exercise (R-DB-EXERCISE).
 - **SV-18** A slider step of `0`, `-1`, `NaN`, `Infinity`, `null` or the string `"1"` (cast) is rejected on create, naming the exercise. *Why:* R-PLAN-VALIDATE; a step ≤ 0 would make the slider unusable.
 - **SV-19** Creating a plan with an existing exercise writes its slider step to the shared row, so the other plan reads it too. *Why:* the step is shared like tips (R-DB-EXERCISE).
+- **SV-20** Each plan exercise stores its RIR target and `getPlanDetail` reports it, 0 and 5 included. *Why:* R-DB-RIR, R-PLAN-CREATE.
+- **SV-21** A RIR of -1, 6, 1.5, NaN, Infinity, null, undefined or "2" is rejected on create with "Exercise 2 (B) needs a RIR from 0 to 5", writing nothing. *Why:* R-PLAN-VALIDATE: the service is the guardian, whatever the caller.
+- **SV-22** Two plans sharing an exercise (one `Exercise` row) keep their own RIR targets, 1 and 3. *Why:* R-DB-RIR: the target belongs to the plan version, not the shared exercise.
 
 ### 3.2 Modify (SM) — R-PLAN-MODIFY
 - **SM-01** A title-only change keeps the id and writes only `WorkoutPlan.title`. *Why:* no version for cosmetic edits.
@@ -127,6 +132,8 @@ They pass trivially while everything is synchronous. Once the service layer is a
 - **SM-12** A failed validation on modify leaves the original active and creates no clone. *Why:* the validation runs before the transaction.
 - **SM-13** A slider-step-only change keeps the id, writes only `Exercise.slider_step`, and every plan using the exercise reads the new step. *Why:* the step is not versioned (R-PLAN-MODIFY).
 - **SM-14** A slider step of `0`, `-1` or `NaN` is rejected on modify, nothing changes and the plan stays active. *Why:* R-PLAN-VALIDATE.
+- **SM-15** A RIR-only change clones: the original is hidden and still reports its RIR, the clone has the new one, the tracked session stays on the original; saving the same RIR again is no change. *Why:* R-PLAN-MODIFY, R-DB-RIR.
+- **SM-16** A RIR of -1, 6, 1.5 or NaN is rejected on modify, nothing changes and the plan stays active. *Why:* R-PLAN-VALIDATE.
 
 ### 3.3 Name resolution (SN) — R-DB-EXERCISE, R-PLAN-MODIFY
 - **SN-01** `Squat` → `squat` is a rename: it clones, creates a new `Exercise` row and seeds restart [SG-2]. *Why:* SQLite `=` is case-sensitive; users may not expect that.
@@ -148,7 +155,7 @@ They pass trivially while everything is synchronous. Once the service layer is a
 Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these tests will be rewritten together.
 
 - **SR-01** An archived tail with no child is un-hidden in place: same id, sessions kept, only `hidden` written. *Why:* the "no child" branch.
-- **SR-02** An archived P with a child is cloned as the child of the current tail T, with P's title and exercises (`exercise_id`, position, sets, reps, rest). The clone is active and returned, T is hidden and P stays hidden. *Why:* the "has child" branch.
+- **SR-02** An archived P with a child is cloned as the child of the current tail T, with P's title and exercises (`exercise_id`, position, sets, reps, rest, RIR). The clone is active and returned, T is hidden and P stays hidden. *Why:* the "has child" branch.
 - **SR-03** A tail already archived by a delete stays hidden. *Why:* a second hide must not toggle it.
 - **SR-04** Reactivate the root of a 3-version chain, then reactivate again from the new chain. *Why:* repeated clones keep R-INV-1/2.
 - **SR-05** An active, missing or `NaN` id is rejected unchanged. *Why:* only archived plans can be reactivated.
@@ -256,6 +263,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-28** Interleaved inserts (A set 1, B set 1, A set 2) are all stored; an index past the exercise is still refused; `completeSession` then stores only the remaining set with 0 reps, in plan and set order. *Why:* R-SES-RECORD, R-SES-COMPLETE: exercises can be tracked in any order.
 - **SS-29** `unrecordSet` deletes an exercise's last stored set (one DELETE), leaving its other sets, the other exercises, the feedback and the start as they were; the set can be stored again with new values, and after a second un-record the set before it is the last one and can be un-recorded too. *Why:* R-SES-RECORD: the in-place undo of a finished set.
 - **SS-30** `unrecordSet` refuses, writing nothing: an earlier set ("not its last stored set"), an unstored set, an unknown exercise or a non-integer position, an index outside the set count (0, 3, 1.5, NaN), a completed session and a missing one. *Why:* R-SES-RECORD: storage stays gap-free, and completed sessions are corrected through Replay.
+- **SS-31** Every set of an exercise in the tracking state reports its plan exercise's `targetRir`, and after a clone with another RIR, the clone's sets report the clone's. *Why:* R-TRK-3, R-DB-RIR.
 
 ### 3.9 Data from previous sessions (SH) — R-SES-SEED, R-SES-FEEDBACK, R-SES-HISTORY
 - **SH-01** Each set's seed comes from the most recent completed session that has that set index. *Why:* R-SES-SEED.
@@ -379,6 +387,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **B-19** A malformed day (`/progress/day/abc`) shows "Could not load sessions" and the empty message; `/progress/day/2026-02-30` shows the empty message. *Why:* the service throws for the first and returns `[]` for the second.
 - **B-20** A session route needs no `startedAt`: the date header comes from the session, and a `startedAt` left in an old link is ignored. *Why:* the header must follow the stored start, which Replay can change (R-SESS-1).
 - **B-21** The strict-bind guard (H-07) is active for every UI test, so any `undefined` or non-finite value a screen sends fails the test. *Why:* one guard covers every path from UI to DB.
+- **B-22** A RIR of "", "   ", "abc", "1.5", "-1" or "6" typed in the form is rejected with the service message and nothing is persisted; " 2 ", "0" and "5" give 2, 0 and 5. *Why:* R-PLAN-VALIDATE, R-DB-RIR: a blank RIR must not be saved as 0 (the trap of KB-5).
 
 ## 5. Pure units (U)
 
@@ -542,7 +551,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### Plan form (C-F) — R-CREATE-1/2, R-CMP-FORM
 - **C-F01** The form starts with one blank row; "Add exercise" and "Delete exercise" add and remove rows. *Why:* R-CREATE-1.
-- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`; the slider step with a decimal comma accepted, and blank or non-numeric text as NaN (not `Number("")`'s 0). *Why:* the boundary of §4.
+- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`, the RIR trimmed with blank text as NaN; the slider step with a decimal comma accepted, and blank or non-numeric text as NaN (not `Number("")`'s 0). *Why:* the boundary of §4.
 - **C-F03** An `onSubmit` throw shows "Could not save plan" with its message, and the form keeps its values. *Why:* the user must not lose input on an error.
 - **C-F04** A drag through the row callbacks and `onLayout` heights moves rows up and down; `onSubmit` receives the new order; heights move with their rows; every row shows its own values after the move. *Why:* R-CREATE-2; rows are keyed by index, so values could stay behind.
 - **C-F05** Add and delete are ignored while a drag is in flight. *Why:* the slot math assumes a stable list.
@@ -559,6 +568,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-S07** A read-only row (a completed set) shows its reps and weight, and its −/+ buttons, weight label (no field opens) and slider (native control disabled, drags ignored) report nothing, and its slider's thumb and filled track use the secondary text colour, Accent while editable (a row re-rendered from editable to read-only switches them); an editable row still reports reps, typed weights and drags. *Why:* R-TRK-10: a completed set is read-only on the tracking screen.
 - **C-S08** The card shows one set at a time under a "Set k / n" header: one slider, the shown set's values; the previous arrow is disabled on set 1 and the next on the last (both for a single set); the arrows ask for the neighbouring set and move through all of them; the feedback field stays below; a read-only set reaches its row. *Why:* R-TRK-2 (one set at a time, arrows).
 - **C-S09** The weight label uses a larger and bolder type (`Type.figure`) than the reps label, keeps it when read-only, and shows `102.125` on one line. *Why:* R-CMP-SLIDER: the weight is read at a glance mid-workout.
+- **C-S10** The row shows "RIR <n>" by its reps, in the secondary text colour, also when read-only (RIR 0 included); without a target it shows none. *Why:* R-TRK-3: the target guides each set.
 
 ### Rest timer (C-T) — R-TRK-9, R-CMP-TIMER
 - **C-T01** Idle: "Skip" and "Rest" are enabled only when `canAct`, and the clock shows the full `m:ss`. *Why:* R-TRK-8/9.
@@ -640,9 +650,9 @@ The graph measures its width from `onLayout`, so each test fires it with a fixed
 - **C-M02** Calendar: the weekday header starts on Monday; only highlighted days are pressable, with a long-date accessibility label; today is ringed; `onDayPress` gets `YYYY-MM-DD`. *Why:* R-CMP-CALENDAR.
 - **C-M03** Picker: Dec → Jan of the next year and back; the year steppers keep the month; "Today" is disabled when current. *Why:* R-CMP-CALENDAR.
 - **C-M04** `ResumeCard`: "Resume" and "`<title>` · Started today at 14:32"; press and long-press are delegated; `ResumeFooter` renders nothing without a session. *Why:* R-CMP-RESUME.
-- **C-M05** `SummaryCard`, `ExerciseBlock` ("3 sets · 8 reps · rest 90 s", tips only when present), `TopTabBar` selected state, `CenteredMessage`, `PrimaryButton` and `CloseButton` render and fire. *Why:* cheap guards for shared pieces.
+- **C-M05** `SummaryCard`, `ExerciseBlock` ("3 sets · 8 reps · RIR 2 · rest 90 s", tips only when present), `TopTabBar` selected state, `CenteredMessage`, `PrimaryButton` and `CloseButton` render and fire. *Why:* cheap guards for shared pieces.
 - **C-M06** `ChoiceChips`: a radio group named by its `label`, one radio chip per option with the `format` text, exactly the chip of `value` has the checked state, pressing another chip calls `onChange` once with its option, pressing the selected chip calls nothing. *Why:* the control behind R-SESS-3's "Period" and "Minimum cut".
-- **C-M07** `ExerciseBlock` writes its prescription in words ("3 sets · 8 reps · rest 60 s", "1 set · 1 rep" in the singular). *Why:* R-VIEW-1; text that carries meaning is text, not symbols (`app-theming`).
+- **C-M07** `ExerciseBlock` writes its prescription in words ("3 sets · 8 reps · RIR 2 · rest 60 s", "1 set · 1 rep" in the singular, RIR 0 written). *Why:* R-VIEW-1; text that carries meaning is text, not symbols (`app-theming`).
 - **C-M08** `MonthCalendar`: by default only highlighted days are pressable; `allDaysPressable` makes every day pressable and reports the pressed one; a `selected` day is drawn like a highlighted one; `monthGrid` pads with empty rows up to `minWeeks` (the date picker keeps six rows so the dialog never resizes) and adds none by default. *Why:* the calendar is reused by the date picker; Progress must not change.
 - **C-M09** Holding `ResumeFooter`'s card offers, in order, Resume, Edit, Complete, Discard and Cancel; Edit pushes the session route marked `from: "resume"`. *Why:* R-HOME-7, R-CMP-RESUME: Edit is the only way to the session in progress.
 - **C-M10** `MonthCalendar` fills a highlighted day with its `dayColors` entry, otherwise Accent, the label staying `OnAccent`; a colour given for a day that isn't highlighted draws nothing; without `dayColors` every highlighted day is Accent, as before. *Why:* R-PROG-2, R-CMP-CALENDAR, R-PLAN-COLOR.
@@ -689,9 +699,10 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-C07** Recreating an exercise name whose plans were all deleted, with blank tips, brings back the old tips [SG-10, linked to KB-2]. *Why:* `Exercise` rows outlive plans.
 - **UI-C08** The screen starts with one empty row whose slider step is 0.5, and a saved step is stored on the exercise; committing an existing exercise's name prefills its stored step, and saving keeps it on the shared row. *Why:* R-CREATE-1 through the UI.
 - **UI-C09** The create form scrolls in the shared keyboard-aware view (`bottomOffset` `KEYBOARD_GAP`, `keyboardShouldPersistTaps="handled"`); the keyboard behaviour itself, and a reorder drag, are DV-08. *Why:* R-KBD-1.
+- **UI-C10** A new row's RIR starts empty and stays so when a name of an exercise used elsewhere with RIR 3 is committed; a typed RIR of 1 is stored; an invalid RIR (7) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-1, R-CREATE-3, R-DB-RIR.
 
 ### Edit (UI-E) — R-EDIT-1/2, R-PLAN-MODIFY
-- **UI-E01** The form is prefilled with title, exercises, numbers, slider steps and tips. *Why:* R-EDIT-1.
+- **UI-E01** The form is prefilled with title, exercises, numbers (RIR targets included), slider steps and tips. *Why:* R-EDIT-1.
 - **UI-E02** A title-only save keeps the id; a list change clones and hides the old version; both return back. *Why:* R-PLAN-MODIFY through the UI.
 - **UI-E03** A validation error shows the message and changes nothing. *Why:* R-EDIT-1.
 - **UI-E04** An archived, missing or `abc` id shows "This plan can't be edited" with no form. *Why:* R-EDIT-2.
@@ -700,9 +711,10 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-E07** A tips edit on an exercise shared with another chain shows in that chain's view. *Why:* R-DB-EXERCISE through the UI.
 - **UI-E08** A slider-step-only save keeps the version and stores the step; renaming a row to an existing exercise prefills its step, unless the step was typed. *Why:* R-EDIT-1, R-PLAN-MODIFY through the UI.
 - **UI-E09** The edit form scrolls in the same shared keyboard-aware view. *Why:* R-KBD-1.
+- **UI-E10** A RIR-only save clones and hides the old version, which keeps its RIR, and returns home; a cleared RIR is rejected with the service message, with no clone and no change. *Why:* R-EDIT-1, R-PLAN-MODIFY, R-PLAN-VALIDATE.
 
 ### View (UI-V) — R-VIEW-1..5
-- **UI-V01** The title; the "From: `<parent>`" link, which works for an archived parent; exercise blocks in order with tips only when present. *Why:* R-VIEW-1.
+- **UI-V01** The title; the "From: `<parent>`" link, which works for an archived parent; exercise blocks in order with tips only when present, each line with its RIR ("RIR 1"); an archived version shows its own RIR, not a later version's. *Why:* R-VIEW-1, R-DB-RIR.
 - **UI-V02** A missing or `abc` id shows "Plan not found", with the X in the app bar. *Why:* R-VIEW-2/5.
 - **UI-V03** Reactivate appears only when the viewed plan is archived, never on an active plan with an archived parent. Its confirmation reads "This version becomes the active version again." without a child, and "A copy of this version becomes the active version of the plan." otherwise. *Why:* R-VIEW-3.
 - **UI-V04** Confirming reactivates (checked in the database) and leaves the screen; cancelling changes nothing; double-tapping confirm reactivates once. *Why:* R-VIEW-3 and C-D10.
@@ -733,6 +745,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-T13** The tracking content scrolls in the shared keyboard-aware view (`KeyboardScrollView`): `bottomOffset` `KEYBOARD_GAP` (`Spacing.six`) and `keyboardShouldPersistTaps="handled"` (the keyboard behaviour itself is DV-08). *Why:* R-TRK-17, R-KBD-1.
 - **UI-T14** Feedback typed then ended by Enter ("Felt heavy"), by a closed keyboard ("Felt light", the field blurred) and by a lost focus ("Felt fine") is in `SessionExercise.feedback` after each; a prefilled feedback with a line break shows as it is and stays recorded unchanged through an edit that changes nothing. *Why:* R-TRK-13, R-SES-FEEDBACK.
 - **UI-T15** Un-recording an exercise's last set unlocks its feedback (editable, with its clear button), which accepts typing and clearing, and records the text it holds when that set is consumed again, locking again. *Why:* R-TRK-13.
+- **UI-T16** Each card shows its plan's "RIR <n>" (Bench 1, Row 4), on every set it steps to (set 3) and on a recorded, read-only set. *Why:* R-TRK-3, R-DB-RIR.
 
 ### Tracking: timers (UI-TT) — R-TRK-7..12, R-TRK-14
 Fake timers, plus the AppState, Vibration and volume-key fakes.

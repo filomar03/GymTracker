@@ -126,6 +126,7 @@ export default function TrackingScreen() {
             return {
               setIdx: set.setIdx,
               reps: set.reps,
+              targetRir: set.targetRir,
               weight: set.weight,
               range: sliderRange(loaded.seeds[e][i], ex.sliderStep),
               readOnly: timer !== undefined && isCompleted(timer),

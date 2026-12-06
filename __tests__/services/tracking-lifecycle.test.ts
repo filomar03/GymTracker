@@ -241,6 +241,20 @@ describe("session lifecycle", () => {
     ]);
   });
 
+  test("SS-31 R-DB-RIR R-TRK-3: every set of an exercise reports its plan exercise's RIR target, and a clone's sets report the clone's", async () => {
+    at(NOW);
+    const v1 = await createPlan(planInput({ exercises: [ex("A", { sets: 3, rir: 1 }), ex("B", { sets: 2, rir: 4 })] }));
+    await trackSession(v1, { at: "2026-10-01T10:00:00.000Z" });
+    const v2 = await modifyPlan(v1, planInput({ exercises: [ex("A", { sets: 3, rir: 3 }), ex("B", { sets: 2, rir: 4 })] }));
+    at(NOW);
+    await startSession(v2);
+    const state = await getTrackingState(v2);
+    expect(state?.exercises.map((exercise) => exercise.sets.map((set) => set.targetRir))).toEqual([
+      [3, 3, 3],
+      [4, 4],
+    ]);
+  });
+
   test("SS-29 R-SES-RECORD: unrecordSet deletes an exercise's last stored set, which can then be stored again with new values; other exercises and the feedback stay", async () => {
     const { session } = await started();
     await recordSet(session, 1, 1, 8, 60);
@@ -395,6 +409,7 @@ describe("tracking state", () => {
     expect(state?.exercises[0].sets[0]).toEqual({
       setIdx: 1,
       targetReps: 8,
+      targetRir: 2,
       reps: 3,
       weight: 20,
       stored: true,

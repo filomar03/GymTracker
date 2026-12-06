@@ -37,12 +37,12 @@ describe("small shared pieces", () => {
     expect(screen.getByRole("button")).toHaveAccessibleName("Push Never tracked");
   });
 
-  test("C-M05 R-VIEW-1: ExerciseBlock shows '3 sets · 8 reps · rest 90 s', and tips only when present", async () => {
-    const view = await render(<ExerciseBlock exercise={{ name: "Bench", tips: "Elbows in", sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }} />);
+  test("C-M05 R-VIEW-1: ExerciseBlock shows '3 sets · 8 reps · RIR 2 · rest 90 s', and tips only when present", async () => {
+    const view = await render(<ExerciseBlock exercise={{ name: "Bench", tips: "Elbows in", sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90, rir: 2 }} />);
     expect(screen.getByText("Bench")).toBeOnTheScreen();
     expect(screen.getByText("Elbows in")).toBeOnTheScreen();
-    expect(screen.getByText("3 sets · 8 reps · rest 90 s")).toBeOnTheScreen();
-    await view.rerender(<ExerciseBlock exercise={{ name: "Bench", tips: null, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }} />);
+    expect(screen.getByText("3 sets · 8 reps · RIR 2 · rest 90 s")).toBeOnTheScreen();
+    await view.rerender(<ExerciseBlock exercise={{ name: "Bench", tips: null, sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90, rir: 2 }} />);
     expect(screen.queryByText("Elbows in")).not.toBeOnTheScreen();
   });
 

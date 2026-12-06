@@ -224,15 +224,16 @@ export interface FormRow {
   tips?: string;
   sets?: string;
   reps?: string;
+  rir?: string;
   rest?: string;
   sliderStep?: string;
 }
 
-/** The Sets, Reps and Rest inputs of row `index`. They carry no label, only their keyboard. */
-export function numberFields(index: number): { sets: TestInstance; reps: TestInstance; rest: TestInstance } {
+/** The Sets, Reps, RIR and Rest inputs of row `index`. They carry no label, only their keyboard. */
+export function numberFields(index: number): { sets: TestInstance; reps: TestInstance; rir: TestInstance; rest: TestInstance } {
   const fields = findHosts((props, node) => node.type === "TextInput" && props.keyboardType === "numeric");
-  const [sets, reps, rest] = fields.slice(index * 3, index * 3 + 3);
-  return { sets, reps, rest };
+  const [sets, reps, rir, rest] = fields.slice(index * 4, index * 4 + 4);
+  return { sets, reps, rir, rest };
 }
 
 /** Types into row `index` of the plan form the fields that are given. */
@@ -244,7 +245,7 @@ export async function fillRow(index: number, row: FormRow): Promise<void> {
     await fireEvent.changeText(screen.getAllByPlaceholderText("Tips (optional)")[index], row.tips);
   }
   const fields = numberFields(index);
-  for (const key of ["sets", "reps", "rest"] as const) {
+  for (const key of ["sets", "reps", "rir", "rest"] as const) {
     const text = row[key];
     if (text !== undefined) await fireEvent.changeText(fields[key], text);
   }
@@ -270,9 +271,9 @@ export async function fillPlanForm(title: string, rows: FormRow[]): Promise<void
   }
 }
 
-/** A complete row: 3 × 8 with 90 s of rest, unless overridden. */
+/** A complete row: 3 × 8 at RIR 2 with 90 s of rest, unless overridden. */
 export function formRow(overrides: FormRow = {}): FormRow {
-  return { name: "Bench", sets: "3", reps: "8", rest: "90", ...overrides };
+  return { name: "Bench", sets: "3", reps: "8", rir: "2", rest: "90", ...overrides };
 }
 
 /** The layout width a weight slider is given before a test drags it. */

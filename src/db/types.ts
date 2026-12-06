@@ -26,6 +26,8 @@ export interface WorkoutExerciseRow {
   sets: number;
   reps: number;
   rest_secs: number;
+  /** RIR (reps in reserve) target of this plan version's exercise, an integer 0..5 (R-DB-RIR). */
+  rir: number;
 }
 
 export interface SessionRow {

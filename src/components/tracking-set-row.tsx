@@ -41,6 +41,8 @@ export interface TrackingSetRowProps {
   /** 1-based set index, in the controls' accessibility labels. */
   setIdx: number;
   reps: number;
+  /** The exercise's RIR target, shown as "RIR <n>" by the reps (display only). */
+  targetRir?: number;
   /** Current weight (0 included). */
   weight: number;
   /** Slider range and granularity, in weight units. */
@@ -60,7 +62,7 @@ export interface TrackingSetRowProps {
 
 /**
  * One set of the tracking screen (its number is in the exercise card's
- * header): reps with −/+ (min 0), and the
+ * header): reps with −/+ (min 0) and the exercise's RIR target, and the
  * weight as a slider (live value while sliding, reported on release). The
  * slider is dragged from anywhere in its row (R-CMP-SLIDER).
  * Tapping the weight label swaps it for a numeric field holding the current
@@ -71,6 +73,7 @@ export interface TrackingSetRowProps {
 export function TrackingSetRow({
   setIdx,
   reps,
+  targetRir,
   weight,
   range,
   onRepsChange,
@@ -130,6 +133,11 @@ export function TrackingSetRow({
             onPress={() => onRepsChange(reps + 1)}
           />
         </View>
+        {targetRir !== undefined && (
+          <ThemedText themeColor="textSecondary" style={styles.rir}>
+            RIR {targetRir}
+          </ThemedText>
+        )}
       </View>
 
       <View style={styles.weightRow}>
@@ -290,6 +298,11 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.two,
+  },
+  // The exercise's target, right of the reps controls; not a control.
+  rir: {
+    ...Type.label,
+    marginLeft: Spacing.three,
   },
   repsLabel: {
     ...Type.subheading,

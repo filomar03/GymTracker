@@ -244,6 +244,11 @@ export function ExerciseRow({
             onTextChange={(reps) => onChange({ reps })}
           />
           <NumberField
+            label="RIR"
+            value={value.rir}
+            onTextChange={(rir) => onChange({ rir })}
+          />
+          <NumberField
             label="Rest"
             value={value.rest}
             onTextChange={(rest) => onChange({ rest })}

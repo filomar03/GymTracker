@@ -40,7 +40,8 @@ domain rules) · §3 Mechanisms (cross-cutting behaviour) · §4 Screens ·
 ```
 WorkoutPlan      id, title, parent_id (UNIQUE, self-ref, nullable), hidden (0|1)
 Exercise         id, name, tips (nullable), slider_step (> 0, default 0.5)
-WorkoutExercise  id, exercise_id, workout_id, position, sets, reps, rest_secs
+WorkoutExercise  id, exercise_id, workout_id, position, sets, reps, rest_secs,
+                 rir (integer 0..5, default 2)
                  UNIQUE (workout_id, position)
 Session          id, workout_id, started_at, ended_at (nullable)
 SessionExercise  id, session_id, wk_ex_id, feedback (nullable)
@@ -57,6 +58,12 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   0.5 unless set otherwise. Like tips it belongs to the `Exercise`, so every
   plan using the exercise shares it. A database created before the column
   existed gains it on first use, every existing exercise reading 0.5.
+- R-DB-RIR: `WorkoutExercise.rir` is the exercise's RIR (reps in reserve)
+  target in that plan version: an integer from 0 to 5. Like reps it belongs
+  to the plan version's exercise row, not to the shared `Exercise`, so two
+  plans using one exercise can have different targets, and changing it
+  saves a new version (R-PLAN-MODIFY). A database created before the column
+  existed gains it on first use, every existing plan exercise reading 2.
 - R-DB-WEIGHT: `SessionSet.weight` always holds a finite weight ≥ 0; 0 is a
   recorded weight like any other (no "not recorded" value). Weights are
   stored rounded to 3 decimals. A `SessionSet` row exists only once its set
@@ -92,15 +99,17 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   exercises in the given order.
 - R-PLAN-VALIDATE: Create and modify MUST reject, persisting nothing, and
   regardless of the caller (R-LAYER-2): blank title; empty exercise list;
-  blank exercise name; sets or reps not a positive integer; rest negative or
-  not an integer; slider step not a finite number > 0. Title and names are
+  blank exercise name; sets or reps not a positive integer; RIR missing or
+  not an integer from 0 to 5 (R-DB-RIR); rest negative or not an integer;
+  slider step not a finite number > 0. Title and names are
   trimmed.
 - R-PLAN-MODIFY: Only the active tail can be modified.
   - Exercise list changed → **modify-as-clone**: insert a clone as active
     child of the original and hide the original. A change of the list means
     any of: an exercise **added, removed or reordered**, an exercise
-    renamed, or any exercise's **sets, reps or rest** changed. Past sessions
-    stay on the original.
+    renamed, or any exercise's **sets, reps, RIR target or rest** changed.
+    Past sessions stay on the original, with the targets they were tracked
+    with. A reactivation clone copies the RIR targets too.
   - Only the title changed → update in place; no clone.
   - Only tips and/or slider steps changed → update the shared `Exercise`
     rows (R-DB-EXERCISE, R-DB-SLIDER-STEP); no clone. With a list change,
@@ -388,8 +397,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 ### 4.2 Create [built]
 
 - R-CREATE-1: Form: title; exercise rows with name, tips (optional), slider
-  step, sets, reps, rest seconds; add and remove rows; starts with one empty
-  row. A row's slider step starts at 0.5. When a row's name is committed
+  step, sets, reps, RIR (between reps and rest), rest seconds; add and remove
+  rows; starts with one empty row. A row's RIR starts empty, is never
+  prefilled from another plan's exercise, and a blank, non-integer or
+  out-of-range (0 to 5) RIR is rejected on save (R-PLAN-VALIDATE), never
+  read as 0. A row's slider step starts at 0.5. When a row's name is committed
   (editing ends) and matches, after trimming, a stored exercise, the step is
   filled with that exercise's slider step, unless the user typed in the step
   field; a name matching nothing leaves the field as it is. A blank,
@@ -402,7 +414,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 ### 4.3 Edit [built]
 
 - R-EDIT-1: The create form prefilled with the plan, each row's slider step
-  from its exercise; same reordering, validation and step prefill on a
+  from its exercise and its RIR from the plan's target; same reordering, validation and step prefill on a
   committed name. Save → R-PLAN-MODIFY, then leave the screen.
 - R-EDIT-2: Plan missing or archived → `"This plan can't be edited"` and no
   form. The UI offers no path to edit an archived plan; the guard covers
@@ -412,8 +424,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 
 - R-VIEW-1: Read-only: title; when the plan has a parent, a link under the
   title to the parent's view (also when archived); one block per exercise in
-  order with name, tips (when present) and `"<n> sets · <n> reps · rest <n> s"`
-  (`"1 set"` and `"1 rep"` in the singular).
+  order with name, tips (when present) and `"<n> sets · <n> reps · RIR <n> ·
+  rest <n> s"` (`"1 set"` and `"1 rep"` in the singular). An archived version
+  shows its own RIR targets.
 - R-VIEW-2: Any version, active or archived, is viewable. Missing plan →
   `"Plan not found"`.
 - R-VIEW-3: A Reactivate control is shown **only when the viewed plan itself
@@ -441,7 +454,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   at a time** (R-TRK-15), a feedback field below it.
 - R-TRK-3: Reps label starting at the stored reps (the target for a set not
   yet stored) with − / + buttons; minimum 0; a change is kept on screen until
-  the set is completed (R-TRK-10); read-only once it is.
+  the set is completed (R-TRK-10); read-only once it is. Next to them, the
+  exercise's RIR target as `"RIR <n>"` (R-DB-RIR), the same on every set,
+  open or completed; display only, nothing about it is recorded.
 - Weight per set: R-TRK-4/5/6 (§3.4). Rest timers: R-TRK-7/8/10/11/12 (§3.3),
   displayed per R-CMP-TIMER.
 - R-TRK-13 (feedback): shows the session's feedback (prefilled at start);

@@ -65,6 +65,19 @@ describe("plan form", () => {
     await expectSaveRejected(formRow({ [field]: text }), MESSAGES[field]);
   });
 
+  test.each(["", "   ", "abc", "1.5", "-1", "6"])("B-22 R-PLAN-VALIDATE R-DB-RIR: a RIR of %j is rejected with the service message, nothing persisted", async (rir) => {
+    await expectSaveRejected(formRow({ rir }), "Exercise 1 (Bench) needs a RIR from 0 to 5");
+  });
+
+  test.each([
+    [" 2 ", 2],
+    ["0", 0],
+    ["5", 5],
+  ])("B-22 R-DB-RIR: a RIR of %j gives %d", async (rir, value) => {
+    await saveNewPlan(formRow({ rir }));
+    expect(sql<{ rir: number }>("SELECT rir FROM WorkoutExercise")).toEqual([{ rir: value }]);
+  });
+
   test.each([" 3 ", "3.", "+3"])("B-04 R-PLAN-VALIDATE: %j gives 3", async (text) => {
     await saveNewPlan(formRow({ sets: text }));
     expect(stored()[0].sets).toBe(3);

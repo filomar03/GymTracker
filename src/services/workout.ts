@@ -45,6 +45,9 @@ function validatePlanInput(input: PlanInput): void {
     if (!Number.isInteger(exercise.reps) || exercise.reps < 1) {
       throw new Error(`${label} (${exercise.name}) needs at least 1 rep`);
     }
+    if (!Number.isInteger(exercise.rir) || exercise.rir < 0 || exercise.rir > 5) {
+      throw new Error(`${label} (${exercise.name}) needs a RIR from 0 to 5`);
+    }
     if (!Number.isInteger(exercise.restSecs) || exercise.restSecs < 0) {
       throw new Error(`${label} (${exercise.name}) needs a rest time of 0 seconds or more`);
     }
@@ -108,6 +111,7 @@ function insertPlanExercises(
       sets: block.sets,
       reps: block.reps,
       rest_secs: block.restSecs,
+      rir: block.rir,
     });
   });
 }
@@ -155,6 +159,7 @@ function sameExerciseList(current: PlanExerciseRow[], incoming: ExerciseBlock[])
         row.name === block.name.trim() &&
         row.sets === block.sets &&
         row.reps === block.reps &&
+        row.rir === block.rir &&
         row.rest_secs === block.restSecs
       );
     })
@@ -293,8 +298,8 @@ export function reactivatePlan(planId: number): number {
     if (!tail) throw new Error(`Plan ${planId} cannot be reactivated: its chain is corrupt`);
 
     const cloneId = insertRow("WorkoutPlan", { title: archived.title, parent_id: tail.id, hidden: 0 });
-    for (const { exercise_id, position, sets, reps, rest_secs } of exercises) {
-      insertRow("WorkoutExercise", { exercise_id, workout_id: cloneId, position, sets, reps, rest_secs });
+    for (const { exercise_id, position, sets, reps, rest_secs, rir } of exercises) {
+      insertRow("WorkoutExercise", { exercise_id, workout_id: cloneId, position, sets, reps, rest_secs, rir });
     }
     if (tail.hidden === 0) updateRow("WorkoutPlan", tail.id, { hidden: 1 });
     return cloneId;
@@ -349,6 +354,7 @@ function toExerciseBlock(row: PlanExerciseRow): ExerciseBlock {
     sets: row.sets,
     reps: row.reps,
     restSecs: row.rest_secs,
+    rir: row.rir,
   };
 }
 

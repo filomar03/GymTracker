@@ -11,9 +11,11 @@ import {
   doubleTap,
   expectDialog,
   fillPlanForm,
+  fillRow,
   formRow,
   type FormRow,
   goBack,
+  numberFields,
   openCreateScreen,
   pressButton,
   pressDialogButton,
@@ -159,6 +161,28 @@ describe("create screen", () => {
 });
 
 describe("the keyboard", () => {
+  test("UI-C10 R-CREATE-1 R-DB-RIR: a new row's RIR starts empty, a typed RIR is stored, and it isn't prefilled from another plan's exercise", async () => {
+    await createPlan(planInput({ title: "Old", exercises: [ex("Squat", { rir: 3 })] }));
+    await openCreateScreen();
+    expect(numberFields(0).rir.props.value).toBe("");
+    await fillPlanForm("New", [formRow({ name: "Squat", rir: undefined })]);
+    await commitName(0);
+    expect(numberFields(0).rir.props.value).toBe("");
+    await fillRow(0, { rir: "1" });
+    await pressButton("Save plan");
+    expect(screen).toHavePathname("/workouts");
+    const id = plans().find((plan) => plan.title === "New")!.id;
+    expect((await getPlanDetail(id))?.exercises[0].rir).toBe(1);
+  });
+
+  test("UI-C10 R-CREATE-3 R-PLAN-VALIDATE: an invalid RIR shows 'Could not save plan' with the service message and persists nothing", async () => {
+    const before = snapshotDb();
+    await save("Push", [formRow({ rir: "7" })]);
+    await expectDialog("Could not save plan", "Exercise 1 (Bench) needs a RIR from 0 to 5");
+    await pressDialogButton("OK");
+    expect(snapshotDb()).toEqual(before);
+  });
+
   test("UI-C09 R-KBD-1: the form scrolls in the shared keyboard-aware view, keeping a focused field above the keyboard", async () => {
     await openCreateScreen();
     const view = keyboardScrollViewOf(screen.getByPlaceholderText("Plan name"));

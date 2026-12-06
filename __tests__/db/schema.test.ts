@@ -41,6 +41,7 @@ describe("schema", () => {
     ["WorkoutExercise", "sets", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (1, 1, 2, NULL, 8, 90)"],
     ["WorkoutExercise", "reps", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (1, 1, 2, 1, NULL, 90)"],
     ["WorkoutExercise", "rest_secs", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (1, 1, 2, 1, 8, NULL)"],
+    ["WorkoutExercise", "rir", "INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs, rir) VALUES (1, 1, 2, 1, 8, 90, NULL)"],
     ["Session", "workout_id", "INSERT INTO Session (workout_id, started_at) VALUES (NULL, 'x')"],
     ["Session", "started_at", "INSERT INTO Session (workout_id, started_at) VALUES (1, NULL)"],
     ["SessionExercise", "session_id", "INSERT INTO SessionExercise (session_id, wk_ex_id) VALUES (NULL, 1)"],
@@ -101,6 +102,38 @@ describe("schema", () => {
     const upgraded = snapshotDb();
     expect(upgraded.Exercise).toEqual(old.Exercise.map((row) => ({ ...row, slider_step: 0.5 })));
     expect({ ...upgraded, Exercise: [] }).toEqual({ ...old, Exercise: [] });
+  });
+
+  test("DB-S10 R-SCOPE-2 R-DB-RIR: a database without WorkoutExercise.rir is upgraded in place, every plan exercise reading 2, other rows unchanged", () => {
+    // The schema as it was before the column existed.
+    const before = SCHEMA.replace("\n    rir INTEGER NOT NULL DEFAULT 2,", "");
+    expect(before).not.toContain("rir");
+    __resetDatabase(`PRAGMA foreign_keys = ON; ${before}`);
+    seedRows();
+    sql("INSERT INTO WorkoutPlan (id, title, parent_id, hidden) VALUES (2, 'Other', NULL, 0)");
+    sql("INSERT INTO WorkoutExercise (id, exercise_id, workout_id, position, sets, reps, rest_secs) VALUES (2, 1, 2, 1, 3, 10, 60)");
+    const old = snapshotDb();
+
+    upgradeSchema(getDb());
+    const upgraded = snapshotDb();
+    expect(upgraded.WorkoutExercise).toEqual(old.WorkoutExercise.map((row) => ({ ...row, rir: 2 })));
+    expect({ ...upgraded, WorkoutExercise: [] }).toEqual({ ...old, WorkoutExercise: [] });
+    // A second run is a no-op.
+    upgradeSchema(getDb());
+    expect(snapshotDb()).toEqual(upgraded);
+  });
+
+  test("DB-S11 R-DB-RIR: a fresh database has WorkoutExercise.rir, 2 by default, and the upgrade is a no-op on it", () => {
+    seedRows();
+    sql("INSERT INTO WorkoutPlan (id, title, parent_id, hidden) VALUES (2, 'Other', NULL, 0)");
+    sql("INSERT INTO WorkoutExercise (exercise_id, workout_id, position, sets, reps, rest_secs, rir) VALUES (1, 2, 1, 1, 8, 90, 0)");
+    expect(sql("SELECT workout_id, rir FROM WorkoutExercise ORDER BY workout_id")).toEqual([
+      { workout_id: 1, rir: 2 },
+      { workout_id: 2, rir: 0 },
+    ]);
+    const current = snapshotDb();
+    upgradeSchema(getDb());
+    expect(snapshotDb()).toEqual(current);
   });
 
   test("DB-S09 R-DB-EXERCISE R-DB-SLIDER-STEP: a fresh database has Exercise.slider_step, 0.5 by default", () => {
