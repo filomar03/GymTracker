@@ -35,4 +35,4 @@
 ## 3. Verify
 
 - [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
-- [ ] 3.2 On the emulator, hold Skip on a set: the reps show 0, a pulse is felt, the card slides on, and Replay shows that set as "Skipped". If `expo-haptics` was added here, rebuild the dev build first. Verify: observed.
+- [x] 3.2 On the emulator, hold Skip on a set: the reps show 0, a pulse is felt, the card slides on, and Replay shows that set as "Skipped". If `expo-haptics` was added here, rebuild the dev build first. Verify: observed.
