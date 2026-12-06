@@ -4,8 +4,11 @@ import {
   anyTimer,
   canActOn,
   expireTimers,
+  FINAL_WINDOW_MS,
+  finalWindowStart,
   firstOpenSet,
   idleTimers,
+  inFinalWindow,
   initialSeed,
   isCompleted,
   outsideRange,
@@ -213,6 +216,38 @@ describe("expireTimers", () => {
     expect(expired).toEqual([]);
     expect(next).toEqual(copy);
     expect(timers).toEqual(copy);
+  });
+});
+
+describe("final countdown", () => {
+  const NOW = 100_000;
+  const endingIn = (ms: number): TimerState => ({ status: "running", endsAt: NOW + ms });
+
+  test("U-40 R-TRK-8: the final countdown is a running timer's last 10 s, its start included", () => {
+    expect(FINAL_WINDOW_MS).toBe(10_000);
+    expect(inFinalWindow(endingIn(10_000), NOW)).toBe(true);
+    expect(inFinalWindow(endingIn(8_000), NOW)).toBe(true);
+    expect(inFinalWindow(endingIn(0), NOW)).toBe(true);
+    expect(inFinalWindow(endingIn(10_001), NOW)).toBe(false);
+    expect(inFinalWindow(endingIn(40_000), NOW)).toBe(false);
+  });
+
+  test("U-40 R-TRK-8: a rest of 10 s or less is all final countdown, from its start", () => {
+    expect(inFinalWindow(endingIn(10_000), NOW)).toBe(true);
+    expect(inFinalWindow(endingIn(5_000), NOW)).toBe(true);
+  });
+
+  test("U-40 R-TRK-8: idle, ringing, done and skipped timers, or none, are never in it", () => {
+    for (const t of [idle, ringing, done, skipped, undefined]) expect(inFinalWindow(t, NOW)).toBe(false);
+  });
+
+  test.each([
+    [60_000, 5 / 6],
+    [10_000, 0],
+    [5_000, 0],
+    [0, 0],
+  ])("U-41 R-CMP-TIMER: a %d ms rest starts its red fade at %d of the bar", (totalMs, start) => {
+    expect(finalWindowStart(totalMs)).toBeCloseTo(start);
   });
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { TestInstance } from "test-renderer";
 
 import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
@@ -125,6 +125,32 @@ describe("following the exercise to work on", () => {
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
     // Bench's last set: Row, 600 + 200 - 300.
     expect(mockScrollTo).toHaveBeenCalledTimes(2);
+    expect(mockScrollTo).toHaveBeenLastCalledWith({ y: 500, animated: true });
+  });
+});
+
+describe("a stopped alarm winds down first", () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  test("UI-TT28 R-TRK-16 R-TRK-11: the next exercise is brought into view only once the stopped hourglass has wound down", async () => {
+    await tracking();
+    await layOut(0);
+    await fireEvent.press(screen.getAllByLabelText("Start rest timer")[0]);
+    await advance(60_000 + 250);
+    await scrollTo(100);
+    mockScrollTo.mockClear();
+    // Hold animations' ends, as on a device.
+    const ends: ((finished: boolean) => void)[] = [];
+    jest.spyOn(jest.requireMock("react-native-reanimated"), "withTiming").mockImplementation((...args: unknown[]) => {
+      const [toValue, , callback] = args as [number, unknown, ((finished: boolean) => void) | undefined];
+      if (callback) ends.push(callback);
+      return toValue;
+    });
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    expect(mockScrollTo).not.toHaveBeenCalled();
+    await act(async () => ends.splice(0).forEach((end) => end(true)));
+    // Bench's last set: Row, 600 + 200 - 300.
+    expect(mockScrollTo).toHaveBeenCalledTimes(1);
     expect(mockScrollTo).toHaveBeenLastCalledWith({ y: 500, animated: true });
   });
 });

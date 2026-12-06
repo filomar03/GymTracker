@@ -42,6 +42,10 @@ export interface TrackingExerciseProps {
   onTimerStop: () => void;
   /** Reset a running timer to idle (its badge held). */
   onTimerReset?: (index: number) => void;
+  /** End a running timer in its final countdown (its badge tapped). */
+  onTimerEndEarly?: (index: number) => void;
+  /** A stopped alarm's hourglass wound down. */
+  onTimerSettled?: (index: number) => void;
   onFeedbackChange: (text: string) => void;
   /** Editing ended: persist the current feedback. */
   onFeedbackCommit: () => void;
@@ -70,6 +74,8 @@ export function TrackingExercise({
   onTimerSkip,
   onTimerStop,
   onTimerReset,
+  onTimerEndEarly,
+  onTimerSettled,
   onFeedbackChange,
   onFeedbackCommit,
   onFeedbackClear,
@@ -128,6 +134,8 @@ export function TrackingExercise({
                   onSkip={() => onTimerSkip(index)}
                   onStop={onTimerStop}
                   onReset={onTimerReset && (() => onTimerReset(index))}
+                  onEndEarly={onTimerEndEarly && (() => onTimerEndEarly(index))}
+                  onSettled={onTimerSettled && (() => onTimerSettled(index))}
                 />
               )}
             </View>

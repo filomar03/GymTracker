@@ -125,6 +125,25 @@ export function withSets(
   };
 }
 
+/**
+ * A running timer's final countdown: its last 10 s, or all of it when its rest
+ * is 10 s or shorter. A tap on its badge then ends the rest early.
+ */
+export const FINAL_WINDOW_MS = 10_000;
+
+/** Whether timer `t` is running and in its final countdown at `now`. */
+export function inFinalWindow(t: TimerState | undefined, now: number): boolean {
+  return t?.status === "running" && t.endsAt - now <= FINAL_WINDOW_MS;
+}
+
+/**
+ * Where the final countdown starts, as a fraction of a `totalMs` rest (the
+ * bar's progress): 5/6 for 60 s, 0 for a rest of 10 s or shorter.
+ */
+export function finalWindowStart(totalMs: number): number {
+  return totalMs > 0 ? Math.max(0, 1 - FINAL_WINDOW_MS / totalMs) : 0;
+}
+
 /** `timers` with every ringing timer set to done (the alarm has ended). */
 export function silenced(timers: Timers): Timers {
   return timers.map((row) => row.map((t): TimerState => (t.status === "ringing" ? { status: "done" } : t)));

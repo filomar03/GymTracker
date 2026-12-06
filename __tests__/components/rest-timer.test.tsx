@@ -68,7 +68,7 @@ describe("RestTimer", () => {
     expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
   });
 
-  test("C-T03 R-TRK-9: ringing shows Stop, which calls onStop, with a full red bar", async () => {
+  test("C-T03 R-TRK-9: ringing shows the 'Stop alarm' badge, which calls onStop, with a full red bar", async () => {
     const onStop = jest.fn();
     await render(<RestTimer {...props({ status: "ringing", onStop })} />);
     expect(fill()).toMatchObject({ width: "100%", backgroundColor: RED });

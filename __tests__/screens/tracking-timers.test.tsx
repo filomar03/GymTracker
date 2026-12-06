@@ -2,6 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import { router } from "expo-router";
 import { Vibration } from "react-native";
 
+import { SETTLE_TIMEOUT_MS } from "@/hooks/use-tracking-session";
 import { deleteSession, startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
@@ -547,6 +548,140 @@ describe("auto-advance", () => {
     advanceClock(120_000);
     await pressButton(/^Resume Push/);
     expect(sessionSets(1)).toEqual([[1, 1, 9, 55]]);
+  });
+});
+
+describe("ending a rest early", () => {
+  test("UI-TT27 R-TRK-8 R-TRK-10: a tap with 8 s left records the shown values, shows Done without vibrating, slides on and frees the next timer", async () => {
+    const { session } = await tracking();
+    await typeWeight(1, "50");
+    await fireEvent.press(start(0));
+    await advance(52_000);
+    const log = recordWrites();
+    await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
+    expect(setWrites(log)).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 50]]);
+    expect(screen.queryByLabelText("Resting")).not.toBeOnTheScreen();
+    expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+    expect(start(1)).toBeEnabled();
+    // Its end passes with nothing left to ring.
+    await advance(10_000);
+    expect(Vibration.vibrate).not.toHaveBeenCalled();
+    await previousSet(0);
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
+    expect(screen.getAllByLabelText("More reps for set 1")[0]).toBeDisabled();
+  });
+
+  test("UI-TT27 R-TRK-8: a tap with 40 s left changes nothing", async () => {
+    const { session } = await tracking();
+    await fireEvent.press(start(0));
+    await advance(20_000);
+    const log = recordWrites();
+    await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
+    expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
+    expect(screen.getByText("0:40")).toBeOnTheScreen();
+    expect(screen.getByText("Set 1 / 2")).toBeOnTheScreen();
+    expect(log.writes()).toEqual([]);
+    expect(sessionSets(session)).toEqual([]);
+  });
+
+  test("UI-TT27 R-TRK-8: a 10 s rest can be ended at once", async () => {
+    at(NOW);
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 2, restSecs: 10 })] }));
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    await fireEvent.press(start(0));
+    await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    expect(Vibration.vibrate).not.toHaveBeenCalled();
+  });
+});
+
+describe("a stopped alarm winds down", () => {
+  const Reanimated = jest.requireMock("react-native-reanimated");
+  let ends: ((finished: boolean) => void)[];
+
+  /** From now on, animations report their end only when `windDown` says so, as on a device. */
+  function holdAnimations() {
+    ends = [];
+    jest.spyOn(Reanimated, "withTiming").mockImplementation((...args: unknown[]) => {
+      const [toValue, , callback] = args as [number, unknown, ((finished: boolean) => void) | undefined];
+      if (callback) ends.push(callback);
+      return toValue;
+    });
+  }
+
+  /**
+   * Every held animation ends: the stopped hourglass completes its half turn,
+   * then the carousel slide it starts.
+   */
+  async function windDown() {
+    do await act(async () => ends.splice(0).forEach((end) => end(true)));
+    while (ends.length > 0);
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  /** Bench 3 sets at 60 s, on its tracking screen, set 1 ringing. */
+  async function ringing() {
+    at(NOW);
+    const plan = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, restSecs: 60 })] }));
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    await ring();
+    holdAnimations();
+    return session;
+  }
+
+  test.each([
+    ["Stop", () => fireEvent.press(screen.getByLabelText("Stop alarm"))],
+    ["volume-down", () => act(async () => pressVolumeDown())],
+  ] as const)("UI-TT28 R-TRK-11 R-TRK-15: %s ends the vibration at once, and the card slides on only once the hourglass has wound down", async (_name, end) => {
+    const session = await ringing();
+    await end();
+    expect(Vibration.cancel).toHaveBeenCalled();
+    expect(isVolumeArmed()).toBe(false);
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    // Still on set 1, its red hourglass finishing its turn.
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Done")).toBeOnTheScreen();
+    await windDown();
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+  });
+
+  test("UI-TT28 R-TRK-15: without the wind-down's end, the card slides on after the timeout, once", async () => {
+    await ringing();
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    await advance(SETTLE_TIMEOUT_MS - 1);
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    await advance(1);
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    // A late end changes nothing more.
+    await nextSet(0);
+    await windDown();
+    expect(screen.getByText("Set 3 / 3")).toBeOnTheScreen();
+  });
+
+  test("UI-TT28 R-TRK-11 R-TRK-12: leaving the screen while ringing needs no slide: the screen opens on the first open set and stays where the user puts it", async () => {
+    at(NOW);
+    await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, restSecs: 60 })] }));
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Push"));
+    await settle();
+    await ring();
+    holdAnimations();
+    await goBack();
+    expect(Vibration.cancel).toHaveBeenCalled();
+    await pressButton(/^Resume Push/);
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    await nextSet(0);
+    await advance(SETTLE_TIMEOUT_MS + 500);
+    await windDown();
+    expect(screen.getByText("Set 3 / 3")).toBeOnTheScreen();
   });
 });
 

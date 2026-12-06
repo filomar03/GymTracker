@@ -20,6 +20,7 @@ import {
   exerciseDone,
   expireTimers,
   firstOpenSet,
+  inFinalWindow,
   initialSeed,
   isCompleted,
   silenced,
@@ -45,6 +46,15 @@ export interface FocusRequest {
 
 /** How often the running timers are re-evaluated. */
 const TICK_MS = 250;
+
+/**
+ * How long a stopped alarm's slide waits for its card to report the end of
+ * the hourglass's wind-down (at most a half turn, 1100 ms) before running anyway.
+ */
+export const SETTLE_TIMEOUT_MS = 1100 + 200;
+
+/** Key of timer `i` of exercise `e`, for the deferred slides. */
+const slotKey = (e: number, i: number) => `${e}:${i}`;
 
 /**
  * Vibration pattern looped while a timer rings (Android: wait, buzz, pause,
@@ -124,7 +134,8 @@ function timersFromState(state: TrackingState, cached: Timers | undefined): Time
  * and moved on when the shown set's timer is skipped or done. A failed write
  * alerts and refetches. A timer that reaches zero rings (a looping vibration)
  * until Stop, volume-down (Android), the app leaving the foreground, or the
- * screen losing focus.
+ * screen losing focus; a stopped alarm's card moves on once its hourglass has
+ * wound down. In its last 10 s a running timer can be ended early, as done.
  */
 export function useTrackingSession(planId: number) {
   // undefined until the first load; null when no session for this plan.
@@ -168,36 +179,86 @@ export function useTrackingSession(planId: number) {
   }, []);
 
   /**
-   * Apply a timer change and move each exercise with a timer that just became
-   * skipped or done to the set after it (its last set at most), whichever set
-   * it was showing (R-TRK-15), and ask for the exercise to work on to be brought
-   * into view; when that is another exercise, it opens on its first open set
+   * Move each exercise of `finished` (a timer `[e, j]` that just became skipped
+   * or done) to the set after it (its last set at most), whichever set it was
+   * showing (R-TRK-15), and ask for the exercise to work on to be brought into
+   * view; when that is another exercise, it opens on its first open set
    * (R-TRK-16).
    */
-  const advanceTimers = useCallback(
-    (next: Timers) => {
-      const before = timersRef.current;
-      setTimers(next);
+  const slide = useCallback(
+    (timers: Timers, finished: [number, number][]) => {
       const shown = shownSetsRef.current;
       let focus: number | null = null;
       let from: number | null = null;
-      const moved = shown.map((i, e) => {
-        const row = next[e] ?? [];
-        const j = row.findIndex((t, k) => !isOver(before[e]?.[k]) && isOver(t));
-        if (j === -1) return i;
+      const moved = [...shown];
+      for (const [e, j] of finished) {
+        if (e >= moved.length) continue;
         // At the moment the card slides, bring the exercise to work on into view.
         if (focus === null) {
-          focus = focusTarget(next, e, j);
+          focus = focusTarget(timers, e, j);
           from = e;
         }
-        return Math.min(j + 1, row.length - 1);
-      });
+        moved[e] = Math.min(j + 1, (timers[e]?.length ?? 1) - 1);
+      }
       // Moving on to another exercise opens it on its first open set (R-TRK-16).
-      if (focus !== null && focus !== from) moved[focus] = firstOpenSet(next[focus]);
+      if (focus !== null && focus !== from) moved[focus] = firstOpenSet(timers[focus]);
       if (moved.some((i, e) => i !== shown[e])) setShownSets(moved);
       if (focus !== null) requestFocus(focus);
     },
-    [setTimers, setShownSets, requestFocus],
+    [setShownSets, requestFocus],
+  );
+
+  // Slides waiting for a stopped alarm's hourglass to wind down, by slot key,
+  // each with its fallback timeout.
+  const pendingSlidesRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+
+  const dropPendingSlides = useCallback(() => {
+    for (const id of pendingSlidesRef.current.values()) clearTimeout(id);
+    pendingSlidesRef.current.clear();
+  }, []);
+
+  /**
+   * Run the slide deferred for timer `i` of exercise `e`, once: its card's
+   * hourglass wound down, or the fallback timeout ran out.
+   */
+  const handleTimerSettled = useCallback(
+    (e: number, i: number) => {
+      const key = slotKey(e, i);
+      const id = pendingSlidesRef.current.get(key);
+      if (id === undefined) return;
+      clearTimeout(id);
+      pendingSlidesRef.current.delete(key);
+      slide(timersRef.current, [[e, i]]);
+    },
+    [slide],
+  );
+
+  /**
+   * Apply a timer change and slide each exercise with a timer that just became
+   * skipped or done. Timers in `defer` (stopped alarms) slide later, through
+   * {@link handleTimerSettled}.
+   */
+  const advanceTimers = useCallback(
+    (next: Timers, defer: [number, number][] = []) => {
+      const before = timersRef.current;
+      setTimers(next);
+      const deferred = new Set(defer.map(([e, i]) => slotKey(e, i)));
+      const finished: [number, number][] = [];
+      next.forEach((row, e) => {
+        const j = row.findIndex((t, k) => !isOver(before[e]?.[k]) && isOver(t) && !deferred.has(slotKey(e, k)));
+        if (j !== -1) finished.push([e, j]);
+      });
+      slide(next, finished);
+      for (const [e, i] of defer) {
+        const key = slotKey(e, i);
+        if (pendingSlidesRef.current.has(key)) continue;
+        pendingSlidesRef.current.set(
+          key,
+          setTimeout(() => handleTimerSettled(e, i), SETTLE_TIMEOUT_MS),
+        );
+      }
+    },
+    [setTimers, slide, handleTimerSettled],
   );
 
   /** Mark set `i` of exercise `e` stored in the local state, once its write succeeded. */
@@ -239,10 +300,32 @@ export function useTrackingSession(planId: number) {
     [advanceTimers, markStored, setShownSets, requestFocus],
   );
 
-  /** End the alarm: every ringing timer becomes done. */
-  const stopRinging = useCallback(() => {
-    if (anyTimer(timersRef.current, "ringing")) advanceTimers(silenced(timersRef.current));
-  }, [advanceTimers]);
+  /**
+   * End the alarm: every ringing timer becomes done at once (the vibration
+   * stops). Its card slides on once its hourglass has wound down (R-TRK-11),
+   * unless `wait` is false (leaving the screen: on return it opens on the
+   * first open set anyway).
+   */
+  const endAlarm = useCallback(
+    (wait: boolean) => {
+      const timers = timersRef.current;
+      if (!anyTimer(timers, "ringing")) return;
+      const ringing = timers.flatMap((row, e) =>
+        row.flatMap((t, i): [number, number][] => (t.status === "ringing" ? [[e, i]] : [])),
+      );
+      advanceTimers(silenced(timers), wait ? ringing : []);
+    },
+    [advanceTimers],
+  );
+
+  /** Stop, volume-down, the app leaving the foreground: the alarm ends and winds down. */
+  const stopRinging = useCallback(() => endAlarm(true), [endAlarm]);
+
+  /** Leaving the screen ends the alarm, with no slide to wait for. */
+  const leave = useCallback(() => {
+    endAlarm(false);
+    dropPendingSlides();
+  }, [endAlarm, dropPendingSlides]);
 
   const load = useCallback(() => {
     attempt("Could not load workout", () => {
@@ -254,6 +337,7 @@ export function useTrackingSession(planId: number) {
         setShownSets([]);
         return;
       }
+      dropPendingSlides();
       const timerKey = timerKeyFor(session);
       // Only one session is ever in progress: drop the timers of any other
       // (completed or discarded) session.
@@ -281,14 +365,14 @@ export function useTrackingSession(planId: number) {
       // A write failure inside reloads would loop; the alert is enough here.
       finishExpired(true);
     });
-  }, [planId, setLoaded, setTimers, setShownSets, finishExpired, requestFocus]);
+  }, [planId, setLoaded, setTimers, setShownSets, finishExpired, requestFocus, dropPendingSlides]);
 
   // Load on focus; leaving the screen (blur or unmount) ends the alarm.
   useFocusEffect(
     useCallback(() => {
       load();
-      return stopRinging;
-    }, [load, stopRinging]),
+      return leave;
+    }, [load, leave]),
   );
 
   // The app leaving the foreground (e.g. the power button turning the
@@ -406,6 +490,26 @@ export function useTrackingSession(planId: number) {
   );
 
   /**
+   * End a running timer in its final countdown (its badge tapped): it becomes
+   * done without ringing, its set is recorded with the values it shows, and
+   * the card moves on at once, as for a timer that ended while away.
+   */
+  const handleTimerEndEarly = useCallback(
+    (e: number, i: number) => {
+      // The badge's window comes from the last tick: check it against now.
+      if (!inFinalWindow(timersRef.current[e]?.[i], Date.now())) return;
+      const data = loadedRef.current;
+      if (!data) return;
+      advanceTimers(withTimer(timersRef.current, e, i, { status: "done" }));
+      write("Could not save set", () => {
+        recordSet(data, e, i);
+        markStored(data, e, i);
+      });
+    },
+    [advanceTimers, markStored, write],
+  );
+
+  /**
    * Reset a running timer to idle (its badge held): nothing is written, the
    * set stays open with the values it shows, and the block does not move.
    */
@@ -470,12 +574,12 @@ export function useTrackingSession(planId: number) {
       );
       // End the alarm before dropping the cache, so leaving the screen has
       // nothing left to write back.
-      stopRinging();
+      leave();
       timerCache.delete(data.timerKey);
       shownValuesCache.delete(data.timerKey);
       router.back();
     });
-  }, [write, stopRinging]);
+  }, [write, leave]);
 
   const handleComplete = useCallback(() => {
     const data = loadedRef.current;
@@ -507,6 +611,8 @@ export function useTrackingSession(planId: number) {
     handleTimerStart,
     handleTimerSkip,
     handleTimerReset,
+    handleTimerEndEarly,
+    handleTimerSettled,
     stopRinging,
     setFeedbackText,
     commitFeedback,

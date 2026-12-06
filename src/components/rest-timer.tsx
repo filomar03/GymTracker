@@ -1,9 +1,11 @@
 import { SymbolView } from "expo-symbols";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
+  interpolateColor,
+  runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -15,6 +17,7 @@ import { Accent, Alert, OnAccent, Radius, Size, Spacing, Success, Type } from "@
 import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
+import { FINAL_WINDOW_MS, finalWindowStart } from "@/utils/tracking-timers";
 
 /**
  * - idle: not started; Start and Skip offered (each gated by the screen).
@@ -38,6 +41,10 @@ export interface RestTimerProps {
   onStop: () => void;
   /** Reset a running timer to idle: holding its badge for {@link RESET_HOLD_MS}. */
   onReset?: () => void;
+  /** End a running timer as done, without ringing: a tap on its badge in the final countdown. */
+  onEndEarly?: () => void;
+  /** A stopped alarm's hourglass finished its half turn: the done check is shown. */
+  onSettled?: () => void;
 }
 
 /** How long the running badge must be held to reset the timer. */
@@ -56,8 +63,10 @@ function formatClock(totalSeconds: number): string {
 /**
  * Presentational rest timer: a left-anchored bar filled to elapsed / total,
  * an m:ss label of the remaining time, and the controls for its status.
- * Empty while idle, filling left to right while running, full while ringing,
- * full and green once done or skipped. The fill is animated on the UI thread:
+ * Empty while idle, filling left to right while running (fading to red over
+ * the final countdown, when a tap on the badge ends the rest), full and red
+ * while ringing (a red spinning hourglass that stops the alarm, winding down
+ * its half turn before the done check), full and green once done or skipped. The fill is animated on the UI thread:
  * each status change starts one linear timing over the remaining rest, so the
  * bar moves smoothly between the screen's ticks. The screen drives the
  * countdown and the alarm.
@@ -71,12 +80,37 @@ export function RestTimer({
   onSkip,
   onStop,
   onReset,
+  onEndEarly,
+  onSettled,
 }: RestTimerProps) {
   const theme = useTheme();
   const totalMs = totalSecs * 1000;
   const remaining =
     status === "idle" ? totalMs : status === "running" ? Math.min(remainingMs, totalMs) : 0;
-  const finished = status === "done" || status === "skipped";
+
+  // A stopped alarm winds down: the red hourglass finishes its half turn
+  // before the done check shows (set while rendering, so no frame shows the
+  // check first).
+  const [shownStatus, setShownStatus] = useState(status);
+  const [windingDown, setWindingDown] = useState(false);
+  if (status !== shownStatus) {
+    setShownStatus(status);
+    setWindingDown(shownStatus === "ringing" && status === "done");
+  }
+  const alarmed = status === "ringing" || windingDown;
+  const finished = (status === "done" || status === "skipped") && !windingDown;
+  const hourglass = status === "running" || alarmed;
+  // The final countdown: a tap on the badge ends the rest.
+  const inWindow = status === "running" && remaining <= FINAL_WINDOW_MS;
+
+  const onSettledRef = useRef(onSettled);
+  useEffect(() => {
+    onSettledRef.current = onSettled;
+  }, [onSettled]);
+  const settle = () => {
+    setWindingDown(false);
+    onSettledRef.current?.();
+  };
 
   // Latest remaining time, read when the status changes (not on every tick,
   // which would restart the animation).
@@ -100,6 +134,26 @@ export function RestTimer({
   const fillStyle = useAnimatedStyle(() => ({
     width: `${Math.min(1, Math.max(0, progress.value)) * 100}%`,
   }));
+  // Over the final countdown the fill and the badge fade from Accent to Alert,
+  // following the fill's own linear progress.
+  const windowStart = finalWindowStart(totalMs);
+  const running = status === "running";
+  const fadeStyle = useAnimatedStyle(() =>
+    running ? { backgroundColor: interpolateColor(progress.value, [windowStart, 1], [Accent, Alert]) } : {},
+  );
+
+  const canEnd = inWindow && onEndEarly !== undefined;
+  const hint = canEnd
+    ? onReset
+      ? "Tap to end the rest, hold to reset"
+      : "Tap to end the rest"
+    : onReset
+      ? "Hold to reset the rest timer"
+      : undefined;
+  const actions = [
+    ...(onReset ? [{ name: "longpress", label: "Reset rest timer" }] : []),
+    ...(canEnd ? [{ name: "activate", label: "End rest" }] : []),
+  ];
 
   return (
     <View style={styles.row}>
@@ -108,7 +162,8 @@ export function RestTimer({
           style={[
             styles.fill,
             fillStyle,
-            status === "ringing" && styles.fillRinging,
+            running && fadeStyle,
+            alarmed && styles.fillRinging,
             finished && styles.fillFinished,
           ]}
         />
@@ -136,33 +191,40 @@ export function RestTimer({
         </>
       )}
 
-      {status === "ringing" && (
-        <IconButton
-          symbol={{ ios: "stop.fill", android: "stop" }}
-          label="Stop alarm"
-          variant="alert"
-          onPress={onStop}
-        />
-      )}
+      {hourglass &&
+        // One element from running through ringing to the end of the wind-down,
+        // so the hourglass keeps turning without a restart.
+        (status === "running" ? (
+          // Hold, not tap, so a stray touch never drops a countdown; a tap
+          // only ends it in its last seconds.
+          <Pressable
+            accessibilityRole={onReset || canEnd ? "button" : "image"}
+            accessibilityLabel="Resting"
+            accessibilityHint={hint}
+            accessibilityActions={actions}
+            onAccessibilityAction={(event) => {
+              if (event.nativeEvent.actionName === "longpress") onReset?.();
+              if (event.nativeEvent.actionName === "activate" && canEnd) onEndEarly?.();
+            }}
+            onPress={canEnd ? onEndEarly : undefined}
+            onLongPress={onReset}
+            delayLongPress={RESET_HOLD_MS}
+          >
+            <HourglassBadge fadeStyle={fadeStyle} spinning onStopped={settle} />
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole={windingDown ? "image" : "button"}
+            accessibilityLabel={windingDown ? "Done" : "Stop alarm"}
+            accessibilityState={windingDown ? { disabled: true } : undefined}
+            disabled={windingDown}
+            onPress={windingDown ? undefined : onStop}
+          >
+            <HourglassBadge red spinning={!windingDown} onStopped={settle} />
+          </Pressable>
+        ))}
 
-      {status === "running" && onReset ? (
-        // Hold, not tap, so a stray touch never drops a countdown.
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Resting"
-          accessibilityHint="Hold to reset the rest timer"
-          accessibilityActions={[{ name: "longpress", label: "Reset rest timer" }]}
-          onAccessibilityAction={(event) => {
-            if (event.nativeEvent.actionName === "longpress") onReset();
-          }}
-          onLongPress={onReset}
-          delayLongPress={RESET_HOLD_MS}
-        >
-          <StatusBadge status="running" decorative />
-        </Pressable>
-      ) : (
-        (status === "running" || finished) && <StatusBadge status={status} />
-      )}
+      {finished && <StatusBadge status={status} />}
     </View>
   );
 }
@@ -172,22 +234,38 @@ const HALF_TURN_MS = 1100;
 const HEAVY_EASE = Easing.bezier(0.9, 0, 0.1, 1);
 
 /**
- * The hourglass of a running timer: it turns 180 degrees at a time with a
- * heavy ease in and out, over and over. An hourglass looks the same after a
- * half turn, so the loop restarts from 0 without a visible jump.
+ * The hourglass of a running or ringing timer: it turns 180 degrees at a time
+ * with a heavy ease in and out, over and over. An hourglass looks the same
+ * after a half turn, so the loop restarts from 0 without a visible jump. When
+ * `spinning` turns off it finishes the half turn it is in, gently, then calls
+ * `onStopped`.
  */
-function SpinningHourglass() {
+function SpinningHourglass({ spinning, onStopped }: { spinning: boolean; onStopped: () => void }) {
   const turn = useSharedValue(0);
   useEffect(() => {
-    turn.value = withRepeat(
-      withSequence(
-        withTiming(180, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
-        withTiming(360, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
-      ),
-      -1,
+    if (spinning) {
+      turn.value = withRepeat(
+        withSequence(
+          withTiming(180, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
+          withTiming(360, { duration: HALF_TURN_MS, easing: HEAVY_EASE }),
+        ),
+        -1,
+      );
+      return () => cancelAnimation(turn);
+    }
+    cancelAnimation(turn);
+    const from = turn.value;
+    const to = Math.ceil(from / 180) * 180;
+    turn.value = withTiming(
+      to,
+      { duration: ((to - from) / 180) * HALF_TURN_MS, easing: Easing.out(Easing.quad) },
+      (complete) => {
+        if (complete) runOnJS(onStopped)();
+      },
     );
-    return () => cancelAnimation(turn);
-  }, [turn]);
+    // onStopped is the latest settle; the wind-down starts once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [spinning, turn]);
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }));
   return (
     <Animated.View style={style}>
@@ -197,21 +275,37 @@ function SpinningHourglass() {
 }
 
 /**
- * What a running or finished timer shows in place of its buttons: a round
- * badge with an icon. `decorative` when a wrapping button labels it.
+ * The round hourglass badge of a running timer (fading to red over its final
+ * countdown) or of a ringing one (red), labelled by the button around it.
  */
-function StatusBadge({ status, decorative = false }: { status: "running" | "done" | "skipped"; decorative?: boolean }) {
-  const label = status === "running" ? "Resting" : status === "done" ? "Done" : "Skipped";
+function HourglassBadge({
+  red = false,
+  fadeStyle,
+  spinning,
+  onStopped,
+}: {
+  red?: boolean;
+  fadeStyle?: ReturnType<typeof useAnimatedStyle>;
+  spinning: boolean;
+  onStopped: () => void;
+}) {
+  return (
+    <Animated.View style={[styles.badge, styles.badgeRunning, !red && fadeStyle, red && styles.badgeRinging]}>
+      <SpinningHourglass spinning={spinning} onStopped={onStopped} />
+    </Animated.View>
+  );
+}
+
+/** What a finished timer shows in place of its buttons: a round badge with an icon. */
+function StatusBadge({ status }: { status: "done" | "skipped" }) {
   return (
     <View
-      // Inside the reset button the button carries the label instead.
-      accessible={!decorative}
-      accessibilityRole={decorative ? undefined : "image"}
-      accessibilityLabel={decorative ? undefined : label}
-      accessibilityState={decorative ? undefined : { disabled: true }}
-      style={[styles.badge, status === "running" ? styles.badgeRunning : styles.badgeFinished]}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={status === "done" ? "Done" : "Skipped"}
+      accessibilityState={{ disabled: true }}
+      style={[styles.badge, styles.badgeFinished]}
     >
-      {status === "running" && <SpinningHourglass />}
       {status === "done" && (
         <SymbolView name={{ ios: "checkmark", android: "check" }} size={Size.icon} tintColor={OnAccent} />
       )}
@@ -270,6 +364,9 @@ const styles = StyleSheet.create({
   },
   badgeRunning: {
     backgroundColor: Accent,
+  },
+  badgeRinging: {
+    backgroundColor: Alert,
   },
   badgeFinished: {
     backgroundColor: FINISHED_COLOR,

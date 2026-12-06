@@ -227,14 +227,19 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 ### 3.3 Rest timers and alarm
 
 - R-TRK-7: Every set, the last of each exercise included, has a rest timer of
-  the exercise's rest time. States: idle → running → ringing → done; idle →
-  skipped.
+  the exercise's rest time. States: idle → running → ringing → done;
+  running → done (ended in its final countdown, R-TRK-8); idle → skipped.
 - R-TRK-8: A timer can be started (`"Rest"`) or skipped (`"Skip"`) only when
   it is idle, no timer of the session (any exercise) is running or ringing,
   and every earlier timer of the **same exercise** is done or skipped;
   earlier exercises do not gate it, so exercises can be interleaved. A done
   or skipped timer never restarts. A running timer can be reset to idle by
-  holding its badge (R-TRK-9); its set stays unstored.
+  holding its badge (R-TRK-9); its set stays unstored. Its last 10 seconds
+  (all of it when its rest is 10 s or less) are its **final countdown**:
+  then a tap on its badge ends it at once as done, without ringing, its set
+  stored with the reps and weight it shows (R-TRK-10) and its card moving on
+  as for a timer that ended while away (R-TRK-15); before it a tap does
+  nothing. Holding still resets, in or out of the final countdown.
 - R-TRK-10: A set is completed when its timer reaches zero (ringing included)
   or is skipped; at that moment the displayed reps **and** weight are stored
   (R-SES-RECORD; an untouched seed or 0 included). Before that, reps and
@@ -249,7 +254,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   sound**. Ringing ends on `"Stop"`, volume-down (Android; the volume does
   not change), the app leaving the foreground, or leaving the tracking
   screen. A timer that reached zero while the app or screen was away
-  finishes as done without ringing.
+  finishes as done without ringing. However it ends, the vibration stops at
+  once and the timer is done; its red hourglass (R-TRK-9) finishes the half
+  turn it is in, then the done check shows, and only then does its card move
+  on (R-TRK-15). Leaving the screen needs no move: on return the card opens
+  on its first open set.
 - R-TRK-12: Progress comes from the database: on opening, a stored set counts
   as completed (its timer done, read-only) and an unstored one as open (idle),
   so the next timer is startable at once, also after an app restart or when
@@ -433,8 +442,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   exercise keeps its timer locked (R-TRK-8) and stays editable. When a
   set's timer reaches zero and rings, its card shows that set, sliding to
   it from whichever set it showed, so its Stop button is always visible.
-  When a set's timer is skipped or done (the alarm stopped, or it ended
-  while the screen was away) its card slides to the set after it, whichever
+  When a set's timer is skipped or done (the alarm stopped, once its
+  hourglass has wound down (R-TRK-11); ended early in its final countdown;
+  or ended while the screen was away) its card slides to the set after it, whichever
   set the card was showing (one the user stepped to included); on the last
   set it shows that last set. It never slides on while the timer runs or
   rings.
@@ -611,10 +621,17 @@ header says `"In progress"`.
   button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Running: a
   round hourglass badge labelled `"Resting"`, the hourglass turning 180° at a
   time with a heavy ease in and out; holding the badge for one second resets
-  the timer to idle (R-TRK-8, nothing written; a tap does nothing; it is a
-  button with the hint `"Hold to reset the rest timer"` and the accessibility
-  action `"Reset rest timer"`). Ringing: full red bar and a red stop icon
-  button labelled `"Stop alarm"`. Done: full green bar and a check badge labelled `"Done"`.
+  the timer to idle (R-TRK-8, nothing written; it is a button with the hint
+  `"Hold to reset the rest timer"` and the accessibility action `"Reset rest
+  timer"`). Before the final countdown (R-TRK-8) a tap does nothing; during
+  it a tap ends the rest, the hint becomes `"Tap to end the rest, hold to
+  reset"` and an accessibility action `"End rest"` is added, and the bar's
+  fill and the badge fade smoothly from Accent to Alert red, proportionally
+  to the time elapsed in it, reaching full red at zero. Ringing: full red
+  bar and the same turning hourglass on a red badge, a button labelled
+  `"Stop alarm"` (no separate stop icon); a tap stops the alarm (R-TRK-11).
+  Once stopped the hourglass finishes the half turn it is in, on its red
+  badge, not interactive, then the done check replaces it. Done: full green bar and a check badge labelled `"Done"`.
   Skipped: full green bar and a double-chevron-with-check badge labelled
   `"Skipped"`.
 

@@ -1,6 +1,23 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
-import { RESET_HOLD_MS, RestTimer, type RestTimerStatus } from "@/components/rest-timer";
+import { RESET_HOLD_MS, RestTimer, type RestTimerProps, type RestTimerStatus } from "@/components/rest-timer";
+
+import { findHosts } from "../../test/render";
+
+const RED = "#e5484d";
+
+/** The iOS names of the symbols on screen. */
+function symbols(): string[] {
+  return findHosts((hostProps) => typeof hostProps.name === "object" && hostProps.name !== null).map(
+    (host) => (host.props.name as { ios: string }).ios,
+  );
+}
+
+/** The colours of the round badges on screen (rounded, with a `minWidth`). */
+function badgeColours(): unknown[] {
+  return findHosts((hostProps) => [hostProps.style].flat(Infinity).some((style) => style && style.minWidth !== undefined && style.borderRadius !== undefined))
+    .map((host) => Object.assign({}, ...[host.props.style].flat(Infinity).filter(Boolean)).backgroundColor);
+}
 
 const renderTimer = (status: RestTimerStatus) =>
   render(
@@ -18,10 +35,14 @@ describe("RestTimer status badge", () => {
     expect(screen.queryByText(label)).toBeNull();
   });
 
-  test("C-T06: a ringing timer shows a stop icon button labelled 'Stop alarm' that calls onStop", async () => {
+  test("C-T06 R-CMP-TIMER: a ringing timer shows a red hourglass badge labelled 'Stop alarm' that calls onStop, with no stop icon", async () => {
     const onStop = jest.fn();
     await render(<RestTimer totalSecs={60} status="ringing" remainingMs={0} canAct onStart={() => {}} onSkip={() => {}} onStop={onStop} />);
-    await fireEvent.press(screen.getByRole("button", { name: "Stop alarm" }));
+    const badge = screen.getByRole("button", { name: "Stop alarm" });
+    expect(symbols()).toContain("hourglass");
+    expect(symbols()).not.toContain("stop.fill");
+    expect(badgeColours()).toEqual([RED]);
+    await fireEvent.press(badge);
     expect(onStop).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Stop")).toBeNull();
   });
@@ -33,9 +54,10 @@ describe("RestTimer status badge", () => {
     for (const label of ["Resting", "Done", "Skipped"]) expect(screen.queryByLabelText(label)).toBeNull();
   });
 
-  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap does not, and finished badges have no hold", async () => {
+  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap before the final countdown does not, and finished badges have no hold", async () => {
     const onReset = jest.fn();
-    const props = { totalSecs: 60, remainingMs: 30_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset };
+    const onEndEarly = jest.fn();
+    const props = { totalSecs: 60, remainingMs: 30_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset, onEndEarly };
     const { rerender } = await render(<RestTimer {...props} status="running" />);
     const badge = screen.getByRole("button", { name: "Resting" });
     expect(badge.props.accessibilityHint).toBe("Hold to reset the rest timer");
@@ -43,6 +65,7 @@ describe("RestTimer status badge", () => {
     expect(RESET_HOLD_MS).toBe(1000);
     await fireEvent.press(badge);
     expect(onReset).not.toHaveBeenCalled();
+    expect(onEndEarly).not.toHaveBeenCalled();
     await fireEvent(badge, "longPress");
     expect(onReset).toHaveBeenCalledTimes(1);
     await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
@@ -52,5 +75,92 @@ describe("RestTimer status badge", () => {
       await rerender(<RestTimer {...props} status={status} />);
       expect(screen.queryByRole("button", { name: /Resting|Done|Skipped/ })).toBeNull();
     }
+  });
+
+  test("C-T09 R-TRK-8: in the final countdown a tap or the 'End rest' action calls onEndEarly; before it they don't, and the hold still resets", async () => {
+    const onReset = jest.fn();
+    const onEndEarly = jest.fn();
+    const props = { totalSecs: 60, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset, onEndEarly };
+    const { rerender } = await render(<RestTimer {...props} status="running" remainingMs={10_001} />);
+    let badge = screen.getByRole("button", { name: "Resting" });
+    expect(badge.props.accessibilityActions).toEqual([{ name: "longpress", label: "Reset rest timer" }]);
+    await fireEvent.press(badge);
+    await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(onEndEarly).not.toHaveBeenCalled();
+
+    await rerender(<RestTimer {...props} status="running" remainingMs={8_000} />);
+    badge = screen.getByRole("button", { name: "Resting" });
+    expect(badge.props.accessibilityHint).toBe("Tap to end the rest, hold to reset");
+    expect(badge.props.accessibilityActions).toEqual([
+      { name: "longpress", label: "Reset rest timer" },
+      { name: "activate", label: "End rest" },
+    ]);
+    await fireEvent.press(badge);
+    expect(onEndEarly).toHaveBeenCalledTimes(1);
+    await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
+    expect(onEndEarly).toHaveBeenCalledTimes(2);
+    await fireEvent(badge, "longPress");
+    expect(onReset).toHaveBeenCalledTimes(1);
+    expect(onEndEarly).toHaveBeenCalledTimes(2);
+  });
+
+  test("C-T09 R-TRK-8: a 10 s rest is all final countdown, from its start", async () => {
+    const onEndEarly = jest.fn();
+    await render(
+      <RestTimer totalSecs={10} status="running" remainingMs={10_000} canAct onStart={() => {}} onSkip={() => {}} onStop={() => {}} onEndEarly={onEndEarly} />,
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
+    expect(onEndEarly).toHaveBeenCalledTimes(1);
+  });
+
+  describe("wind-down", () => {
+    const Reanimated = jest.requireMock("react-native-reanimated");
+    let ends: ((finished: boolean) => void)[];
+
+    beforeEach(() => {
+      ends = [];
+      // Hold back the end of every timing that reports it, as a real animation would.
+      jest.spyOn(Reanimated, "withTiming").mockImplementation((...args: unknown[]) => {
+        const [toValue, , callback] = args as [number, unknown, ((finished: boolean) => void) | undefined];
+        if (callback) ends.push(callback);
+        return toValue;
+      });
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    test("C-T10 R-CMP-TIMER R-TRK-11: after a stop the red hourglass stays, unpressable, until its half turn ends, then the done check shows and onSettled runs once", async () => {
+      const onStop = jest.fn();
+      const onSettled = jest.fn();
+      const props: RestTimerProps = { totalSecs: 60, remainingMs: 0, canAct: true, onStart: () => {}, onSkip: () => {}, onStop, onSettled, status: "ringing" };
+      const { rerender } = await render(<RestTimer {...props} />);
+      await rerender(<RestTimer {...props} status="done" />);
+
+      // Winding down: still the red hourglass, now inert.
+      expect(symbols()).toContain("hourglass");
+      expect(symbols()).not.toContain("checkmark");
+      expect(badgeColours()).toEqual([RED]);
+      expect(screen.queryByRole("button", { name: "Stop alarm" })).toBeNull();
+      await fireEvent.press(screen.getByLabelText("Done"));
+      expect(onStop).not.toHaveBeenCalled();
+      expect(onSettled).not.toHaveBeenCalled();
+
+      expect(ends).toHaveLength(1);
+      await act(async () => ends[0](true));
+      expect(onSettled).toHaveBeenCalledTimes(1);
+      expect(symbols()).not.toContain("hourglass");
+      expect(symbols()).toContain("checkmark");
+      expect(screen.getByLabelText("Done")).toBeOnTheScreen();
+    });
+
+    test("C-T10 R-CMP-TIMER: a timer done without ringing (ended early, or away) shows the done check at once", async () => {
+      const onSettled = jest.fn();
+      const props: RestTimerProps = { totalSecs: 60, remainingMs: 5_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onSettled, status: "running" };
+      const { rerender } = await render(<RestTimer {...props} />);
+      await rerender(<RestTimer {...props} status="done" />);
+      expect(symbols()).not.toContain("hourglass");
+      expect(symbols()).toContain("checkmark");
+      expect(onSettled).not.toHaveBeenCalled();
+    });
   });
 });

@@ -41,6 +41,8 @@ export default function TrackingScreen() {
     handleTimerStart,
     handleTimerSkip,
     handleTimerReset,
+    handleTimerEndEarly,
+    handleTimerSettled,
     stopRinging,
     setFeedbackText,
     commitFeedback,
@@ -153,6 +155,8 @@ export default function TrackingScreen() {
                 onTimerSkip={(i) => handleTimerSkip(e, i)}
                 onTimerStop={stopRinging}
                 onTimerReset={(i) => handleTimerReset(e, i)}
+                onTimerEndEarly={(i) => handleTimerEndEarly(e, i)}
+                onTimerSettled={(i) => handleTimerSettled(e, i)}
                 onFeedbackChange={(text) => setFeedbackText(e, text)}
                 onFeedbackCommit={() => commitFeedback(e)}
                 onFeedbackClear={() => clearFeedback(e)}
