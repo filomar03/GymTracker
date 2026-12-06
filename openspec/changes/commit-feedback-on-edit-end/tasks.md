@@ -22,10 +22,10 @@
 ## 3. Verify
 
 - [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all of them pass.
-- [ ] 3.2 On the emulator, check three cases. In each one, read the feedback back from the DB (the device's DB, as in the gymtest-emulator memory):
+- [x] 3.2 On the emulator, check three cases. In each one, read the feedback back from the DB (the device's DB, as in the gymtest-emulator memory):
   - Typing then Enter closes the keyboard, adds no newline, and saves.
   - Typing then the Android back key closes the keyboard and saves.
   - Finishing the last set locks the field.
 
   Add a device-checklist entry DV-n for the back-key case. Verify: the entry exists with the observed result.
-- [ ] 3.3 Before archiving, check again whether `remove-finished-set-on-hold` is archived (design decision 5). It may have been archived since task 1.1. If it is, and this delta doesn't already contain its edit, copy "Feedback field behavior" again from `openspec/specs/session-tracking/spec.md` and re-apply only this change's edit (the edit-end sentence and the five scenarios). Leave this unticked until it has been run right before `/opsx:archive`. Verify: `openspec validate commit-feedback-on-edit-end --strict` passes. If the other change is archived, the delta's block also contains its un-record sentence and "Un-recording unlocks the feedback". If it isn't, the block matches the main spec plus this change's edit only.
+- [x] 3.3 Before archiving, check again whether `remove-finished-set-on-hold` is archived (design decision 5). It may have been archived since task 1.1. If it is, and this delta doesn't already contain its edit, copy "Feedback field behavior" again from `openspec/specs/session-tracking/spec.md` and re-apply only this change's edit (the edit-end sentence and the five scenarios). Leave this unticked until it has been run right before `/opsx:archive`. Verify: `openspec validate commit-feedback-on-edit-end --strict` passes. If the other change is archived, the delta's block also contains its un-record sentence and "Un-recording unlocks the feedback". If it isn't, the block matches the main spec plus this change's edit only.
