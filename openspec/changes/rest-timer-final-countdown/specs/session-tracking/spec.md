@@ -48,3 +48,20 @@ A ringing timer SHALL show the spinning hourglass on a red round badge in place 
 #### Scenario: Volume-down winds down the same way
 - **WHEN** a timer is ringing on Android and the user presses volume-down
 - **THEN** the vibration stops and the red hourglass finishes its half turn before the done check appears
+
+## MODIFIED Requirements
+
+### Requirement: Holding a running timer resets it
+Holding the badge of a running timer for one second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing before the timer's final countdown (during it, a tap ends the rest, see "A running timer can be ended in its last seconds"). The badge of a finished or skipped timer, and a ringing timer, SHALL NOT react to holding.
+
+#### Scenario: Reset a running timer
+- **WHEN** set 2's timer is running and the user holds its badge for one second
+- **THEN** set 2's timer shows its start and skip controls with an empty bar and the full rest time, set 2 is not recorded, and its reps and weight are still editable
+
+#### Scenario: Short press does nothing
+- **WHEN** the user taps the badge of a running timer before its final countdown
+- **THEN** the timer keeps running
+
+#### Scenario: Another timer can start after a reset
+- **WHEN** a timer of exercise A is reset by holding its badge
+- **THEN** no timer is running, so set 1 of exercise B can be started
