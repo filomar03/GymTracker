@@ -144,6 +144,18 @@ export function finalWindowStart(totalMs: number): number {
   return totalMs > 0 ? Math.max(0, 1 - FINAL_WINDOW_MS / totalMs) : 0;
 }
 
+/**
+ * How far a running timer's bar is filled at wall-clock `now`: the time
+ * elapsed over its `totalMs` rest, from its wall-clock `endsAt`, in 0..1
+ * (full for a rest of 0). Read on every frame, so the bar keeps up with the
+ * time the device slept, unlike an animation's clock.
+ */
+export function elapsedFraction(endsAt: number, totalMs: number, now: number): number {
+  "worklet";
+  if (totalMs <= 0) return 1;
+  return Math.min(1, Math.max(0, 1 - (endsAt - now) / totalMs));
+}
+
 /** `timers` with every ringing timer set to done (the alarm has ended). */
 export function silenced(timers: Timers): Timers {
   return timers.map((row) => row.map((t): TimerState => (t.status === "ringing" ? { status: "done" } : t)));

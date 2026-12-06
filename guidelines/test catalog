@@ -518,6 +518,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-39** `holdPulse()`: Android calls `performAndroidHapticsAsync` with the Long_Press haptic, iOS calls a medium `impactAsync`; a rejection (no haptics) is swallowed, with no unhandled rejection. *Why:* R-CMP-TIMER: a hold that takes effect is confirmed by a pulse, and still works without haptics.
 - **U-40** `inFinalWindow(timer, now)` is true for a running timer with 10 s or less left (`FINAL_WINDOW_MS`, the 10 s boundary included), so a rest of 10 s or less is in it from its start; false with more left, and for idle, ringing, done and skipped timers or none. *Why:* R-TRK-8: a tap ends a rest only in its final countdown.
 - **U-41** `finalWindowStart(totalMs)`, the bar progress where the red fade starts: 5/6 for 60 s, 0 for 10 s, 5 s and 0. *Why:* R-CMP-TIMER: the fill and badge fade from Accent to Alert over the final countdown.
+- **U-42** `elapsedFraction(endsAt, totalMs, now)`: half way gives 0.5, 15 s left of 90 gives 5/6, past the end 1, before the start (the clock moved back) 0, a rest of 0 gives 1. *Why:* R-TRK-9: the bar follows the wall clock, the time asleep included.
 
 ## 6. Components (C)
 
@@ -564,6 +565,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **C-T09** In the final countdown (10 s left or less, so from the start of a 10 s rest) a tap on the running badge or its `activate` action "End rest" calls `onEndEarly`, and the hint becomes "Tap to end the rest, hold to reset"; with more left neither calls it and the only action is "Reset rest timer"; the hold still calls `onReset`. *Why:* R-TRK-8.
 - **C-T10** With animations' ends held back (as on a device): after ringing → done, the red hourglass badge stays, inert, labelled "Done", until its half turn ends, then the done check replaces it and `onSettled` runs once; a timer that turns done without ringing shows the check at once and never calls `onSettled`. *Why:* R-CMP-TIMER, R-TRK-11: the wind-down.
 - **C-T11** With `onSkipZero`, the idle Skip button has the hint "Hold to skip the set with 0 reps" and the action "Skip set with 0 reps": a hold or the action calls `onSkipZero` and not `onSkip`, a tap calls only `onSkip`, and a disabled Skip calls neither; without `onSkipZero` it has no hint or action. *Why:* R-TRK-8, R-CMP-TIMER: one gesture records a not-performed set.
+- **C-T12** A running 90 s timer rendered with `endsAt` 45 s ahead of a mocked `Date.now()` shows a 50% fill, though its `remainingMs` (the label's tick) says 80 s. *Why:* R-TRK-9: the bar agrees with the wall clock after a sleep [KB-17].
 
 ### Replay view (C-R) — R-SESS-2/4/6
 - **C-R01** Read-only lines read `Set 1 · 8 reps · 62.5 kg`, with `0 kg` for a performed set at 0 and up to 3 decimals; feedback appears only when non-empty. *Why:* R-SESS-2.

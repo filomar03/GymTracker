@@ -87,6 +87,18 @@ describe("RestTimer", () => {
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
   });
 
+  test.failing("C-T12 KB-17 R-TRK-9: a running bar is filled to the wall-clock time elapsed, from endsAt, whatever remainingMs the label shows", async () => {
+    const now = Date.now();
+    jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      // Half of a 90 s rest gone by the clock, while the label's tick lags.
+      await render(<RestTimer {...props({ status: "running", remainingMs: 80_000, ...({ endsAt: now + 45_000 } as object) })} />);
+      expect(fill().width).toBe("50%");
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
   test("C-T05 R-CMP-TIMER: rest 0 shows 0:00", async () => {
     await render(<RestTimer {...props({ totalSecs: 0 })} />);
     expect(screen.getByText("0:00")).toBeOnTheScreen();

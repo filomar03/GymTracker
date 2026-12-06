@@ -118,6 +118,13 @@ Repro: with two dialogs queued, press the first dialog's button twice before it 
 Where: src/components/dialog.tsx, closeCurrent (it closes whatever is at the head, not the dialog the button belongs to)
 Tests: C-D10 (__tests__/components/dialog.test.tsx)
 
+## KB-17: The rest timer bar lags after the phone sleeps
+Rules: R-TRK-9, R-CMP-TIMER
+Symptom: the bar is a one-shot animation timed by a clock that stops during deep sleep, while the timer's label, alarm and expiry follow the wall clock. After the phone slept during a rest the bar sits well behind the label (half full with a few seconds left) and jumps to full when the timer rings.
+Repro: start a 120 s rest, lock the phone for about 60 s, unlock it.
+Where: src/components/rest-timer.tsx, the progress animation
+Tests: C-T12 (__tests__/components/rest-timer.test.tsx)
+
 
 # Spec gaps
 

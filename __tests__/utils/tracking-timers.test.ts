@@ -4,6 +4,7 @@ import {
   anyTimer,
   canActOn,
   expireTimers,
+  elapsedFraction,
   FINAL_WINDOW_MS,
   finalWindowStart,
   firstOpenSet,
@@ -248,6 +249,23 @@ describe("final countdown", () => {
     [0, 0],
   ])("U-41 R-CMP-TIMER: a %d ms rest starts its red fade at %d of the bar", (totalMs, start) => {
     expect(finalWindowStart(totalMs)).toBeCloseTo(start);
+  });
+});
+
+describe("elapsedFraction", () => {
+  const END = 100_000;
+
+  test("U-42 R-TRK-9: the fill is the time elapsed over the rest, from the wall-clock end", () => {
+    expect(elapsedFraction(END, 90_000, END - 45_000)).toBeCloseTo(0.5);
+    expect(elapsedFraction(END, 90_000, END - 15_000)).toBeCloseTo(5 / 6);
+    expect(elapsedFraction(END, 90_000, END - 90_000)).toBe(0);
+    expect(elapsedFraction(END, 90_000, END)).toBe(1);
+  });
+
+  test("U-42 R-TRK-9: past the end it is full, before the start (the clock moved back) empty, and a rest of 0 is full", () => {
+    expect(elapsedFraction(END, 90_000, END + 5_000)).toBe(1);
+    expect(elapsedFraction(END, 90_000, END - 200_000)).toBe(0);
+    expect(elapsedFraction(END, 0, END - 1_000)).toBe(1);
   });
 });
 
