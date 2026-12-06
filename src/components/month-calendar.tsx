@@ -13,6 +13,8 @@ export interface MonthCalendarProps {
   highlighted: Set<string>;
   /** Today's date as `YYYY-MM-DD`; marked with a ring. */
   today: string;
+  /** Fill colours of highlighted days (`YYYY-MM-DD` → colour); a day missing here is filled with Accent. */
+  dayColors?: Map<string, string>;
   /** A picked day (`YYYY-MM-DD`), drawn like a highlighted one. */
   selected?: string;
   /** Makes every day pressable, not only the highlighted ones (for picking a date). */
@@ -54,13 +56,14 @@ export function monthGrid(year: number, month: number, minWeeks = 0): (number | 
 
 /**
  * Presentational month grid, weeks starting on Monday. Days in `highlighted`
- * are filled accent circles and call `onDayPress`; today is ringed; all other
+ * are filled circles (their `dayColors` entry, else Accent) and call `onDayPress`; today is ringed; all other
  * days are plain and inert. Holds no state.
  */
 export function MonthCalendar({
   year,
   month,
   highlighted,
+  dayColors,
   today,
   selected,
   allDaysPressable = false,
@@ -93,6 +96,7 @@ export function MonthCalendar({
                 style={[
                   styles.circle,
                   isHighlighted && styles.highlighted,
+                  isHighlighted && dayColors?.has(date) && { backgroundColor: dayColors.get(date) },
                   // The ring contrasts with the fill when today is highlighted.
                   isToday && { borderColor: isHighlighted ? theme.text : Accent },
                 ]}

@@ -641,6 +641,8 @@ The graph measures its width from `onLayout`, so each test fires it with a fixed
 - **C-M07** `ExerciseBlock` writes its prescription in words ("3 sets · 8 reps · rest 60 s", "1 set · 1 rep" in the singular). *Why:* R-VIEW-1; text that carries meaning is text, not symbols (`app-theming`).
 - **C-M08** `MonthCalendar`: by default only highlighted days are pressable; `allDaysPressable` makes every day pressable and reports the pressed one; a `selected` day is drawn like a highlighted one; `monthGrid` pads with empty rows up to `minWeeks` (the date picker keeps six rows so the dialog never resizes) and adds none by default. *Why:* the calendar is reused by the date picker; Progress must not change.
 - **C-M09** Holding `ResumeFooter`'s card offers, in order, Resume, Edit, Complete, Discard and Cancel; Edit pushes the session route marked `from: "resume"`. *Why:* R-HOME-7, R-CMP-RESUME: Edit is the only way to the session in progress.
+- **C-M10** `MonthCalendar` fills a highlighted day with its `dayColors` entry, otherwise Accent, the label staying `OnAccent`; a colour given for a day that isn't highlighted draws nothing; without `dayColors` every highlighted day is Accent, as before. *Why:* R-PROG-2, R-CMP-CALENDAR, R-PLAN-COLOR.
+- **C-M11** `SummaryCard` with `markColor` shows a circle of that colour, hidden from accessibility (not accessible, its subtree hidden, found only with hidden elements included), the card's accessible name unchanged ("Push Never tracked"); without it there is no circle. *Why:* R-HOME-2: the mark is decorative.
 
 ### Shared primitives (C-P) — `app-theming`
 - **C-P01** `IconButton`: a button named by its `label` that fires `onPress`; disabled shows the disabled state and fires nothing. *Why:* icon-only actions keep their accessibility labels.
@@ -671,6 +673,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-H18** With no plans only the "No plans yet." empty state shows, no new-plan card. *Why:* R-HOME-4.
 - **UI-H19** A plan with history reads "N min estimated duration" (no "≈"), one without "No duration estimate". *Why:* R-HOME-2.
 - **UI-H20** The choice on a plan-card tap during a session offers Resume, Complete, Discard and Cancel, and no Edit. *Why:* R-HOME-7: Edit is on Resume-card hold only.
+- **UI-H21** Alpha, Beta and Gamma's cards show circles in `PlanPalette` 0, 1 and 2, hidden from screen readers. *Why:* R-HOME-2, R-PLAN-COLOR.
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
 - **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`; slider step blank, `abc`, `0` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
@@ -767,6 +770,7 @@ Fake timers; the session starts at a fixed instant and the screen opens a set ti
 - **UI-P06** A year past 9999 shows "Could not load sessions", not a crash. *Why:* service validation surfaces as a dialog.
 - **UI-P07** After the clock passes midnight, the ring and "Today" stay on the old day until the screen refocuses [SG-15]. *Why:* "today" is computed at render.
 - **UI-P08** A session deleted from its detail screen is no longer highlighted on return. *Why:* R-CMP-CALENDAR "reflects sessions … deleted elsewhere".
+- **UI-P09** A single-session day takes its chain's palette colour (Pull's day the second, Push's the first); a day with two sessions of one chain stays Accent; a deleted (hidden) plan's day keeps its colour; both versions of a cloned plan have the same colour, the one of its home card's circle. *Why:* R-PROG-2, R-PLAN-COLOR, R-HOME-2.
 
 ### Day screen (UI-DY) — R-DAY-1..5
 - **UI-DY01** The title is the long local date. *Why:* R-DAY-2.

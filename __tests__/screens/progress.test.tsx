@@ -1,10 +1,10 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 
-import { Accent } from "@/constants/theme";
-import { createPlan } from "@/services/workout";
+import { Accent, PlanPalette } from "@/constants/theme";
+import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
 import { sql } from "../../test/db";
-import { planInput, trackSession } from "../../test/factories";
+import { ex, planInput, trackSession } from "../../test/factories";
 import {
   expectDialog,
   goBack,
@@ -198,5 +198,50 @@ describe("the calendar", () => {
     await pressButton("Monday 5 October");
     await goBack();
     expect(screen).toHavePathname("/progress");
+  });
+});
+
+describe("calendar colours", () => {
+  test("UI-P09 R-PROG-2 R-PLAN-COLOR: a single-session day takes its chain's colour; a day with two sessions, even of one chain, stays Accent", async () => {
+    const push = await newPlan("Push");
+    const pull = await newPlan("Pull");
+    await trackSession(pull, { at: "2026-10-05T10:00:00.000Z" });
+    await trackSession(push, { at: "2026-10-06T10:00:00.000Z" });
+    await trackSession(push, { at: "2026-10-07T09:00:00.000Z" });
+    await trackSession(push, { at: "2026-10-07T18:00:00.000Z" });
+    at(NOW);
+    await renderApp("/progress");
+    expect(circle("5")).toHaveStyle({ backgroundColor: PlanPalette[1] });
+    expect(circle("6")).toHaveStyle({ backgroundColor: PlanPalette[0] });
+    expect(circle("7")).toHaveStyle({ backgroundColor: Accent });
+  });
+
+  test("UI-P09 R-PLAN-COLOR R-PLAN-DELETE: a deleted (hidden) plan's day keeps its colour", async () => {
+    await newPlan("First");
+    const gone = await newPlan("Gone");
+    await trackSession(gone, { at: "2026-10-05T10:00:00.000Z" });
+    await deletePlan(gone);
+    at(NOW);
+    await renderApp("/progress");
+    expect(circle("5")).toHaveStyle({ backgroundColor: PlanPalette[1] });
+  });
+
+  test("UI-P09 R-PLAN-COLOR R-HOME-2: both versions of a cloned plan share a colour, the one of its home card", async () => {
+    await newPlan("First");
+    const v1 = await createPlan(planInput({ title: "Push", exercises: [ex("A")] }));
+    await trackSession(v1, { at: "2026-10-05T10:00:00.000Z" });
+    const v2 = await modifyPlan(v1, planInput({ title: "Push", exercises: [ex("B")] }));
+    await trackSession(v2, { at: "2026-10-12T10:00:00.000Z" });
+    at(NOW);
+    await renderApp("/progress");
+    expect(circle("5")).toHaveStyle({ backgroundColor: PlanPalette[1] });
+    expect(circle("12")).toHaveStyle({ backgroundColor: PlanPalette[1] });
+    await switchTab("Workout plans, tab, 1 of 2");
+    const marks = screen.getAllByTestId("summary-card-mark", { includeHiddenElements: true });
+    // Cards in MRU order: First (never tracked), then Push.
+    expect(marks.map((mark) => mark.props.style)).toEqual([
+      expect.arrayContaining([expect.objectContaining({ backgroundColor: PlanPalette[0] })]),
+      expect.arrayContaining([expect.objectContaining({ backgroundColor: PlanPalette[1] })]),
+    ]);
   });
 });

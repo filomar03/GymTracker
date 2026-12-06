@@ -14,6 +14,7 @@ import { sessionInProgress, startSession } from "@/services/tracking";
 import type { PlanCard } from "@/services/types";
 import { deletePlan, getActivePlans } from "@/services/workout";
 import { formatMinutes } from "@/utils/date";
+import { planColor } from "@/utils/plan-color";
 
 /** "Last tracked 21 Oct", with the year when it is not the current one. */
 function formatLastTracked(iso: string): string {
@@ -105,6 +106,7 @@ export default function WorkoutsHome() {
               ]}
               onPress={() => handleCardTap(plan)}
               onLongPress={() => handleCardLongPress(plan)}
+              markColor={planColor(plan.colorSlot)}
             />
           ))}
           {plans !== null && <NewPlanCard onPress={() => router.push("/workouts/create")} />}

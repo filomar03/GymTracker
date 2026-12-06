@@ -359,7 +359,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-HOME-2: One card per active plan in R-PLAN-MRU order: title;
   `"Last tracked <day> <short month>"` (year appended when not the current
   year) or `"Never tracked"`; `"N min estimated duration"` (N ≥ 1,
-  rounded) or `"No duration estimate"`.
+  rounded) or `"No duration estimate"`. A small filled circle in the plan
+  chain's colour (R-PLAN-COLOR, the colour its single-session calendar days
+  have) sits in the card's top-right corner, without covering the title; it
+  is decorative, never announced by screen readers.
 - R-HOME-3: An in-progress session MUST NOT change any card's position, date
   or estimate.
 - R-HOME-4: No active plans → centred empty state `"No plans yet."` with a
@@ -485,7 +488,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-PROG-1: Date picker defaulting to today, and a month calendar of the
   selected month (R-CMP-CALENDAR).
 - R-PROG-2: Days with ≥ 1 **completed** session (R-SES-DAY) are highlighted
-  and tappable. Tapping a day with exactly one session opens that session's
+  and tappable. A day with exactly one is filled with that session's plan
+  chain colour (R-PLAN-COLOR); a day with two or more keeps the Accent fill,
+  even when they belong to the same chain. Tapping a day with exactly one session opens that session's
   detail; with two or more, the day screen. Other days are inert.
 - R-PROG-3: The shared Resume card (R-CMP-RESUME) is shown while a session is
   in progress. After Complete/Discard from its hold dialog the card goes away
@@ -692,7 +697,8 @@ header says `"In progress"`.
 - A month/year picker (step month, step year independently, return to the
   current month in one control) above a week grid of day circles, weeks
   starting Monday, today marked, completed-session days highlighted
-  (R-PROG-2). It reflects sessions recorded or deleted elsewhere whenever
+  (R-PROG-2): a single-session day in its chain's colour (white day number),
+  others Accent. The date-picker dialog's calendar has no chain colours. It reflects sessions recorded or deleted elsewhere whenever
   the tab is shown again.
 
 ### 5.7 R-CMP-PAGER — Swipe pager and tab bar [built]

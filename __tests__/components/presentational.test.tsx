@@ -21,6 +21,22 @@ describe("small shared pieces", () => {
     expect(onLongPress).toHaveBeenCalledTimes(1);
   });
 
+  test("C-M11 R-HOME-2 R-PLAN-COLOR: with markColor the card shows a circle of that colour, hidden from screen readers, and the same text; without it, none", async () => {
+    const props = { title: "Push", details: ["Never tracked"], onPress: jest.fn(), onLongPress: jest.fn() };
+    const { rerender } = await render(<SummaryCard {...props} markColor="#2b9a66" />);
+    // Hidden from accessibility, so only a query that includes hidden elements finds it.
+    expect(screen.queryByTestId("summary-card-mark")).toBeNull();
+    const mark = screen.getByTestId("summary-card-mark", { includeHiddenElements: true });
+    expect(mark).toHaveStyle({ backgroundColor: "#2b9a66" });
+    expect(mark.props.accessible).toBe(false);
+    expect(mark.props.importantForAccessibility).toBe("no-hide-descendants");
+    expect(mark.props.accessibilityElementsHidden).toBe(true);
+    expect(screen.getByRole("button")).toHaveAccessibleName("Push Never tracked");
+    await rerender(<SummaryCard {...props} />);
+    expect(screen.queryByTestId("summary-card-mark", { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByRole("button")).toHaveAccessibleName("Push Never tracked");
+  });
+
   test("C-M05 R-VIEW-1: ExerciseBlock shows '3 sets · 8 reps · rest 90 s', and tips only when present", async () => {
     const view = await render(<ExerciseBlock exercise={{ name: "Bench", tips: "Elbows in", sliderStep: 0.5, sets: 3, reps: 8, restSecs: 90 }} />);
     expect(screen.getByText("Bench")).toBeOnTheScreen();

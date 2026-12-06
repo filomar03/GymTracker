@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { MonthCalendar } from "@/components/month-calendar";
-import { Accent } from "@/constants/theme";
+import { Accent, OnAccent, PlanPalette } from "@/constants/theme";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -44,5 +44,32 @@ describe("MonthCalendar", () => {
     const circle = screen.getByText("21").parent!;
     expect(circle).toHaveStyle({ backgroundColor: Accent });
     expect(circle).not.toHaveStyle({ borderColor: Accent });
+  });
+
+  test("C-M10 R-PROG-2 R-PLAN-COLOR: a highlighted day takes its dayColors entry, others Accent, with the white label; a colour for a plain day draws nothing", async () => {
+    const dayColors = new Map([
+      ["2026-10-05", PlanPalette[2]],
+      ["2026-10-12", PlanPalette[4]],
+    ]);
+    await render(
+      <MonthCalendar
+        year={2026}
+        month={10}
+        highlighted={new Set(["2026-10-05", "2026-10-06"])}
+        dayColors={dayColors}
+        today="2026-10-21"
+        onDayPress={jest.fn()}
+      />,
+    );
+    const circle = (day: string) => screen.getByText(day).parent!;
+    expect(circle("5")).toHaveStyle({ backgroundColor: PlanPalette[2] });
+    expect(circle("6")).toHaveStyle({ backgroundColor: Accent });
+    expect(circle("12")).not.toHaveStyle({ backgroundColor: PlanPalette[4] });
+    for (const day of ["5", "6"]) expect(screen.getByText(day)).toHaveStyle({ color: OnAccent });
+  });
+
+  test("C-M10 R-CMP-CALENDAR: without dayColors every highlighted day is Accent, as before", async () => {
+    await renderCalendar(["2026-10-05"]);
+    expect(screen.getByText("5").parent!).toHaveStyle({ backgroundColor: Accent });
   });
 });

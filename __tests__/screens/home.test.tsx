@@ -1,5 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
 
+import { PlanPalette } from "@/constants/theme";
+
 import { sessionInProgress } from "@/services/tracking";
 import { createPlan, deletePlan } from "@/services/workout";
 
@@ -326,5 +328,19 @@ describe("refreshing", () => {
     await goThroughFocus();
     expectNoDialog();
     expect(screen.getByText("Resume")).toBeOnTheScreen();
+  });
+});
+
+describe("card colours", () => {
+  test("UI-H21 R-HOME-2 R-PLAN-COLOR: each card shows a circle in its chain's palette colour, hidden from screen readers", async () => {
+    at(NOW);
+    await plan("Alpha");
+    await plan("Beta");
+    await plan("Gamma");
+    await renderApp("/");
+    expect(cardTitles()).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(screen.queryAllByTestId("summary-card-mark")).toEqual([]);
+    const marks = screen.getAllByTestId("summary-card-mark", { includeHiddenElements: true });
+    expect(marks.map((mark) => mark.props.style.at(-1).backgroundColor)).toEqual(PlanPalette.slice(0, 3));
   });
 });

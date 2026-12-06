@@ -7,7 +7,8 @@ import { MonthCalendar } from "@/components/month-calendar";
 import { MonthYearPicker } from "@/components/month-year-picker";
 import { Spacing } from "@/constants/theme";
 import { useInProgressSessionChange } from "@/hooks/use-in-progress-session";
-import { getDaySessions, getSessionDays } from "@/services/tracking";
+import { getCalendarDays, getDaySessions } from "@/services/tracking";
+import { planColor } from "@/utils/plan-color";
 import { dateKey } from "@/utils/date";
 import { sessionRoute } from "@/utils/routes";
 
@@ -20,20 +21,32 @@ function currentDay() {
 }
 
 // Progress tab — calendar screen. A month/year picker over a month grid;
-// days with at least one session are highlighted and open either that
-// session (exactly one) or the day screen (two or more).
+// days with at least one session are highlighted (a single-session day in
+// its plan chain's colour, R-PLAN-COLOR) and open either that session
+// (exactly one) or the day screen (two or more).
 export default function ProgressIndex() {
   const [shown, setShown] = useState(() => {
     const { year, month } = currentDay();
     return { year, month };
   });
-  const [sessionDays, setSessionDays] = useState<Set<string>>(new Set());
+  const [days, setDays] = useState<{ highlighted: Set<string>; colors: Map<string, string> }>(() => ({
+    highlighted: new Set(),
+    colors: new Map(),
+  }));
   const today = currentDay();
 
   // Refetch on focus and whenever the shown month changes: sessions
   // completed or discarded elsewhere must show on return.
   const refreshDays = useCallback(() => {
-    attempt("Could not load sessions", () => setSessionDays(new Set(getSessionDays(shown.year, shown.month))));
+    attempt("Could not load sessions", () => {
+      const calendar = getCalendarDays(shown.year, shown.month);
+      setDays({
+        highlighted: new Set(calendar.map((day) => day.date)),
+        colors: new Map(
+          calendar.flatMap((day) => (day.colorSlot === undefined ? [] : [[day.date, planColor(day.colorSlot)] as const])),
+        ),
+      });
+    });
   }, [shown.year, shown.month]);
   useFocusEffect(refreshDays);
 
@@ -61,7 +74,8 @@ export default function ProgressIndex() {
       <MonthCalendar
         year={shown.year}
         month={shown.month}
-        highlighted={sessionDays}
+        highlighted={days.highlighted}
+        dayColors={days.colors}
         today={today.date}
         onDayPress={openDay}
       />

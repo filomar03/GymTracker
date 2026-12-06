@@ -32,9 +32,9 @@ Catalogue ids below are the next free ones at the time of writing. If another ch
 
 ## 3. Progress calendar
 
-- [ ] 3.1 Add the optional `dayColors` prop to `src/components/month-calendar.tsx` (design decision 5). Verify: `npx tsc --noEmit`.
-- [ ] 3.2 In `src/app/(tabs)/progress/index.tsx`, load `getCalendarDays` in place of `getSessionDays`, and build `highlighted` plus `dayColors` (with `planColor`). Verify: `npx tsc --noEmit`.
-- [ ] 3.3 Add catalogue entries and tests:
+- [x] 3.1 Add the optional `dayColors` prop to `src/components/month-calendar.tsx` (design decision 5). Verify: `npx tsc --noEmit`.
+- [x] 3.2 In `src/app/(tabs)/progress/index.tsx`, load `getCalendarDays` in place of `getSessionDays`, and build `highlighted` plus `dayColors` (with `planColor`). Verify: `npx tsc --noEmit`.
+- [x] 3.3 Add catalogue entries and tests:
   - **C-M10:** `MonthCalendar` fills a highlighted day with its `dayColors` entry, otherwise Accent. The label stays `OnAccent`. Without `dayColors` it renders as before.
   - **UI-P09:**
     - A single-session day shows its chain's palette colour.
@@ -43,19 +43,19 @@ Catalogue ids below are the next free ones at the time of writing. If another ch
     - Days of both versions of a cloned plan share a colour that matches the home card.
 
   Verify: `npm test` passes for those files.
-- [ ] 3.4 Update R-PROG-2 and R-CMP-CALENDAR in `guidelines/SPEC-LLM-v2.md` (the single-session fill, the multi-session Accent; the date picker unchanged). Verify: the text matches the `progress-and-navigation` delta.
+- [x] 3.4 Update R-PROG-2 and R-CMP-CALENDAR in `guidelines/SPEC-LLM-v2.md` (the single-session fill, the multi-session Accent; the date picker unchanged). Verify: the text matches the `progress-and-navigation` delta.
 
 ## 4. Home card colour mark
 
-- [ ] 4.1 Add the optional `markColor` prop to `src/components/summary-card.tsx` (design decision 6): a top-right circle hidden from accessibility, with the title padded so it never runs under the circle. Add `Size.planMark` to the theme. Pass `planColor(plan.colorSlot)` from `src/app/(tabs)/workouts/index.tsx`. Verify: `npx tsc --noEmit`.
-- [ ] 4.2 Add catalogue entries and tests:
+- [x] 4.1 Add the optional `markColor` prop to `src/components/summary-card.tsx` (design decision 6): a top-right circle hidden from accessibility, with the title padded so it never runs under the circle. Add `Size.planMark` to the theme. Pass `planColor(plan.colorSlot)` from `src/app/(tabs)/workouts/index.tsx`. Verify: `npx tsc --noEmit`.
+- [x] 4.2 Add catalogue entries and tests:
   - **C-M11:** with `markColor`, the card renders a circle of that colour that is hidden from accessibility. Without it there's no circle. The accessible text is unchanged.
   - **UI-H** (next free id): home cards show circles in their chains' palette colours, matching the calendar.
 
   Verify: those tests pass.
-- [ ] 4.3 Update R-HOME-2 in `guidelines/SPEC-LLM-v2.md` with the colour circle. Verify: the text matches the `app-foundation` delta.
+- [x] 4.3 Update R-HOME-2 in `guidelines/SPEC-LLM-v2.md` with the colour circle. Verify: the text matches the `app-foundation` delta.
 
 ## 5. Verify
 
-- [ ] 5.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test` (`npm run test:coverage` for the thresholds), and report any failure. Verify: all of them pass.
+- [x] 5.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test` (`npm run test:coverage` for the thresholds), and report any failure. Verify: all of them pass.
 - [ ] 5.2 On the emulator, in light and dark themes, check that the 7 colours are distinct, that the white day numbers are readable, that today's ring is visible on a coloured day, and that the card circle doesn't crowd long titles. Verify: screenshots reviewed, with any palette tweak written back into design.md.
