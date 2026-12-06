@@ -9,6 +9,10 @@ usage: python3 scripts/make-test-db.py [output.db] [--today YYYY-MM-DD]
   it restarts about 20% lighter and is back on its old trend within weeks.
 - Legs: one session a week for three months with mild growth.
 
+Each exercise keeps a working weight, as a lifter does: it rises one slider
+step only once the trend has passed it, and never drifts back, except on a
+rare off day (one lighter session) and after Pull's break.
+
 The schema is read from src/db/schema.ts, so the file matches the app. Every
 completed session holds every set of every exercise (R-DB-WEIGHT), session
 times are UTC instants of an evening in Europe/Rome (R-DB-TIME), and no
@@ -156,11 +160,25 @@ def build(path: str, today: date) -> None:
         start, per_week = legs_line[name]
         return legs_weight(start, per_week, (day - legs_first).days)
 
+    # The working weight of each exercise, as a lifter keeps it: it goes up one
+    # step only once the trend has passed it, and never drifts back down.
+    working: dict[str, float] = {}
+
+    def working_weight(name: str, trend: float, step: float) -> float:
+        earned = math.floor(trend / step + 1e-9) * step
+        current = working.get(name)
+        if current is None or earned > current:
+            current = earned
+        elif earned < current - 2 * step:
+            current = earned  # a real drop: back after a long break
+        working[name] = current
+        return snap(max(current, step), step)
+
     schedule = [(d, "Push") for d in push_days] + [(d, "Pull") for d in pull_days] + [(d, "Legs") for d in legs_days]
     for day, title in sorted(schedule):
         plan_id = plan_rows[title][0][0]
         start = datetime.combine(day, time(18, rng.randrange(0, 50)), ROME)
-        bad_day = rng.random() < 0.04
+        bad_day = rng.random() < 0.03
         minutes = rng.uniform(8, 12)  # warm-up
         session_id = db.execute(
             "INSERT INTO Session (workout_id, started_at, ended_at) VALUES (?, ?, NULL)", (plan_id, iso(start))
@@ -170,11 +188,13 @@ def build(path: str, today: date) -> None:
             sess_ex = db.execute(
                 "INSERT INTO SessionExercise (session_id, wk_ex_id, feedback) VALUES (?, ?, ?)", (session_id, wk_id, feedback)
             ).lastrowid
-            top = target(title, name, day) * (0.95 if bad_day else 1) + rng.gauss(0, step * 0.25)
-            top = snap(max(top, step), step)
+            # A little day-to-day jitter only moves when an increase comes.
+            top = working_weight(name, target(title, name, day) + rng.gauss(0, step * 0.15), step)
+            if bad_day:
+                top = snap(max(top - step, step), step)  # one lighter session; the working weight stays
             for set_idx in range(1, sets + 1):
                 done = reps - (rng.random() < 0.25 * set_idx / sets) - (1 if bad_day and set_idx == sets else 0)
-                weight = top if set_idx < sets or rng.random() < 0.7 else snap(top - step, step)
+                weight = top if set_idx < sets or rng.random() < 0.85 else snap(top - step, step)
                 db.execute(
                     "INSERT INTO SessionSet (sess_ex_id, set_idx, reps, weight) VALUES (?, ?, ?, ?)",
                     (sess_ex, set_idx, max(done, 1), weight),
