@@ -55,6 +55,14 @@ export const ChartMax = Alert;
 export const Overlay = 'rgba(0,0,0,0.5)';
 /** The press ripple on tab buttons. */
 export const Ripple = 'rgba(127, 127, 127, 0.25)';
+/**
+ * Plan chain colours (R-PLAN-COLOR): a chain with colour slot `s` takes
+ * `PlanPalette[s mod 7]` (see `planColor`). The same in both modes, each
+ * keeping a white (`OnAccent`) day number readable, and clearly apart from
+ * `Accent` and from one another: red, orange, green, teal, purple, pink,
+ * brown.
+ */
+export const PlanPalette = ['#d93f3f', '#d9590b', '#2b9a66', '#0e8a82', '#8e4ec6', '#c93a8e', '#9a6a3a'] as const;
 /** The splash overlay background. */
 export const SplashBackground = '#208AEF';
 
@@ -114,6 +122,8 @@ export const Size = {
   badgeIcon: 16,
   /** The 7-column calendar's day circle. */
   calendarDay: 36,
+  /** The colour circle in a home plan card's corner. */
+  planMark: 10,
   /** Small round step buttons (reps −/+, set arrows). */
   stepButton: 36,
   /** The toggle's track and thumb. */

@@ -21,8 +21,8 @@ Catalogue ids below are the next free ones at the time of writing. If another ch
 
 ## 2. Palette and slot → colour
 
-- [ ] 2.1 Add `PlanPalette` (7 hex values, design decision 4) to `src/constants/theme.ts`, and `planColor(slot)` to `src/utils/plan-color.ts`. Verify: `npx tsc --noEmit`, and TH-01 still passes (hex values only in the theme).
-- [ ] 2.2 Add catalogue entry **U-38** (or the next free U id) and its test in `__tests__/utils/plan-color.test.ts`:
+- [x] 2.1 Add `PlanPalette` (7 hex values, design decision 4) to `src/constants/theme.ts`, and `planColor(slot)` to `src/utils/plan-color.ts`. Verify: `npx tsc --noEmit`, and TH-01 still passes (hex values only in the theme).
+- [x] 2.2 Add catalogue entry **U-38** (or the next free U id) and its test in `__tests__/utils/plan-color.test.ts`:
   - `planColor` cycles (slot 7 → index 0, slot 8 → index 1).
   - All 7 entries are distinct.
   - None is within a minimum colour distance of `Accent` or of each other.
