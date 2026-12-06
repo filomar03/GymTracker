@@ -61,22 +61,28 @@ describe("plan reads", () => {
     expect(await titles()).toEqual(["B"]);
   });
 
-  test("SQ-05 R-PLAN-ESTIMATE: the average of completed durations, null when none, ignoring in-progress and unusable sessions", async () => {
+  test("SQ-05 R-PLAN-ESTIMATE: the median of the 10 most recent completed durations, null when none, ignoring in-progress and unusable sessions", async () => {
     allowInconsistentDb("ended-before-started");
     const id = await createPlan(planInput());
     expect(await getEstimatedDuration(id)).toBeNull();
 
+    // 30 and 90 min: the mean of the middle pair.
     await trackSession(id, { at: "2026-10-01T10:00:00.000Z", end: "2026-10-01T10:30:00.000Z" });
     await trackSession(id, { at: "2026-10-02T10:00:00.000Z", end: "2026-10-02T11:30:00.000Z" });
     expect(await getEstimatedDuration(id)).toBe(3600);
     expect((await getActivePlans())[0].estimatedDurationSeconds).toBe(3600);
 
-    // The clock moved back between the start and the end.
-    await trackSession(id, { at: "2026-10-03T10:00:00.000Z", end: "2026-10-03T09:00:00.000Z" });
-    expect(await getEstimatedDuration(id)).toBe(3600);
+    // A 300 min outlier: the median is 90 min, not the 140 min average.
+    await trackSession(id, { at: "2026-10-03T10:00:00.000Z", end: "2026-10-03T15:00:00.000Z" });
+    expect(await getEstimatedDuration(id)).toBe(5400);
+    expect((await getActivePlans())[0].estimatedDurationSeconds).toBe(5400);
 
-    await trackSession(id, { at: "2026-10-04T10:00:00.000Z", end: null });
-    expect(await getEstimatedDuration(id)).toBe(3600);
+    // The clock moved back between the start and the end.
+    await trackSession(id, { at: "2026-10-04T10:00:00.000Z", end: "2026-10-04T09:00:00.000Z" });
+    expect(await getEstimatedDuration(id)).toBe(5400);
+
+    await trackSession(id, { at: "2026-10-05T10:00:00.000Z", end: null });
+    expect(await getEstimatedDuration(id)).toBe(5400);
   });
 
   test("SQ-06 R-VIEW-1 R-VIEW-3: getPlanDetail gives the parent, archived, canReactivateParent and hasChild flags", async () => {

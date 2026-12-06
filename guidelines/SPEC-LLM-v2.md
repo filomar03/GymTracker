@@ -121,9 +121,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-PLAN-MRU: Active plans are ordered by the start of their latest
   **completed** session, descending, ties by creation order; plans with no
   completed session come last, by creation order. Computed per plan version.
-- R-PLAN-ESTIMATE: Estimated duration of a plan version = average duration
-  of its completed sessions; none when it has none. In-progress sessions
-  never count.
+- R-PLAN-ESTIMATE: Estimated duration of a plan version = median duration
+  of its 10 most recent completed sessions, by start (all of them when it
+  has fewer), an even count taking the mean of the two middle durations;
+  none when it has none. In-progress sessions and unusable ones (ended
+  before they started) never count, nor take one of the 10 places.
 
 ---
 

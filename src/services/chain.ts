@@ -69,13 +69,22 @@ export function sessionDurationSeconds(session: Timed): number | null {
   return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : null;
 }
 
+/** How many of a plan's most recent completed sessions its estimate looks at. */
+export const ESTIMATE_WINDOW = 10;
+
 /**
- * Average duration, in seconds, of the completed sessions in `sessions`;
- * in-progress sessions are ignored. Null when none is completed. Shared by
- * both services (SPEC §4.1 / §4.2).
+ * Median duration, in seconds, of the {@link ESTIMATE_WINDOW} most recent
+ * completed sessions in `sessions` (the mean of the middle pair for an even
+ * count). `sessions` must be in start order, oldest first, as
+ * `getPlanSessions` returns them. In-progress and unusable sessions (ended
+ * before they started) are left out before the window is taken, so they never
+ * take a place. Null when none is completed. Shared by both services
+ * (R-PLAN-ESTIMATE).
  */
 export function estimateDurationSeconds(sessions: Timed[]): number | null {
   const durations = sessions.map(sessionDurationSeconds).filter((seconds) => seconds !== null);
   if (durations.length === 0) return null;
-  return durations.reduce((sum, seconds) => sum + seconds, 0) / durations.length;
+  const recent = durations.slice(-ESTIMATE_WINDOW).sort((a, b) => a - b);
+  const middle = Math.floor(recent.length / 2);
+  return recent.length % 2 === 1 ? recent[middle] : (recent[middle - 1] + recent[middle]) / 2;
 }

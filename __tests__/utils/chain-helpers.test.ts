@@ -66,18 +66,34 @@ describe("chain helpers", () => {
     expect(sessionDurationSeconds({ started_at, ended_at: "2026-10-21T09:00:00.000Z" })).toBeNull();
   });
 
-  test("U-13 R-PLAN-ESTIMATE: estimateDurationSeconds averages completed sessions and ignores the rest", () => {
-    const at = (m: number) => `2026-10-21T10:${String(m).padStart(2, "0")}:00.000Z`;
+  test("U-13 R-PLAN-ESTIMATE: estimateDurationSeconds takes the median of the 10 most recent completed sessions, ignoring the rest", () => {
+    /** A session `minutes` long, started on day `day`; `null` minutes is in progress, negative ends before it starts. */
+    const session = (minutes: number | null, day = 1) => {
+      const start = Date.UTC(2026, 9, day, 10);
+      return {
+        started_at: new Date(start).toISOString(),
+        ended_at: minutes === null ? null : new Date(start + minutes * 60_000).toISOString(),
+      };
+    };
+    const minutes = (sessions: ReturnType<typeof session>[]) => {
+      const seconds = estimateDurationSeconds(sessions);
+      return seconds === null ? null : seconds / 60;
+    };
+    // Odd and even counts, in any duration order.
+    expect(minutes([session(300), session(30), session(40)])).toBe(40);
+    expect(minutes([session(30), session(300), session(50), session(40)])).toBe(45);
+    // Only the 10 most recent, in input order: the two oldest outliers drop out.
+    const twelve = [session(120, 1), session(120, 2), ...Array.from({ length: 10 }, (_, k) => session(30, k + 3))];
+    expect(minutes(twelve)).toBe(30);
+    // Unusable and in-progress recent sessions take no place: the window is the
+    // 10 most recent usable ones, 5 and 10 × 4 and 50 × 5 → (10 + 50) / 2. Were
+    // they to take a place, the 5 would drop out and the median be 50.
+    const usable = [200, 5, 10, 10, 10, 10, 50, 50, 50, 50, 50].map((m, k) => session(m, k + 1));
+    expect(minutes([...usable, session(-5, 20), session(null, 21)])).toBe(30);
+    expect(minutes(usable.slice(1))).toBe(30);
+    // None completed.
     expect(estimateDurationSeconds([])).toBeNull();
-    expect(estimateDurationSeconds([{ started_at: at(0), ended_at: null }])).toBeNull();
-    expect(
-      estimateDurationSeconds([
-        { started_at: at(0), ended_at: at(10) },
-        { started_at: at(0), ended_at: at(20) },
-        { started_at: at(0), ended_at: null },
-        { started_at: at(30), ended_at: at(0) },
-      ]),
-    ).toBe(900);
+    expect(estimateDurationSeconds([session(null), session(-5)])).toBeNull();
   });
 });
 

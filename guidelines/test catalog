@@ -161,7 +161,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SQ-02** It is computed per version: a fresh clone has no "last tracked" date or estimate, even when its ancestors were tracked. *Why:* "computed per plan version".
 - **SQ-03** Starting, recording and leaving a session in progress changes no card's position, date or estimate. *Why:* R-HOME-3.
 - **SQ-04** Hidden plans are excluded. *Why:* home lists active plans only.
-- **SQ-05** The estimate is the average of completed durations, null when there are none, ignoring in-progress sessions and unusable ones (ended before started). *Why:* R-PLAN-ESTIMATE; a clock change must not poison it.
+- **SQ-05** The estimate is the median of the 10 most recent completed durations (30 and 90 min give 3600 s, the mean of the middle pair; a 300 min third gives 5400 s, on `getEstimatedDuration` and the card), null when there are none, ignoring in-progress sessions and unusable ones (ended before started). *Why:* R-PLAN-ESTIMATE; a clock change must not poison it.
 - **SQ-06** `getPlanDetail` gives parent, `archived`, `canReactivateParent` and `hasChild` for root, middle and tail, active and archived; a missing plan gives null. *Why:* the view screen's controls are driven by these flags.
 - **SQ-07** `sessionInProgress` returns id, plan id, title and start, also when the plan is hidden. *Why:* the Resume card must survive the plan's archival.
 - **SQ-08** `getSessionReplay` returns plan order, set order and the exact stored values; a missing session gives null. *Why:* Replay is the only way to see recorded data.
@@ -421,7 +421,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `getPlanSessions` order with ties by id
   - `countPlanSessions`
   - `sessionDurationSeconds`: null in progress, unparsable or negative
-  - `estimateDurationSeconds`
+  - `estimateDurationSeconds`: the median of the 10 most recent completed sessions in input order (30, 40, 300 min → 40; 30, 40, 50, 300 → 45, the mean of the middle pair; 12 sessions whose two oldest are 120 → 30); unusable and in-progress sessions are left out before the window, so they never take a place; null for none or all unusable
 
   *Why:* every service builds on them.
 - **U-14** `slotTops`, `listHeight` (0, 1 or n rows), `measuredHeights` (null until every height is known), and `reorderOffsets` for variable heights moving up and down, reproducing `moveItem`'s layout. *Why:* R-CREATE-2 reorder math.

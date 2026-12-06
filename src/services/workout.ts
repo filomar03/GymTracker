@@ -305,8 +305,9 @@ export function reactivatePlan(planId: number): number {
 // ---------------------------------------------------------------------------
 
 /**
- * Estimated duration of one plan version: the average duration, in seconds,
- * of its completed sessions; null when it has none (SPEC §4.1).
+ * Estimated duration of one plan version: the median duration, in seconds,
+ * of its 10 most recent completed sessions; null when it has none
+ * (R-PLAN-ESTIMATE).
  */
 export function getEstimatedDuration(planId: number): number | null {
   return estimateDurationSeconds(getPlanSessions(planId));
