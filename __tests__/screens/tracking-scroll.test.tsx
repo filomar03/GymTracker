@@ -129,6 +129,19 @@ describe("following the exercise to work on", () => {
   });
 });
 
+describe("un-recording a finished set", () => {
+  test("UI-TT22 R-TRK-16: un-recording keeps the card on its set and doesn't scroll", async () => {
+    await tracking([2, 1, 1]);
+    await layOut(0);
+    await skip(0);
+    await fireEvent.press(screen.getAllByLabelText("Previous set")[0]);
+    mockScrollTo.mockClear();
+    await fireEvent(screen.getByRole("button", { name: "Skipped" }), "longPress");
+    expect(screen.getAllByText("Set 1 / 2")).toHaveLength(1);
+    expect(mockScrollTo).not.toHaveBeenCalled();
+  });
+});
+
 describe("a stopped alarm winds down first", () => {
   afterEach(() => jest.restoreAllMocks());
 

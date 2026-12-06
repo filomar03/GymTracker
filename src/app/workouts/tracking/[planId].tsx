@@ -13,7 +13,7 @@ import { Spacing } from "@/constants/theme";
 import { useTrackingSession } from "@/hooks/use-tracking-session";
 import { sliderRange } from "@/services/tracking";
 import { scrollOffsetFor, type CardLayout } from "@/utils/tracking-scroll";
-import { canActOn, exerciseDone, isCompleted } from "@/utils/tracking-timers";
+import { canActOn, canUndoAt, exerciseDone, isCompleted } from "@/utils/tracking-timers";
 
 /**
  * Tracking screen for the in-progress session of the routed plan: one card
@@ -42,6 +42,7 @@ export default function TrackingScreen() {
     handleTimerSkip,
     handleTimerSkipZero,
     handleTimerReset,
+    handleTimerUndo,
     handleTimerEndEarly,
     handleTimerSettled,
     stopRinging,
@@ -134,6 +135,7 @@ export default function TrackingScreen() {
                 remainingMs: timer.status === "running" ? Math.max(0, timer.endsAt - now) : 0,
                 endsAt: timer.status === "running" ? timer.endsAt : undefined,
                 canAct,
+                canUndo: canUndoAt(timers, loaded.state, e, i),
               },
             };
           });
@@ -158,6 +160,7 @@ export default function TrackingScreen() {
                 onTimerSkipZero={(i) => handleTimerSkipZero(e, i)}
                 onTimerStop={stopRinging}
                 onTimerReset={(i) => handleTimerReset(e, i)}
+                onTimerUndo={(i) => handleTimerUndo(e, i)}
                 onTimerEndEarly={(i) => handleTimerEndEarly(e, i)}
                 onTimerSettled={(i) => handleTimerSettled(e, i)}
                 onFeedbackChange={(text) => setFeedbackText(e, text)}

@@ -9,6 +9,7 @@ import {
   recordSet as storeSet,
   sessionInProgress,
   setFeedback,
+  unrecordSet,
 } from "@/services/tracking";
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
@@ -18,6 +19,7 @@ import { firstUnfinished, focusTarget } from "@/utils/tracking-scroll";
 import {
   anyTimer,
   canActOn,
+  canUndoAt,
   exerciseDone,
   expireTimers,
   firstOpenSet,
@@ -540,8 +542,32 @@ export function useTrackingSession(planId: number) {
     (e: number, i: number) => {
       if (timersRef.current[e]?.[i]?.status !== "running") return;
       setTimers(withTimer(timersRef.current, e, i, { status: "idle" }));
+      holdPulse();
     },
     [setTimers],
+  );
+
+  /**
+   * Un-record set `i` of exercise `e` (its finished badge held), when it is
+   * the exercise's last stored set and nothing runs after it: its row is
+   * deleted, then its timer is idle again and the set open, showing the values
+   * it was stored with. The card stays on it. A pulse confirms it; a failed
+   * write alerts and reloads, with no pulse.
+   */
+  const handleTimerUndo = useCallback(
+    (e: number, i: number) => {
+      const data = loadedRef.current;
+      if (!data || !canUndoAt(timersRef.current, data.state, e, i)) return;
+      const setIdx = data.state.exercises[e].sets[i].setIdx;
+      if (!attempt("Could not remove set", () => unrecordSet(data.sessionId, e + 1, setIdx))) {
+        load();
+        return;
+      }
+      setTimers(withTimer(timersRef.current, e, i, { status: "idle" }));
+      setLoaded(withSets(data, e, (sets) => updateAt(sets, i, (s) => ({ ...s, stored: false }))));
+      holdPulse();
+    },
+    [load, setTimers, setLoaded],
   );
 
   const setFeedbackText = useCallback(
@@ -635,6 +661,7 @@ export function useTrackingSession(planId: number) {
     handleTimerSkip,
     handleTimerSkipZero,
     handleTimerReset,
+    handleTimerUndo,
     handleTimerEndEarly,
     handleTimerSettled,
     stopRinging,

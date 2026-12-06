@@ -498,6 +498,23 @@ describe("feedback once the exercise is done", () => {
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
   });
 
+  test("UI-T15 R-TRK-13: un-recording an exercise's last set unlocks its feedback, which records again when that set is consumed again", async () => {
+    const { session } = await twoExercises();
+    await skip(0);
+    await skip(0);
+    expect(fields()[0].props.editable).toBe(false);
+    await fireEvent(screen.getByRole("button", { name: "Skipped" }), "longPress");
+    expect(fields()[0].props.editable).toBe(true);
+    expect(screen.getByLabelText("Clear feedback for Bench")).toBeOnTheScreen();
+    await fireEvent.changeText(fields()[0], "typo");
+    await fireEvent.press(screen.getByLabelText("Clear feedback for Bench"));
+    expect(fields()[0].props.value).toBe("");
+    await fireEvent.changeText(fields()[0], "redone");
+    await skip(0);
+    expect(fields()[0].props.editable).toBe(false);
+    expect(sessionFeedback(session)).toEqual(["redone", null]);
+  });
+
   test("UI-T12 R-TRK-13 R-TRK-12: resuming with a fully recorded exercise shows its feedback view-only, and writes nothing", async () => {
     at(NOW);
     const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 1 }), ex("Row", { sets: 1 })] }));

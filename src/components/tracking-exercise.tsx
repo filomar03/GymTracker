@@ -20,7 +20,10 @@ export interface TrackingExerciseSet {
   /** The set is completed (recorded): shown, but its controls ignore input. */
   readOnly?: boolean;
   /** The rest timer after this set (every set has one, the last included). */
-  timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "endsAt" | "canAct">;
+  timer?: Pick<RestTimerProps, "totalSecs" | "status" | "remainingMs" | "endsAt" | "canAct"> & {
+    /** The set can be un-recorded by holding its finished badge (an exercise's last stored set). */
+    canUndo?: boolean;
+  };
 }
 
 export interface TrackingExerciseProps {
@@ -45,6 +48,8 @@ export interface TrackingExerciseProps {
   onTimerStop: () => void;
   /** Reset a running timer to idle (its badge held). */
   onTimerReset?: (index: number) => void;
+  /** Un-record a finished set (its badge held); offered only where the set's timer has `canUndo`. */
+  onTimerUndo?: (index: number) => void;
   /** End a running timer in its final countdown (its badge tapped). */
   onTimerEndEarly?: (index: number) => void;
   /** A stopped alarm's hourglass wound down. */
@@ -80,6 +85,7 @@ export function TrackingExercise({
   onTimerReset,
   onTimerEndEarly,
   onTimerSettled,
+  onTimerUndo,
   onFeedbackChange,
   onFeedbackCommit,
   onFeedbackClear,
@@ -143,7 +149,12 @@ export function TrackingExercise({
               />
               {set.timer && (
                 <RestTimer
-                  {...set.timer}
+                  totalSecs={set.timer.totalSecs}
+                  status={set.timer.status}
+                  remainingMs={set.timer.remainingMs}
+                  endsAt={set.timer.endsAt}
+                  canAct={set.timer.canAct}
+                  onUndo={set.timer.canUndo && onTimerUndo ? () => onTimerUndo(index) : undefined}
                   onStart={() => onTimerStart(index)}
                   onSkip={() => onTimerSkip(index)}
                   onSkipZero={onTimerSkipZero && (() => onTimerSkipZero(index))}

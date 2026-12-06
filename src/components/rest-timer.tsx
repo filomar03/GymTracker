@@ -1,5 +1,5 @@
 import { SymbolView } from "expo-symbols";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -53,6 +53,12 @@ export interface RestTimerProps {
   onEndEarly?: () => void;
   /** A stopped alarm's hourglass finished its half turn: the done check is shown. */
   onSettled?: () => void;
+  /**
+   * Un-record a finished timer's set: holding its done or skipped badge for
+   * {@link RESET_HOLD_MS}. The screen passes it only to the set that may be
+   * un-recorded (an exercise's last stored set).
+   */
+  onUndo?: () => void;
 }
 
 /** How long the running badge must be held to reset the timer, and Skip to skip with 0 reps. */
@@ -93,6 +99,7 @@ export function RestTimer({
   onReset,
   onEndEarly,
   onSettled,
+  onUndo,
 }: RestTimerProps) {
   const theme = useTheme();
   const totalMs = totalSecs * 1000;
@@ -172,10 +179,6 @@ export function RestTimer({
     : onReset
       ? "Hold to reset the rest timer"
       : undefined;
-  const actions = [
-    ...(onReset ? [{ name: "longpress", label: "Reset rest timer" }] : []),
-    ...(canEnd ? [{ name: "activate", label: "End rest" }] : []),
-  ];
 
   return (
     <View style={styles.row}>
@@ -223,40 +226,42 @@ export function RestTimer({
         </>
       )}
 
-      {hourglass &&
+      {hourglass && (
         // One element from running through ringing to the end of the wind-down,
         // so the hourglass keeps turning without a restart.
-        (status === "running" ? (
-          // Hold, not tap, so a stray touch never drops a countdown; a tap
-          // only ends it in its last seconds.
-          <Pressable
-            accessibilityRole={onReset || canEnd ? "button" : "image"}
-            accessibilityLabel="Resting"
-            accessibilityHint={hint}
-            accessibilityActions={actions}
-            onAccessibilityAction={(event) => {
-              if (event.nativeEvent.actionName === "longpress") onReset?.();
-              if (event.nativeEvent.actionName === "activate" && canEnd) onEndEarly?.();
-            }}
-            onPress={canEnd ? onEndEarly : undefined}
-            onLongPress={onReset}
-            delayLongPress={RESET_HOLD_MS}
-          >
-            <HourglassBadge colourStyle={colourStyle} spinning onStopped={settle} />
-          </Pressable>
-        ) : (
-          <Pressable
-            accessibilityRole={windingDown ? "image" : "button"}
-            accessibilityLabel={windingDown ? "Done" : "Stop alarm"}
-            accessibilityState={windingDown ? { disabled: true } : undefined}
-            disabled={windingDown}
-            onPress={windingDown ? undefined : onStop}
-          >
-            <HourglassBadge red colourStyle={colourStyle} spinning={!windingDown} onStopped={settle} />
-          </Pressable>
-        ))}
+        <HoldBadge
+          {...(status === "running"
+            ? {
+                // Hold, not tap, so a stray touch never drops a countdown; a
+                // tap only ends it in its last seconds.
+                label: "Resting",
+                hint,
+                onHold: onReset,
+                holdLabel: "Reset rest timer",
+                onTap: canEnd ? onEndEarly : undefined,
+                tapLabel: "End rest",
+              }
+            : windingDown
+              ? { label: "Done", disabled: true }
+              : { label: "Stop alarm", onTap: onStop })}
+        >
+          <HourglassBadge red={alarmed} colourStyle={colourStyle} spinning={!windingDown} onStopped={settle} />
+        </HoldBadge>
+      )}
 
-      {finished && <StatusBadge status={status} />}
+      {finished &&
+        (onUndo ? (
+          <HoldBadge
+            label={status === "done" ? "Done" : "Skipped"}
+            hint="Hold to remove the set"
+            onHold={onUndo}
+            holdLabel="Remove set"
+          >
+            <StatusBadge status={status} decorative />
+          </HoldBadge>
+        ) : (
+          <StatusBadge status={status} />
+        ))}
     </View>
   );
 }
@@ -306,6 +311,53 @@ function SpinningHourglass({ spinning, onStopped }: { spinning: boolean; onStopp
   );
 }
 
+interface HoldBadgeProps {
+  /** The button's label (the badge inside is decorative). */
+  label: string;
+  hint?: string;
+  /** A one-second hold ({@link RESET_HOLD_MS}), also offered as the `longpress` action `holdLabel`. */
+  onHold?: () => void;
+  holdLabel?: string;
+  /** A tap, also offered as the `activate` action `tapLabel` when given. */
+  onTap?: () => void;
+  tapLabel?: string;
+  /** Shown but inert. */
+  disabled?: boolean;
+  children: ReactNode;
+}
+
+/**
+ * A badge as a button: held for a second and/or tapped, with matching
+ * accessibility actions. With no action it is an image.
+ */
+function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled = false, children }: HoldBadgeProps) {
+  const actions = [
+    ...(onHold && holdLabel ? [{ name: "longpress", label: holdLabel }] : []),
+    ...(onTap && tapLabel ? [{ name: "activate", label: tapLabel }] : []),
+  ];
+  const interactive = !disabled && (onHold !== undefined || onTap !== undefined);
+  return (
+    <Pressable
+      accessibilityRole={interactive ? "button" : "image"}
+      accessibilityLabel={label}
+      accessibilityHint={hint}
+      accessibilityState={disabled ? { disabled: true } : undefined}
+      accessibilityActions={actions.length > 0 ? actions : undefined}
+      onAccessibilityAction={(event) => {
+        if (disabled) return;
+        if (event.nativeEvent.actionName === "longpress") onHold?.();
+        if (event.nativeEvent.actionName === "activate" && tapLabel) onTap?.();
+      }}
+      disabled={disabled}
+      onPress={onTap}
+      onLongPress={onHold}
+      delayLongPress={RESET_HOLD_MS}
+    >
+      {children}
+    </Pressable>
+  );
+}
+
 /**
  * The round hourglass badge of a running timer (fading to red over its final
  * countdown) or of a ringing one (red), labelled by the button around it.
@@ -328,14 +380,17 @@ function HourglassBadge({
   );
 }
 
-/** What a finished timer shows in place of its buttons: a round badge with an icon. */
-function StatusBadge({ status }: { status: "done" | "skipped" }) {
+/**
+ * What a finished timer shows in place of its buttons: a round badge with an
+ * icon. `decorative` when a wrapping hold button labels it.
+ */
+function StatusBadge({ status, decorative = false }: { status: "done" | "skipped"; decorative?: boolean }) {
   return (
     <View
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={status === "done" ? "Done" : "Skipped"}
-      accessibilityState={{ disabled: true }}
+      accessible={!decorative}
+      accessibilityRole={decorative ? undefined : "image"}
+      accessibilityLabel={decorative ? undefined : status === "done" ? "Done" : "Skipped"}
+      accessibilityState={decorative ? undefined : { disabled: true }}
       style={[styles.badge, styles.badgeFinished]}
     >
       {status === "done" && (

@@ -14,8 +14,8 @@
 
 ## 3. Eligibility helper
 
-- [ ] 3.1 Add `canUndoAt(timers, state, e, i)` to `src/utils/tracking-timers.ts` (design decision 2). Verify: `npx tsc --noEmit`.
-- [ ] 3.2 Add catalogue entry U-38 (true only for a stored set with a done or skipped timer whose later sets are all unstored and idle; false for ringing, running, idle, an earlier finished set, a next set running or ringing, and out-of-range indexes) and its test in `__tests__/utils/tracking-timers.test.ts`. Verify: `npm test -- tracking-timers` passes and coverage keeps `src/utils` at 100%.
+- [x] 3.1 Add `canUndoAt(timers, state, e, i)` to `src/utils/tracking-timers.ts` (design decision 2). Verify: `npx tsc --noEmit`.
+- [x] 3.2 Add catalogue entry U-38 (true only for a stored set with a done or skipped timer whose later sets are all unstored and idle; false for ringing, running, idle, an earlier finished set, a next set running or ringing, and out-of-range indexes) and its test in `__tests__/utils/tracking-timers.test.ts`. Verify: `npm test -- tracking-timers` passes and coverage keeps `src/utils` at 100%.
 
 ## 4. Haptics
 
@@ -25,24 +25,24 @@
 
 ## 5. Rest timer: hold on the finished badge
 
-- [ ] 5.1 In `src/components/rest-timer.tsx`, extract the running-badge hold `Pressable` into a `HoldBadge` and add an optional `onUndo` prop. A done or skipped badge with `onUndo` becomes a hold button: label "Done" or "Skipped", hint `"Hold to remove the set"`, `longpress` action `"Remove set"`, `delayLongPress={RESET_HOLD_MS}`. Without `onUndo` it stays a plain image. Verify: `npx tsc --noEmit`.
-- [ ] 5.2 Update C-T07's text in the catalogue ("finished badges are not buttons" becomes "finished badges without `onUndo` are not buttons") and its test, and add C-T08 (with `onUndo`, a 1000 ms hold or the `longpress` action calls it, a tap does not; hint and action label as above) in `__tests__/components/rest-timer-badge.test.tsx`. Verify: `npm test -- rest-timer-badge` passes.
-- [ ] 5.3 Pass `onTimerUndo` through `src/components/tracking-exercise.tsx` (and `tracking-set-row.tsx` if it relays the timer props) the way `onTimerReset` is passed. Verify: `npx tsc --noEmit`.
+- [x] 5.1 In `src/components/rest-timer.tsx`, extract the running-badge hold `Pressable` into a `HoldBadge` and add an optional `onUndo` prop. A done or skipped badge with `onUndo` becomes a hold button: label "Done" or "Skipped", hint `"Hold to remove the set"`, `longpress` action `"Remove set"`, `delayLongPress={RESET_HOLD_MS}`. Without `onUndo` it stays a plain image. Verify: `npx tsc --noEmit`.
+- [x] 5.2 Update C-T07's text in the catalogue ("finished badges are not buttons" becomes "finished badges without `onUndo` are not buttons") and its test, and add C-T08 (with `onUndo`, a 1000 ms hold or the `longpress` action calls it, a tap does not; hint and action label as above) in `__tests__/components/rest-timer-badge.test.tsx`. Verify: `npm test -- rest-timer-badge` passes.
+- [x] 5.3 Pass `onTimerUndo` through `src/components/tracking-exercise.tsx` (and `tracking-set-row.tsx` if it relays the timer props) the way `onTimerReset` is passed. Verify: `npx tsc --noEmit`.
 
 ## 6. Tracking screen: un-record and pulse
 
-- [ ] 6.1 Add `handleTimerUndo(e, i)` to `src/hooks/use-tracking-session.ts` (design decision 3): re-check `canUndoAt`, call `write("Could not remove set", …)` with `unrecordSet`, and on success set the timer to idle, mark the set `stored: false` (values kept) and call `holdPulse()`. No slide, no focus request. Return it from the hook.
-- [ ] 6.2 Call `holdPulse()` in `handleTimerReset` once the timer is reset (not when the status check bails out).
-- [ ] 6.3 In `src/app/workouts/tracking/[planId].tsx`, pass `onTimerUndo={(i) => handleTimerUndo(e, i)}` and let the row offer the hold only where `canUndoAt` is true. Verify: `npx tsc --noEmit`.
-- [ ] 6.4 Add catalogue entries and tests in `__tests__/screens/tracking-timers.test.tsx`:
+- [x] 6.1 Add `handleTimerUndo(e, i)` to `src/hooks/use-tracking-session.ts` (design decision 3): re-check `canUndoAt`, call `write("Could not remove set", …)` with `unrecordSet`, and on success set the timer to idle, mark the set `stored: false` (values kept) and call `holdPulse()`. No slide, no focus request. Return it from the hook.
+- [x] 6.2 Call `holdPulse()` in `handleTimerReset` once the timer is reset (not when the status check bails out).
+- [x] 6.3 In `src/app/workouts/tracking/[planId].tsx`, pass `onTimerUndo={(i) => handleTimerUndo(e, i)}` and let the row offer the hold only where `canUndoAt` is true. Verify: `npx tsc --noEmit`.
+- [x] 6.4 Add catalogue entries and tests in `__tests__/screens/tracking-timers.test.tsx`:
   - UI-TT22: holding the last finished set's badge (skipped, and done after Stop) deletes its row, shows Skip and Rest with the full time and the stored reps and weight, editable, keeps the card on that set without scrolling, and pulses once.
   - UI-TT23: an earlier finished set, a finished set whose next timer is running, a ringing timer and a tap do nothing, with no pulse.
   - UI-TT24: a failed `unrecordSet` alerts "Could not remove set", reloads, and doesn't pulse.
   - UI-TT25: un-recording, leaving and returning shows the set open with its seed.
 
   Extend UI-TT17 with "and pulses once", and assert it. Verify: `npm test -- tracking-timers` passes.
-- [ ] 6.5 Add catalogue entry UI-T14 (or the next free UI-T id, if `commit-feedback-on-edit-end` took UI-T14; it plans to use the same id) and its test (in the tracking values screen test): a fully recorded exercise's feedback unlocks after un-recording its last set, accepts typing and clearing, and records the typed text again when that set's timer is consumed again. Verify: the test passes.
-- [ ] 6.6 Update `guidelines/SPEC-LLM-v2.md`:
+- [x] 6.5 Add catalogue entry UI-T14 (or the next free UI-T id, if `commit-feedback-on-edit-end` took UI-T14; it plans to use the same id) and its test (in the tracking values screen test): a fully recorded exercise's feedback unlocks after un-recording its last set, accepts typing and clearing, and records the typed text again when that set's timer is consumed again. Verify: the test passes.
+- [x] 6.6 Update `guidelines/SPEC-LLM-v2.md`:
   - R-TRK-8: the exception to "never restarts".
   - R-TRK-9 / R-CMP-TIMER: the finished badge's hold, hint and action; the haptic pulse on both holds.
   - R-TRK-10: an un-recorded set reopens editable with its stored values; leaving drops them to the seed.
@@ -52,6 +52,6 @@
 
 ## 7. Verify
 
-- [ ] 7.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
+- [x] 7.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
 - [ ] 7.2 Rebuild the dev build (expo-haptics is native), and install it on the emulator and on the phone with `-s` (never `installDebug`). On the device: skip a set, hold its badge and feel the pulse, check that the set reopens with its values; check that a reset of a running timer pulses; check that an earlier finished badge doesn't react. Add a DV-09 device-checklist entry for the pulse. Verify: the checklist entry exists, with the observed result.
 - [ ] 7.3 Before archiving, check again whether `commit-feedback-on-edit-end` is archived (design decision 8). It may have been archived since task 1.1. If it is, and this delta doesn't already contain its edit, copy "Feedback field behavior" again from `openspec/specs/session-tracking/spec.md` and re-apply only this change's edit (the un-record sentence and "Un-recording unlocks the feedback"). Leave this unticked until it has been run right before `/opsx:archive`. Verify: `openspec validate remove-finished-set-on-hold --strict` passes. If the other change is archived, the delta's block also contains its edit-end sentence and its five scenarios. If it isn't, the block matches the main spec plus this change's edit only.

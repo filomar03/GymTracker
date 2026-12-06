@@ -54,7 +54,7 @@ describe("RestTimer status badge", () => {
     for (const label of ["Resting", "Done", "Skipped"]) expect(screen.queryByLabelText(label)).toBeNull();
   });
 
-  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap before the final countdown does not, and finished badges have no hold", async () => {
+  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap before the final countdown does not, and finished badges without onUndo have no hold", async () => {
     const onReset = jest.fn();
     const onEndEarly = jest.fn();
     const props = { totalSecs: 60, remainingMs: 30_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset, onEndEarly };
@@ -74,6 +74,28 @@ describe("RestTimer status badge", () => {
     for (const status of ["done", "skipped"] as const) {
       await rerender(<RestTimer {...props} status={status} />);
       expect(screen.queryByRole("button", { name: /Resting|Done|Skipped/ })).toBeNull();
+    }
+  });
+
+  test("C-T08 R-TRK-8 R-TRK-9: with onUndo, holding a done or skipped badge or its 'Remove set' action calls it, and a tap does not", async () => {
+    for (const [status, label] of [
+      ["done", "Done"],
+      ["skipped", "Skipped"],
+    ] as const) {
+      const onUndo = jest.fn();
+      const view = await render(
+        <RestTimer totalSecs={60} status={status} remainingMs={0} canAct onStart={() => {}} onSkip={() => {}} onStop={() => {}} onUndo={onUndo} />,
+      );
+      const badge = screen.getByRole("button", { name: label });
+      expect(badge.props.accessibilityHint).toBe("Hold to remove the set");
+      expect(badge.props.accessibilityActions).toEqual([{ name: "longpress", label: "Remove set" }]);
+      await fireEvent.press(badge);
+      expect(onUndo).not.toHaveBeenCalled();
+      await fireEvent(badge, "longPress");
+      expect(onUndo).toHaveBeenCalledTimes(1);
+      await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
+      expect(onUndo).toHaveBeenCalledTimes(2);
+      await view.unmount();
     }
   });
 

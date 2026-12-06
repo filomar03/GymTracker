@@ -3,6 +3,7 @@ import type { TrackingSet, TrackingState } from "@/services/types";
 import {
   anyTimer,
   canActOn,
+  canUndoAt,
   expireTimers,
   elapsedFraction,
   FINAL_WINDOW_MS,
@@ -217,6 +218,35 @@ describe("expireTimers", () => {
     expect(expired).toEqual([]);
     expect(next).toEqual(copy);
     expect(timers).toEqual(copy);
+  });
+});
+
+describe("canUndoAt", () => {
+  /** One exercise whose sets are stored as `stored` says. */
+  const stateOf = (...stored: boolean[]): TrackingState => ({
+    exercises: [{ sets: stored.map((isStored, k) => set({ setIdx: k + 1, stored: isStored })) }],
+  }) as unknown as TrackingState;
+
+  test("U-38 R-TRK-8 R-SES-RECORD: true only for the last stored set, done or skipped, with every later set unstored and idle", () => {
+    expect(canUndoAt([[done, skipped, idle]], stateOf(true, true, false), 0, 1)).toBe(true);
+    expect(canUndoAt([[done, done]], stateOf(true, true), 0, 1)).toBe(true);
+    expect(canUndoAt([[skipped]], stateOf(true), 0, 0)).toBe(true);
+  });
+
+  test("U-38 R-TRK-8: false for an earlier finished set, and while the next timer runs or rings", () => {
+    expect(canUndoAt([[done, skipped, idle]], stateOf(true, true, false), 0, 0)).toBe(false);
+    expect(canUndoAt([[done, running]], stateOf(true, false), 0, 0)).toBe(false);
+    expect(canUndoAt([[done, ringing]], stateOf(true, true), 0, 0)).toBe(false);
+  });
+
+  test("U-38 R-TRK-8: false for a ringing, running or idle timer, an unstored set, and out-of-range indexes", () => {
+    expect(canUndoAt([[ringing]], stateOf(true), 0, 0)).toBe(false);
+    expect(canUndoAt([[running]], stateOf(false), 0, 0)).toBe(false);
+    expect(canUndoAt([[idle]], stateOf(false), 0, 0)).toBe(false);
+    expect(canUndoAt([[done]], stateOf(false), 0, 0)).toBe(false);
+    expect(canUndoAt([[done]], stateOf(true), 0, 1)).toBe(false);
+    expect(canUndoAt([[done]], stateOf(true), 1, 0)).toBe(false);
+    expect(canUndoAt([], stateOf(true), 0, 0)).toBe(false);
   });
 });
 

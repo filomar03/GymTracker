@@ -137,7 +137,7 @@ describe("gating", () => {
 });
 
 describe("running and ringing", () => {
-  test("UI-TT17 R-TRK-8 R-TRK-9 R-TRK-10: holding the running badge resets the timer: nothing written, the set still editable, another exercise can start", async () => {
+  test("UI-TT17 R-TRK-8 R-TRK-9 R-TRK-10: holding the running badge resets the timer: nothing written, the set still editable, another exercise can start, and it pulses once", async () => {
     const { session } = await tracking();
     await typeWeight(1, "50");
     await fireEvent.press(screen.getAllByLabelText("More reps for set 1")[0]);
@@ -149,7 +149,9 @@ describe("running and ringing", () => {
     // A tap does nothing; a hold resets.
     await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
     expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
+    expect(pulses()).toBe(0);
     await fireEvent(screen.getByRole("button", { name: "Resting" }), "longPress");
+    expect(pulses()).toBe(1);
     expect(screen.queryByLabelText("Resting")).not.toBeOnTheScreen();
     expect(start(0)).toBeEnabled();
     expect(skip(0)).toBeEnabled();
@@ -549,6 +551,122 @@ describe("auto-advance", () => {
     advanceClock(120_000);
     await pressButton(/^Resume Push/);
     expect(sessionSets(1)).toEqual([[1, 1, 9, 55]]);
+  });
+});
+
+describe("un-recording a finished set", () => {
+  /** Bench 3 sets at 60 s, on its tracking screen. */
+  async function bench3() {
+    at(NOW);
+    const plan = await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 3, restSecs: 60 })] }));
+    const session = await startSession(plan);
+    await renderApp(`/workouts/tracking/${plan}`);
+    return { plan, session };
+  }
+
+  const holdBadge = (name: "Done" | "Skipped") => fireEvent(screen.getByRole("button", { name }), "longPress");
+
+  test("UI-TT22 R-TRK-8 R-TRK-10 R-SES-RECORD: holding the last skipped set's badge deletes its row and reopens it with its values, on the same set, with one pulse", async () => {
+    const { session } = await bench3();
+    await typeWeight(1, "50");
+    await fireEvent.press(screen.getByLabelText("More reps for set 1"));
+    await fireEvent.press(skip(0));
+    expect(sessionSets(session)).toEqual([[1, 1, 9, 50]]);
+    await previousSet(0);
+    const log = recordWrites();
+    await holdBadge("Skipped");
+    expect(log.writes()).toEqual([{ table: "SessionSet", operation: "DELETE", rowId: 1, changed: [] }]);
+    expect(sessionSets(session)).toEqual([]);
+    expect(pulses()).toBe(1);
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Skipped")).not.toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+    expect(skip(0)).toBeEnabled();
+    expect(screen.getByText("1:00")).toBeOnTheScreen();
+    expect(screen.getByText("9 reps")).toBeOnTheScreen();
+    expect(screen.getByLabelText("Type weight for set 1")).toHaveTextContent("50");
+    expect(screen.getByLabelText("More reps for set 1")).toBeEnabled();
+    // It can be recorded again, with new values.
+    await fireEvent.press(screen.getByLabelText("Fewer reps for set 1"));
+    await fireEvent.press(skip(0));
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 50]]);
+  });
+
+  test("UI-TT22 R-TRK-8 R-TRK-11: a set done after Stop can be un-recorded the same way", async () => {
+    const { session } = await bench3();
+    await ring();
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    await previousSet(0);
+    await holdBadge("Done");
+    expect(sessionSets(session)).toEqual([]);
+    expect(pulses()).toBe(1);
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+  });
+
+  test("UI-TT23 R-TRK-8: an earlier finished set, a finished set whose next timer runs, a ringing timer and a tap do nothing, with no pulse", async () => {
+    const { session } = await bench3();
+    await fireEvent.press(skip(0));
+    await fireEvent.press(skip(0));
+    // Set 1 is no longer the last stored set: its badge is no button.
+    await previousSet(0);
+    await previousSet(0);
+    expect(screen.getByText("Set 1 / 3")).toBeOnTheScreen();
+    expect(screen.queryByRole("button", { name: "Skipped" })).toBeNull();
+    // A tap on the last one does nothing.
+    await nextSet(0);
+    await fireEvent.press(screen.getByRole("button", { name: "Skipped" }));
+    expect(sessionSets(session)).toHaveLength(2);
+
+    // Set 3 running: set 2 can't be un-recorded.
+    await nextSet(0);
+    await fireEvent.press(start(0));
+    await previousSet(0);
+    expect(screen.queryByRole("button", { name: "Skipped" })).toBeNull();
+
+    // Set 3 ringing: its stop control offers no hold.
+    await advance(60_000 + 250);
+    expect(screen.getByRole("button", { name: "Stop alarm" }).props.accessibilityActions).toBeUndefined();
+    expect(sessionSets(session)).toHaveLength(3);
+    expect(pulses()).toBe(0);
+    await fireEvent.press(screen.getByLabelText("Stop alarm"));
+  });
+
+  test("UI-TT24 R-LAYER-2: a failed un-record alerts 'Could not remove set', reloads, and gives no pulse", async () => {
+    const { session } = await bench3();
+    await fireEvent.press(skip(0));
+    await previousSet(0);
+    const restore = failOn("SessionSet", "DELETE");
+    await holdBadge("Skipped");
+    await expectDialog("Could not remove set", "injected");
+    await pressDialogButton("OK");
+    restore();
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(pulses()).toBe(0);
+    // Reloaded: the card opens on the first open set, set 1 still skipped.
+    expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
+    await previousSet(0);
+    expect(screen.getByLabelText("Skipped")).toBeOnTheScreen();
+  });
+
+  test("UI-TT25 R-TRK-10 R-TRK-12: an un-recorded set, after leaving and returning, is open and shows its seed", async () => {
+    at(NOW);
+    await createPlan(planInput({ title: "Push", exercises: [ex("Bench", { sets: 2, restSecs: 60 })] }));
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Push"));
+    await settle();
+    await typeWeight(1, "50");
+    await fireEvent.press(skip(0));
+    await previousSet(0);
+    await holdBadge("Skipped");
+    expect(screen.getByLabelText("Type weight for set 1")).toHaveTextContent("50");
+    await goBack();
+    await pressButton(/^Resume Push/);
+    expect(screen.getByText("Set 1 / 2")).toBeOnTheScreen();
+    expect(start(0)).toBeEnabled();
+    expect(screen.getByLabelText("Type weight for set 1")).toHaveTextContent("0");
+    expect(screen.getByText("8 reps")).toBeOnTheScreen();
   });
 });
 

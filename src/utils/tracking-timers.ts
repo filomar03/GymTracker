@@ -105,6 +105,20 @@ export function canActOn(timers: Timers, e: number, i: number): boolean {
   return timers[e].slice(0, i).every(isOver);
 }
 
+/**
+ * Whether set `i` of exercise `e` can be un-recorded by holding its finished
+ * badge: it is stored, its timer is done or skipped, and every later set of
+ * the exercise is unstored with an idle timer (so no running or ringing timer
+ * would land on a gap, R-SES-RECORD).
+ */
+export function canUndoAt(timers: Timers, state: TrackingState, e: number, i: number): boolean {
+  const sets = state.exercises[e]?.sets;
+  const row = timers[e];
+  const t = row?.[i];
+  if (!sets?.[i]?.stored || !t || !isOver(t)) return false;
+  return sets.slice(i + 1).every((set, k) => !set.stored && row[i + 1 + k]?.status === "idle");
+}
+
 /** `timers` with timer `i` of exercise `e` replaced by `next`. */
 export function withTimer(timers: Timers, e: number, i: number, next: TimerState): Timers {
   return updateAt(timers, e, (row) => updateAt(row, i, () => next));
