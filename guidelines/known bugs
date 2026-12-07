@@ -82,12 +82,8 @@ Repro: make plans 1 and 2 each other's parent, both hidden, then reactivatePlan(
 Where: src/services/workout.ts, reactivatePlan
 Tests: SR-06 (__tests__/services/workout-reactivate.test.ts)
 
-## KB-16: A second quick press on a dialog button acts on the next dialog (probable)
-Rules: R-NAV-4, R-CMP-DIALOG
-Symptom: when another dialog is queued, a second press before the re-render runs the first button's action again and closes the queued dialog, unseen.
-Repro: with two dialogs queued, press the first dialog's button twice before it re-renders.
-Where: src/components/dialog.tsx, closeCurrent (it closes whatever is at the head, not the dialog the button belongs to)
-Tests: C-D10 (__tests__/components/dialog.test.tsx)
+## KB-16: Retired
+With another dialog queued, a second quick press on a dialog button ran its action again and closed the queued dialog unseen: closeCurrent closed whatever was at the head. Fixed: buttons, the backdrop and Android back are bound to their dialog's id and do nothing once it is no longer the current one. C-D10 is a normal test, with a backdrop case.
 
 ## KB-17: Retired
 The rest timer bar lagged after the phone slept: it was a one-shot animation timed by a clock that stops during deep sleep. Fixed by the change fix-timer-bar-sleep-drift: the bar is recomputed on every frame from the timer's wall-clock end; C-T12 is a normal test.

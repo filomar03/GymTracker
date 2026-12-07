@@ -154,7 +154,7 @@ describe("DialogHost", () => {
     expectNoDialog();
   });
 
-  test.failing("C-D10 KB-16 R-NAV-4: a second quick press runs nothing when another dialog is already next", async () => {
+  test("C-D10 R-NAV-4: a second quick press runs nothing when another dialog is already next", async () => {
     const onPress = jest.fn();
     await show("Delete?", undefined, [{ text: "Delete", style: "destructive", onPress }]);
     await show("Queued");
@@ -163,6 +163,17 @@ describe("DialogHost", () => {
     if (queuedStillThere) await pressDialogButton("OK");
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(queuedStillThere).toBe(true);
+  });
+
+  test("C-D10 R-NAV-4: a double tap on the backdrop dismisses only the dialog on screen, running its cancel once", async () => {
+    const onCancel = jest.fn();
+    await show("Delete?", undefined, [{ text: "Cancel", style: "cancel", onPress: onCancel }, { text: "Delete" }]);
+    await show("Queued");
+    await doubleTap(screen.getByLabelText("Dismiss", { includeHiddenElements: true }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(dialogText()).toContain("Queued");
+    await pressDialogButton("OK");
+    expectNoDialog();
   });
 });
 

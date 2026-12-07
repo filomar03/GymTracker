@@ -100,13 +100,15 @@ export function attempt(title: string, action: () => void): boolean {
 }
 
 /**
- * Closes the current dialog, then runs `action`. The store is only published
- * once, after `action`, so a dialog chained from `action` replaces the current
- * one without the Modal toggling off in between.
+ * Closes dialog `id`, then runs `action`, if it is still the current dialog:
+ * a second quick press on a button that already closed it lands here before
+ * the re-render, and must not run again or close the dialog queued after it.
+ * The store is only published once, after `action`, so a dialog chained from
+ * `action` replaces the current one without the Modal toggling off in between.
  */
-function closeCurrent(action?: () => void) {
+function closeDialog(id: number, action?: () => void) {
   const [current, ...rest] = state.queue;
-  if (!current) return;
+  if (!current || current.id !== id) return;
   state = { queue: rest, last: current };
   chaining = true;
   try {
@@ -118,10 +120,11 @@ function closeCurrent(action?: () => void) {
   }
 }
 
-/** Backdrop / Android back: same outcome as the cancel button, if any. */
-function dismissCurrent() {
-  const cancel = state.queue[0]?.buttons.find((button) => button.style === "cancel");
-  closeCurrent(cancel?.onPress);
+/** Backdrop / Android back on dialog `id`: same outcome as its cancel button, if any. */
+function dismissDialog(id: number | undefined) {
+  const current = state.queue[0];
+  if (id === undefined || current?.id !== id) return;
+  closeDialog(id, current.buttons.find((button) => button.style === "cancel")?.onPress);
 }
 
 /** Two buttons sit side by side when both labels are at most this long. */
@@ -131,6 +134,8 @@ export function DialogHost() {
   const { queue, last } = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const theme = useTheme();
   const dialog = queue[0] ?? last;
+  // Bound to the dialog on screen, so a press landing after it closed does nothing.
+  const dismiss = () => dismissDialog(queue[0]?.id);
 
   const horizontal =
     dialog !== null &&
@@ -143,11 +148,11 @@ export function DialogHost() {
       animationType="fade"
       statusBarTranslucent
       visible={queue.length > 0}
-      onRequestClose={dismissCurrent}>
+      onRequestClose={dismiss}>
       <View style={styles.overlay}>
         <Pressable
           style={styles.backdrop}
-          onPress={dismissCurrent}
+          onPress={dismiss}
           accessibilityRole="button"
           accessibilityLabel="Dismiss"
         />
@@ -171,7 +176,7 @@ export function DialogHost() {
                 return (
                   <Pressable
                     key={`${index}-${text}`}
-                    onPress={() => closeCurrent(button.onPress)}
+                    onPress={() => closeDialog(dialog.id, button.onPress)}
                     accessibilityRole="button"
                     accessibilityLabel={text}
                     style={({ pressed }) => [
