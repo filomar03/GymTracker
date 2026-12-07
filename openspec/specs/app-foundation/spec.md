@@ -224,7 +224,7 @@ On every screen that has text fields (tracking, Create plan, Edit plan, and the 
 - **THEN** the rows reorder as before, without the scroll view taking over the drag
 
 ### Requirement: Plan cards show their colour mark
-Each plan card on the home screen SHALL show a small filled circle in its plan chain's colour (the same colour its single-session days have on the Progress calendar) in the card's top-right corner, without moving or covering the card's title and details. The circle SHALL be decorative: screen readers SHALL NOT announce it, and the card's tap and hold SHALL be unchanged.
+Each plan card on the home screen SHALL show a filled circle 16 dp across in its plan chain's colour (the same colour its single-session days have on the Progress calendar) near the card's top-right corner: 24 dp in from the card's right edge, centred on the title's first line, without moving or covering the card's title and details. The circle SHALL be decorative: screen readers SHALL NOT announce it, and the card's tap and hold SHALL be unchanged.
 
 #### Scenario: Card matches the calendar
 - **WHEN** the home screen lists a plan whose chain has slot 2, and a day's only session belongs to that chain
@@ -237,3 +237,11 @@ Each plan card on the home screen SHALL show a small filled circle in its plan c
 #### Scenario: Not announced
 - **WHEN** a screen reader focuses a plan card
 - **THEN** it reads the title and details only, with no mention of the circle
+
+#### Scenario: Circle size and place
+- **WHEN** the home screen lists a plan card
+- **THEN** its circle is 16 dp across, 24 dp from the card's right edge and centred on the title's first line
+
+#### Scenario: Long title stays clear
+- **WHEN** a plan's title is long enough to reach the right side of its card
+- **THEN** the title wraps before the circle and never runs under it
