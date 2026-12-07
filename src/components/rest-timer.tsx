@@ -211,9 +211,9 @@ export function RestTimer({
             disabled={!canAct}
             onPress={onSkip}
             {...(onSkipZero && {
-              // A long press doesn't also fire the tap, so a hold never skips twice.
+              // A recognised hold cancels the tap, so a hold never skips twice.
               onHold: onSkipZero,
-              delayLongPress: RESET_HOLD_MS,
+              holdMs: RESET_HOLD_MS,
               accessibilityHint: "Hold to skip the set with 0 reps",
               accessibilityActions: [{ name: "longpress", label: "Skip set with 0 reps" }],
               onAccessibilityAction: (event) => {

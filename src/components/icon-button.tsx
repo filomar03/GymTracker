@@ -1,8 +1,8 @@
 import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { Pressable, StyleSheet, type PressableProps } from "react-native";
 
+import { HoldDetector } from "@/components/hold-detector";
 import { Accent, Alert, OnAccent, Radius, Size } from "@/constants/theme";
-import { useReleaseHold } from "@/hooks/use-release-hold";
 import { useTheme } from "@/hooks/use-theme";
 
 export interface IconButtonProps {
@@ -18,11 +18,13 @@ export interface IconButtonProps {
   tint?: string;
   /**
    * A hold, as a second action next to the tap (blocked by `disabled`, like
-   * the tap): a firm pulse once it is recognised, the action when the finger
-   * lifts (`useReleaseHold`).
+   * the tap): the firm pulse and the action as soon as it is recognised, the
+   * finger still down (`HoldDetector`). Given for the button's whole life or
+   * never: the button is wrapped only when it has a hold.
    */
   onHold?: () => void;
-  delayLongPress?: number;
+  /** How long (ms) the finger stays down for `onHold`; 500 by default. */
+  holdMs?: number;
   accessibilityHint?: string;
   accessibilityActions?: PressableProps["accessibilityActions"];
   onAccessibilityAction?: PressableProps["onAccessibilityAction"];
@@ -40,14 +42,13 @@ export function IconButton({
   variant = "plain",
   tint,
   onHold,
-  delayLongPress,
+  holdMs = 500,
   accessibilityHint,
   accessibilityActions,
   onAccessibilityAction,
 }: IconButtonProps) {
   const theme = useTheme();
-  const hold = useReleaseHold(onHold);
-  return (
+  const button = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -57,9 +58,7 @@ export function IconButton({
       onAccessibilityAction={disabled ? undefined : onAccessibilityAction}
       disabled={disabled}
       onPress={onPress}
-      {...hold}
-      delayLongPress={delayLongPress}
-      hitSlop={8}
+      hitSlop={HIT_SLOP}
       style={({ pressed }) => [
         styles.button,
         variant === "soft" && { backgroundColor: theme.field },
@@ -71,7 +70,16 @@ export function IconButton({
       <SymbolView name={symbol} size={Size.icon} tintColor={tint ?? (variant === "accent" || variant === "alert" ? OnAccent : theme.text)} />
     </Pressable>
   );
+  if (!onHold) return button;
+  return (
+    <HoldDetector onHold={onHold} holdMs={holdMs} enabled={!disabled} hitSlop={HIT_SLOP}>
+      {button}
+    </HoldDetector>
+  );
 }
+
+/** How far (dp) around the icon a tap, or a hold, still counts. */
+const HIT_SLOP = 8;
 
 const styles = StyleSheet.create({
   button: {
