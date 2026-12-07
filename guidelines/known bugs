@@ -33,12 +33,8 @@ Repro: start a timer, send the app to the background past its end, return to the
 Where: src/hooks/use-tracking-session.ts (the AppState listener only ends ringing; the next live tick calls finishExpired(false))
 Tests: UI-TT07 (__tests__/screens/tracking-timers.test.tsx)
 
-## KB-5: An empty rest field is saved as 0 s
-Rules: R-PLAN-VALIDATE, R-CREATE-3
-Symptom: a plan saved with an empty rest field gets 0 seconds of rest and no message.
-Repro: create a plan with sets and reps filled in and rest left empty, then save.
-Where: src/utils/plan-draft.ts, draftToPlanInput (`Number("") === 0`, a valid rest)
-Tests: B-02 (__tests__/boundary/plan-form-input.test.tsx), UI-C02 (__tests__/screens/create.test.tsx)
+## KB-5: Retired
+A plan saved with an empty rest field got 0 seconds of rest and no message: `Number("")` is 0, a valid rest. Fixed: the form parses the rest with `parseRequiredNumber`, so a blank field is NaN and the service rejects it with "needs a rest time of 0 seconds or more". B-02 and UI-C02 are normal tests.
 
 ## KB-6: A huge weight is stored as Infinity
 Rules: R-DB-WEIGHT, R-SES-RECORD

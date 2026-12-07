@@ -46,11 +46,8 @@ describe("plan form", () => {
     await expectSaveRejected(formRow({ reps: "" }), "Exercise 1 (Bench) needs at least 1 rep");
   });
 
-  test.failing.each([[""], ["   "]])("B-02 KB-5 R-PLAN-VALIDATE: the rest field %j must be rejected", async (rest) => {
-    await saveNewPlan(formRow({ rest }));
-    await expectDialog("Could not save plan");
-    await pressDialogButton("OK");
-    expect(plans()).toEqual([]);
+  test.each([[""], ["   "]])("B-02 R-PLAN-VALIDATE: the rest field %j is rejected with the service message, and nothing is persisted", async (rest) => {
+    await expectSaveRejected(formRow({ rest }), "Exercise 1 (Bench) needs a rest time of 0 seconds or more");
   });
 
   const MESSAGES = {

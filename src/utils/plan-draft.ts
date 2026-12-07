@@ -70,8 +70,9 @@ function draftTips(ex: DraftExercise): string | null | undefined {
 
 /**
  * The form's values as a plan: names and tips trimmed, numbers through
- * `Number` (the slider step through `parseSliderStep`, the RIR through
- * `parseRequiredNumber`, so a blank one is rejected rather than saved as 0).
+ * `Number` (the slider step through `parseSliderStep`, the RIR and the rest
+ * through `parseRequiredNumber`, so a blank one is rejected rather than saved
+ * as 0).
  * The service owns validation.
  */
 export function draftToPlanInput(title: string, exercises: DraftExercise[]): PlanInput {
@@ -84,7 +85,7 @@ export function draftToPlanInput(title: string, exercises: DraftExercise[]): Pla
       sets: Number(ex.sets),
       reps: Number(ex.reps),
       rir: parseRequiredNumber(ex.rir),
-      restSecs: Number(ex.rest),
+      restSecs: parseRequiredNumber(ex.rest),
     })),
   };
 }

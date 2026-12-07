@@ -362,7 +362,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### Plan form
 - **B-01** Empty sets or reps (`Number("") = 0`) are rejected with the service message, and nothing is persisted. *Why:* the empty field is caught only because 0 is invalid.
-- **B-02** An empty or whitespace rest field must be rejected; today it is saved as 0 seconds [KB-5]. *Why:* `Number("") === 0` is a valid rest, so the empty field passes silently.
+- **B-02** An empty or whitespace rest field is rejected with "Exercise 1 (Bench) needs a rest time of 0 seconds or more", and nothing is persisted (was KB-5). *Why:* `Number("") === 0` is a valid rest, so the empty field used to pass silently.
 - **B-03** `abc`, `2.5` and `-1` in sets, reps or rest are rejected. *Why:* the form sends `NaN` or fractions; the service is the authority.
 - **B-04** `" 3 "`, `"3."` and `"+3"` give 3; `"1e1"` gives 10 and `"0x10"` gives 16 [SG-13]; `"٣"` (Arabic-Indic digit) is rejected. *Why:* `Number()` accepts more than a user would expect.
 - **B-05** The title is sent untrimmed and the service trims it; a whitespace title is rejected. *Why:* trimming in one place only.
@@ -552,7 +552,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### Plan form (C-F) — R-CREATE-1/2, R-CMP-FORM
 - **C-F01** The form starts with one blank row; "Add exercise" and "Delete exercise" add and remove rows. *Why:* R-CREATE-1.
-- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`, the RIR trimmed with blank text as NaN; the slider step with a decimal comma accepted, and blank or non-numeric text as NaN (not `Number("")`'s 0). *Why:* the boundary of §4.
+- **C-F02** Field mapping: the title as typed, names trimmed, numbers through `Number`, the RIR and the rest trimmed with blank text as NaN; the slider step with a decimal comma accepted, and blank or non-numeric text as NaN (not `Number("")`'s 0). *Why:* the boundary of §4.
 - **C-F03** An `onSubmit` throw shows "Could not save plan" with its message, and the form keeps its values. *Why:* the user must not lose input on an error.
 - **C-F04** A drag through the row callbacks and `onLayout` heights moves rows up and down; `onSubmit` receives the new order; heights move with their rows; every row shows its own values after the move. *Why:* R-CREATE-2; rows are keyed by index, so values could stay behind.
 - **C-F05** Add and delete are ignored while a drag is in flight. *Why:* the slot math assumes a stable list.
@@ -696,7 +696,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 
 ### Create (UI-C) — R-CREATE-3, R-PLAN-VALIDATE
 - **UI-C01** Each validation case (blank title, blank name, sets or reps empty, `abc`, `2.5` or `-1`; slider step blank, `abc`, `0` or `-1`) shows "Could not save plan" with the service message and persists nothing. *Why:* R-CREATE-3.
-- **UI-C02** An empty rest field must show a message; today it saves 0 seconds [KB-5]. *Why:* see B-02.
+- **UI-C02** An empty rest field shows the service's message and saves nothing (was KB-5). *Why:* see B-02.
 - **UI-C03** A valid save returns to home, where the new card appears. *Why:* R-CREATE-3.
 - **UI-C04** Rows saved after a drag keep the displayed order. *Why:* R-CREATE-2.
 - **UI-C05** A double tap on "Save plan" creates exactly one plan [KB-7, probable]. *Why:* the second press lands before the screen unmounts.
@@ -879,7 +879,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-2 | *Retired:* clearing tips in Edit was not saved; a blanked row loaded with tips now sends `null` | — | — | — |
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
 | KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |
-| KB-5 | An empty rest field is saved as 0 s | R-PLAN-VALIDATE, R-CREATE-3 | `plan-draft.ts` (`Number("")`) | B-02, UI-C02 |
+| KB-5 | *Retired:* an empty rest field was saved as 0 s; it is now parsed with `parseRequiredNumber` and rejected | — | — | — |
 | KB-6 | A weight ≥ ~1.8e305 is stored as `Infinity` | R-DB-WEIGHT, R-SES-RECORD | `tracking.ts` `roundWeight` | SS-07, B-10 |
 | KB-7 | Double tap on Save creates two plans (probable) | R-CREATE-3 | `plan-form.tsx`, create/edit screens | UI-C05 |
 | KB-8 | Double tap on Complete leaves twice (probable) | R-TRK-14 | `use-tracking-session.ts` `finish` | UI-TT12 |

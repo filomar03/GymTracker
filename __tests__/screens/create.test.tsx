@@ -77,9 +77,9 @@ describe("create screen", () => {
     expect(screen).toHavePathname("/workouts/create");
   });
 
-  test.failing("UI-C02 KB-5 R-CREATE-3: an empty rest field must show a message", async () => {
+  test("UI-C02 R-CREATE-3: an empty rest field shows a message", async () => {
     await save("Push", [formRow({ rest: "" })]);
-    await expectDialog("Could not save plan");
+    await expectDialog("Could not save plan", "Exercise 1 (Bench) needs a rest time of 0 seconds or more");
     await pressDialogButton("OK");
     expect(plans()).toEqual([]);
   });

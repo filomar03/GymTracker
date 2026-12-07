@@ -80,7 +80,7 @@ describe("PlanForm", () => {
     expect(names()).toEqual(["A", "C"]);
   });
 
-  test("C-F02 R-CMP-FORM: the title goes as typed, names trimmed, numbers through Number, a blank RIR as NaN and blank tips as undefined", async () => {
+  test("C-F02 R-CMP-FORM: the title goes as typed, names trimmed, numbers through Number, a blank RIR or rest as NaN and blank tips as undefined", async () => {
     const onSubmit = jest.fn();
     await renderWithDialogs(<PlanForm saveLabel="Save" onSubmit={onSubmit} />);
     await fillPlanForm("  Title  ", [
@@ -92,7 +92,7 @@ describe("PlanForm", () => {
     expect(onSubmit).toHaveBeenCalledWith({
       title: "  Title  ",
       exercises: [
-        { name: "Bench", tips: undefined, sliderStep: 0.5, sets: 3, reps: NaN, rir: NaN, restSecs: 0 },
+        { name: "Bench", tips: undefined, sliderStep: 0.5, sets: 3, reps: NaN, rir: NaN, restSecs: NaN },
         { name: "Row", tips: "keep", sliderStep: 1.5, sets: 2.5, reps: 8, rir: 1, restSecs: 60 },
       ],
     });
