@@ -1,4 +1,4 @@
-import type { NativeStackHeaderProps } from "expo-router";
+import type { NativeStackHeaderProps, NativeStackNavigationOptions } from "expo-router";
 import { useContext, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
@@ -46,6 +46,17 @@ export function AppBar({ title, onBack, actions }: AppBarProps) {
 export function renderAppBar(props: NativeStackHeaderProps) {
   return <StackAppBar {...props} />;
 }
+
+/**
+ * The `screenOptions` every stack shares: the app bar as header, and pushed
+ * screens sliding in across the full width (about 200 ms, easing in and out)
+ * instead of Android's short, fading push. iOS resolves `ios_from_right` to its
+ * own push, which already is a full-width slide.
+ */
+export const stackScreenOptions: NativeStackNavigationOptions = {
+  header: renderAppBar,
+  animation: "ios_from_right",
+};
 
 function StackAppBar({ navigation, route, options, back }: NativeStackHeaderProps) {
   const actions = useRegisteredActions(route.key);

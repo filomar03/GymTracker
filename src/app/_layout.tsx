@@ -5,7 +5,7 @@ import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 
-import { renderAppBar } from '@/components/app-bar';
+import { stackScreenOptions } from '@/components/app-bar';
 import { AnimatedSplashOverlay } from '@/components/splash-overlay';
 import { Colors } from '@/constants/theme';
 import { DialogHost } from '@/components/dialog';
@@ -30,7 +30,7 @@ export default function RootLayout() {
       <KeyboardProvider>
         <ThemeProvider value={colorScheme === 'dark' ? DarkNavigationTheme : LightNavigationTheme}>
           <AnimatedSplashOverlay />
-          <Stack screenOptions={{ header: renderAppBar }}>
+          <Stack screenOptions={stackScreenOptions}>
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="workouts/create" options={{ title: "New plan" }} />
             <Stack.Screen name="workouts/view/[planId]" options={{ title: "Plan" }} />

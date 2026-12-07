@@ -5,6 +5,7 @@ import { createPlan, modifyPlan } from "@/services/workout";
 import { ex, planInput, trackSession } from "../../test/factories";
 import {
   expectDialog,
+  findHosts,
   goBack,
   headerTitles,
   longPressCard,
@@ -59,6 +60,36 @@ describe("structure", () => {
     await createPlan(planInput());
     await renderApp(url);
     expect(headerTitles()).toContain(title);
+  });
+});
+
+describe("the push animation", () => {
+  /** The animation of every stack screen rendered, root and nested stacks alike (tab scenes are not in a stack). */
+  const stackAnimations = () =>
+    findHosts((_props, node) => node.type === "RNSScreen" && node.parent?.type === "RNSScreenStack").map((node) => node.props.stackAnimation);
+
+  test("UI-N11 R-NAV-5: a screen pushed from a tab, and the tabs under it, slide across the full width", async () => {
+    await createPlan(planInput());
+    await renderApp("/");
+    await pressButton("Create plan");
+    expect(screen).toHavePathname("/workouts/create");
+    const animations = stackAnimations();
+    expect(animations.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(animations)).toEqual(new Set(["ios_from_right"]));
+  });
+
+  test("UI-N11 R-NAV-5: the day screen pushed inside the Progress tab slides across the full width", async () => {
+    const plan = await createPlan(planInput({ exercises: [ex("Bench", { sets: 1 })] }));
+    await trackSession(plan, { at: "2026-10-29T08:00:00.000Z" });
+    await trackSession(plan, { at: "2026-10-29T09:00:00.000Z" });
+    at(NOW);
+    await renderApp("/");
+    await pressButton(PROGRESS_TAB);
+    await pressButton("Thursday 29 October");
+    expect(screen).toHavePathname("/progress/day/2026-10-29");
+    const animations = stackAnimations();
+    expect(animations.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(animations)).toEqual(new Set(["ios_from_right"]));
   });
 });
 

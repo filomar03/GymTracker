@@ -252,6 +252,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   the surface (or Android back) closes it with the outcome of its cancel
   button, or no action when it has none; taps on the surface don't close it.
   A button that opens another dialog replaces the current one.
+- R-NAV-5: Every pushed screen (from a tab, or the day screen inside the
+  Progress tab, which keeps the tab bar in place) enters by sliding in from
+  the right across the full width, and slides back out to the right on Back.
+  On Android it never uses the system's short-distance, fading push.
 
 ### 3.3 Rest timers and alarm
 

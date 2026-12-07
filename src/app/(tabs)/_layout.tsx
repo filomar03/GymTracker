@@ -6,9 +6,9 @@ import { ResumeTabBar } from "@/components/resume-card";
 import { TabBarButton } from "@/components/tab-bar-button";
 import { InProgressSessionProvider } from "@/hooks/use-in-progress-session";
 
-// Full-width slide with no fade, matching the stack push used for detail
-// screens: the outgoing and incoming scenes move together, so the switch reads
-// as one continuous motion.
+// Full-width slide with no fade, like the stack push of detail screens
+// (`stackScreenOptions`, which slides in about 200 ms): the outgoing and
+// incoming scenes move together, so the switch reads as one continuous motion.
 const slideTransitionSpec = {
   animation: "timing" as const,
   config: { duration: 300, easing: Easing.bezier(0.25, 0.1, 0.25, 1) },

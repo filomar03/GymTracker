@@ -1,6 +1,6 @@
 import { Stack } from "expo-router";
 
-import { renderAppBar } from "@/components/app-bar";
+import { stackScreenOptions } from "@/components/app-bar";
 
 // A deep link into the stack (e.g. a day) puts the calendar under it, so
 // Back always has the calendar to land on.
@@ -13,7 +13,7 @@ export const unstable_settings = {
 // title from its date.
 export default function ProgressLayout() {
   return (
-    <Stack screenOptions={{ header: renderAppBar }}>
+    <Stack screenOptions={stackScreenOptions}>
       <Stack.Screen name="index" options={{ title: "Progress" }} />
       <Stack.Screen name="day/[date]" />
     </Stack>
