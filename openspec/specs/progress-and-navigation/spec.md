@@ -528,27 +528,27 @@ The Graphs view SHALL show, in plan order inside a vertically scrollable list, o
 - **WHEN** the user drags horizontally starting elsewhere on the Graphs tab, such as the match control row, the period controls, a card's title, a graph's axis labels, the plot area of a dense graph or the space between cards
 - **THEN** the pages slide to Replay as before
 
-#### Scenario: Switch is on when the screen opens
+#### Scenario: Strict when the screen opens
 - **WHEN** the user opens a session's Graphs tab, even after selecting Flexible on an earlier visit
 - **THEN** Strict is selected and every graph plots only sessions with the opened session's settings
 
-#### Scenario: Only this version
+#### Scenario: Only the opened session's settings
 - **WHEN** an exercise was tracked with other settings at up to 100 kg and with the opened session's settings at 60 to 70 kg, and Strict is selected
 - **THEN** its graph plots only the sessions with the opened session's settings, whatever their plan version, and its axis, date labels and cuts come from those sessions only
 - **WHEN** the user selects Flexible
 - **THEN** every session of the chain in the window is plotted
 
-#### Scenario: Switch applies to every graph
+#### Scenario: The match applies to every graph
 - **WHEN** the session has three exercises and the user selects Flexible
 - **THEN** all three graphs plot every session of the chain
 
-#### Scenario: No sets on this version
+#### Scenario: No sets with these settings
 - **WHEN** Strict is selected and an exercise has recorded sets in the chain but none with the opened session's settings
 - **THEN** its entry shows a message instead of a graph
 - **WHEN** an exercise has no recorded sets anywhere in the chain
 - **THEN** its entry shows "No recorded weights yet" in either mode
 
-#### Scenario: Switching closes tooltips
+#### Scenario: Changing the match closes tooltips
 - **WHEN** tooltips are open on one or more graphs and the user changes the exercise match
 - **THEN** every graph's tooltips close
 
@@ -610,7 +610,7 @@ Gaps between consecutive plotted sessions SHALL be measured in days; the typical
 
 #### Scenario: The lines cross a cut
 - **WHEN** a gap is cut
-- **THEN** both lines still join the sessions on either side of it, solid or dotted by the plan-version rule, and the gray line does not replace them
+- **THEN** both lines still join the sessions on either side of it, solid or dotted by the exercise-settings rule, and the gray line does not replace them
 
 #### Scenario: Cuts follow the filters
 - **WHEN** the user changes the exercise match, or changes the budget or the minimum cut, so that a long gap is no longer between two plotted sessions or a cut, or becomes one
@@ -695,7 +695,7 @@ Each graph SHALL have its own window, exactly as many calendar months wide as th
 - **WHEN** the user changes the budget, leaves the session and opens its Graphs tab again
 - **THEN** the windows are those of the default budget again
 
-#### Scenario: The switch does not move the window
+#### Scenario: The match does not move the window
 - **WHEN** the user selects Flexible and then Strict again
 - **THEN** every graph's window does not change
 
@@ -706,7 +706,7 @@ When exactly one session of an exercise is plotted, after the graph's window and
 - **WHEN** an exercise has recorded sets in a single session inside its window
 - **THEN** its entry shows "Not enough data" and no graph
 
-#### Scenario: One session on this version
+#### Scenario: One session with these settings
 - **WHEN** an exercise has several sessions in its window but only one with the opened session's settings, and strict match is selected
 - **THEN** its entry shows "Not enough data" and no graph
 - **WHEN** flexible match is selected

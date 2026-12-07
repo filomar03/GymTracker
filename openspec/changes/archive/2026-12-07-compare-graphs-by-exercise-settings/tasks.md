@@ -15,5 +15,5 @@
 ## 3. Verify
 
 - [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`. Verify: all pass. *(All pass with the committed `theme.ts`; the uncommitted 5-colour `PlanPalette` in the working tree fails U-43. One old lint warning in `tracking-lifecycle.test.ts`. `npm run test:coverage` meets its thresholds.)*
-- [ ] 3.2 After archiving, retitle the scenarios of "Graphs view" and "Graph sliding window" that still say "switch" or "version" (the delta had to keep their titles). Verify: `openspec validate --specs --strict` passes and no graph scenario title names the switch.
+- [x] 3.2 After archiving, retitle the scenarios of "Graphs view" and "Graph sliding window" that still say "switch" or "version" (the delta had to keep their titles). Verify: `openspec validate --specs --strict` passes and no graph scenario title names the switch. *(Seven titles retitled, and the cut scenario's "plan-version rule" now reads "exercise-settings rule".)*
 - [ ] 3.3 *(Deferred, 2026-12-07: no emulator or phone attached; DV-18.)* On the emulator or phone (back up the phone's data first), open a session with history from two versions in both modes, tap a differing point, and check the line's wrapping in light and dark. Verify: recorded as a DV entry.
