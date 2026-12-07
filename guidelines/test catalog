@@ -887,7 +887,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-8 | *Retired:* a double tap on Complete left twice; `finish` now runs once and Complete is ignored while its confirmation is open | — | — | — |
 | KB-9 | *Retired:* a double tap on a plan card showed the in-progress dialog over tracking; since `resume-same-plan-directly` the second tap resumes (see KB-18) | — | — | — |
 | KB-10 | *Retired:* a deep link to a one-session day replaced the tabs; the day now pushes the session and the progress stack anchors the calendar | — | — | — |
-| KB-11 | Session detail opens an in-progress session by deep link | R-PROG-2b | `getSessionReplay`, session screen | UI-SD10 |
+| KB-11 | *Retired:* a deep link opened the session in progress with Edit and Delete; fixed by `edit-in-progress-session` | — | — | — |
 | KB-12 | *Retired:* `ended_at` could precede `started_at` when the clock moved back; completion now stores the later of now and the start | — | — | — |
 | KB-13 | *Retired:* a timer expiring during the exit transition after Complete did not reproduce under Jest; moved to DV-07 | — | — | — |
 | KB-14 | *Retired:* the December 9999 month query was empty; bounds past year 9999 now sort after every stored instant | — | — | — |
