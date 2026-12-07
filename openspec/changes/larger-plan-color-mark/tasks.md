@@ -8,4 +8,5 @@
 
 ## 2. Verify
 
-- [ ] 2.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`; on the emulator (light and dark) check the home cards, including a two-line title, from a screenshot. Verify: all three pass and the screenshot shows the circle clear of the title.
+- [x] 2.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`; on the emulator (light and dark) check the home cards, including a two-line title, from a screenshot. Verify: all three pass and the screenshot shows the circle clear of the title.
+  - Done 2026-12-07: lint, typecheck and `npm test` (1498 tests) pass. On the emulator, light and dark, the 16 dp circle sits 24 dp in from the card's edge, centred on the title's first line; a two-line title ("Legs and lower back accessory day with calves") wraps clear of it.
