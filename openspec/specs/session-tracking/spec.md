@@ -562,21 +562,33 @@ The weight slider's track SHALL be 6 dp thick with rounded ends. Its filled part
 - **WHEN** a completed set's slider is shown
 - **THEN** its filled part and thumb are in the secondary text colour, on the same 6 dp track
 
-### Requirement: A hold acts when the finger lifts
-A hold on a rest-timer control (resetting a running timer, skipping with 0 reps, un-recording the last finished set) SHALL be recognised after the hold time, with its pulse given at once while the finger is still down, and SHALL take effect when the finger lifts. After any hold, the next tap or hold on any control of the screen SHALL work as usual. Accessibility actions SHALL still act at once.
+### Requirement: A hold acts as soon as it is recognised
+A hold on a rest-timer control (reset a running timer, skip with 0 reps, un-record the last finished set) SHALL take effect, with its pulse, when the hold time is reached with the finger still in place, without waiting for it to lift. Lifting afterwards SHALL do nothing, and the next tap or hold on any control SHALL work as usual. Accessibility actions SHALL still act at once.
+
+#### Scenario: Acts while the finger is down
+- **WHEN** the user holds a running timer's badge for half a second and keeps the finger down
+- **THEN** the device gives a haptic pulse and the timer is reset at once
+
+#### Scenario: Lifting after a hold is not a tap
+- **WHEN** the user holds set 2's Skip past the half second and then lifts the finger
+- **THEN** set 2 is recorded with 0 reps once, and the lift skips or starts nothing else
+
+#### Scenario: A control appearing under the finger ignores it
+- **WHEN** a hold replaces the held badge with Skip and Start, and the finger lifts over one of them
+- **THEN** neither is pressed
+
+#### Scenario: Finger moved before the hold time
+- **WHEN** the finger moves clearly away from where it went down, or starts scrolling the screen, before the half second
+- **THEN** the hold does not take effect and no pulse is given
 
 #### Scenario: Skip after a hold-skip
-- **WHEN** the user holds set 2's Skip until the pulse, lets go, and then taps set 3's Skip
-- **THEN** set 2 is recorded with 0 reps when the finger lifts, and set 3 is skipped by the tap
+- **WHEN** the user holds set 2's Skip until it acts, lets go, and then taps set 3's Skip
+- **THEN** set 3 is skipped by that first tap
 
 #### Scenario: Start after a hold-reset
-- **WHEN** the user holds a running timer's badge until the pulse, lets go, and then taps Start
-- **THEN** the timer is reset when the finger lifts, and the tap starts it again
-
-#### Scenario: Nothing changes before the finger lifts
-- **WHEN** the user holds a running timer's badge past the pulse and keeps the finger down
-- **THEN** the timer keeps running until the finger lifts, and is reset then
+- **WHEN** the user holds a running timer's badge until it resets, lets go, and then taps Start
+- **THEN** that first tap starts the timer again
 
 #### Scenario: Hold after a hold
-- **WHEN** the user un-records the last finished set by holding its badge and then holds the next set's Skip
-- **THEN** both holds take effect
+- **WHEN** the user holds a Skip until it acts, lets go, and holds the next set's Skip
+- **THEN** the next set is skipped with 0 reps too
