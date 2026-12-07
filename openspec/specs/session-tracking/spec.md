@@ -295,10 +295,10 @@ When a set's rest timer reaches zero and rings, the block of its exercise SHALL 
 - **THEN** the block slides to set 1 with its stop control visible, and once the alarm is stopped it slides to set 2
 
 ### Requirement: Holding a running timer resets it
-Holding the badge of a running timer for one second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing before the timer's final countdown (during it, a tap ends the rest, see "A running timer can be ended in its last seconds"). The reset SHALL be confirmed by a short haptic pulse at the moment it takes effect. A ringing timer SHALL NOT react to holding; a finished or skipped timer reacts only as described in "Holding a finished timer un-records its set".
+Holding the badge of a running timer for half a second SHALL reset that timer to its not-started state: the countdown stops, the bar empties, its set stays unrecorded and editable with the reps and weight it shows, and nothing is written. The timer SHALL then be startable or skippable again under the usual order rules. A shorter press SHALL do nothing before the timer's final countdown (during it, a tap ends the rest, see "A running timer can be ended in its last seconds"). The reset SHALL be confirmed by a firm haptic pulse as soon as the hold is recognised. A ringing timer SHALL NOT react to holding; a finished or skipped timer reacts only as described in "Holding a finished timer un-records its set".
 
 #### Scenario: Reset a running timer
-- **WHEN** set 2's timer is running and the user holds its badge for one second
+- **WHEN** set 2's timer is running and the user holds its badge for half a second
 - **THEN** set 2's timer shows its start and skip controls with an empty bar and the full rest time, set 2 is not recorded, its reps and weight are still editable, and the device gives a haptic pulse
 
 #### Scenario: Short press does nothing
@@ -388,7 +388,7 @@ The last 10 seconds of a running timer (all of it when its rest is 10 seconds or
 - **THEN** the timer ends as done and its set is recorded
 
 #### Scenario: Hold still resets
-- **WHEN** set 2's timer is running with 8 seconds left and the user holds its badge for one second
+- **WHEN** set 2's timer is running with 8 seconds left and the user holds its badge for half a second
 - **THEN** the timer is reset to idle and set 2 is not recorded
 
 #### Scenario: Next timer is free at once
@@ -437,10 +437,10 @@ While a set is read-only (its timer consumed), its weight slider's thumb and the
 - **THEN** that set's slider thumb and filled track are in the secondary text colour
 
 ### Requirement: Holding Skip skips the set with 0 reps
-Holding the Skip control of a rest timer for one second SHALL set that set's shown reps to 0 and then skip its timer: the set is recorded with 0 reps and the weight it shows, becomes completed and read-only, and the exercise card moves on exactly as for a tapped Skip. The hold SHALL be allowed exactly when a tapped Skip is, and a disabled Skip SHALL ignore it. A tap SHALL keep skipping with the reps shown. The hold SHALL be confirmed by a short haptic pulse when it takes effect, and still take effect when the device has no haptics. The Skip control SHALL tell assistive technologies about the hold and offer it as an accessibility action.
+Holding the Skip control of a rest timer for half a second SHALL set that set's shown reps to 0 and then skip its timer: the set is recorded with 0 reps and the weight it shows, becomes completed and read-only, and the exercise card moves on exactly as for a tapped Skip. The hold SHALL be allowed exactly when a tapped Skip is, and a disabled Skip SHALL ignore it. A tap SHALL keep skipping with the reps shown. The hold SHALL be confirmed by a firm haptic pulse as soon as it is recognised, and still take effect when the device has no haptics. The Skip control SHALL tell assistive technologies about the hold and offer it as an accessibility action.
 
 #### Scenario: Hold records a not-performed set
-- **WHEN** set 2 shows 8 reps at 60, its timer is idle and startable, and the user holds its Skip control for one second
+- **WHEN** set 2 shows 8 reps at 60, its timer is idle and startable, and the user holds its Skip control for half a second
 - **THEN** set 2 is recorded with 0 reps and 60, its timer shows as skipped, the card moves on to set 3, and the device gives a haptic pulse
 
 #### Scenario: Tap still keeps the reps
@@ -448,7 +448,7 @@ Holding the Skip control of a rest timer for one second SHALL set that set's sho
 - **THEN** set 2 is recorded with 8 reps
 
 #### Scenario: Short press is a tap
-- **WHEN** the user presses Skip for less than one second
+- **WHEN** the user presses Skip for less than half a second
 - **THEN** the set is skipped with the reps shown, as for a tap, and no haptic pulse is given
 
 #### Scenario: Disabled Skip ignores the hold
@@ -483,14 +483,14 @@ While a rest timer runs, its bar SHALL be filled to the time elapsed since it st
 - **THEN** the bar is one third full
 
 ### Requirement: Holding a finished timer un-records its set
-Holding the badge of a finished or skipped timer for one second SHALL un-record its set, when that set is the last recorded set of its exercise and no later timer of the exercise is running or ringing. The set's recorded reps and weight SHALL be removed, its timer SHALL return to the not-started state, and the set SHALL be editable again, showing the reps and weight it was recorded with. The exercise's set count does not change. No confirmation SHALL be asked.
+Holding the badge of a finished or skipped timer for half a second SHALL un-record its set, when that set is the last recorded set of its exercise and no later timer of the exercise is running or ringing. The set's recorded reps and weight SHALL be removed, its timer SHALL return to the not-started state, and the set SHALL be editable again, showing the reps and weight it was recorded with. The exercise's set count does not change. No confirmation SHALL be asked.
 
 #### Scenario: Un-record a skipped set
-- **WHEN** sets 1 and 2 of an exercise are recorded (set 2 skipped with 8 reps at 60), set 3's timer is not started, and the user holds set 2's badge for one second
+- **WHEN** sets 1 and 2 of an exercise are recorded (set 2 skipped with 8 reps at 60), set 3's timer is not started, and the user holds set 2's badge for half a second
 - **THEN** set 2 is no longer recorded, its timer shows its start and skip controls with an empty bar and the full rest time, and its reps (8) and weight (60) are shown and editable
 
 #### Scenario: Un-record a done set
-- **WHEN** the last recorded set of an exercise finished by reaching zero and its alarm was stopped, and the user holds its "Done" badge for one second
+- **WHEN** the last recorded set of an exercise finished by reaching zero and its alarm was stopped, and the user holds its "Done" badge for half a second
 - **THEN** that set is no longer recorded and its timer is startable again under the usual order rules
 
 #### Scenario: Earlier finished set does not react
@@ -518,15 +518,19 @@ Holding the badge of a finished or skipped timer for one second SHALL un-record 
 - **THEN** the set is open, its timer is startable when nothing else runs, and it shows its seed like any other unrecorded set
 
 ### Requirement: Un-recording gives haptic feedback
-Un-recording a set by holding its badge SHALL be confirmed by a short haptic pulse at the moment it takes effect. A hold that does not un-record a set SHALL NOT give a pulse. When the device cannot give haptic feedback, the action SHALL still take effect.
+Un-recording a set by holding its badge SHALL be confirmed by a firm haptic pulse as soon as the hold is recognised: a short vibration at the device's full default strength, clearly felt while holding the phone, not a subtle system tick. A hold that is not allowed (on an earlier finished set, while a later timer of the exercise runs or rings, or on a ringing timer) SHALL NOT give a pulse. When the device cannot give haptic feedback, the action SHALL still take effect.
 
 #### Scenario: Pulse on un-record
-- **WHEN** the user holds the badge of the last recorded set of an exercise for one second
-- **THEN** the device gives a haptic pulse as the set is un-recorded
+- **WHEN** the user holds the badge of the last recorded set of an exercise for half a second
+- **THEN** the device gives a haptic pulse as soon as the hold is recognised, and the set is un-recorded
 
 #### Scenario: Haptics unavailable
 - **WHEN** the device has haptic feedback turned off or unsupported and the user un-records a set or resets a running timer
 - **THEN** the set is un-recorded or the timer reset as usual
+
+#### Scenario: The pulse is clearly felt
+- **WHEN** the user resets a running timer, skips with 0 reps or un-records a set by holding
+- **THEN** the phone gives a short vibration as strong as a notification buzz, not a soft key click
 
 ### Requirement: The shown set shows the RIR target
 The tracking screen SHALL show, next to the shown set's reps control, the exercise's RIR target as "RIR <n>" (for example "RIR 2"). It SHALL be the same for every set of the exercise, SHALL be shown whether the set is open or completed, and SHALL be display-only: it has no control and nothing about it is recorded in the session.
