@@ -896,6 +896,25 @@ On the Progress calendar, a highlighted day with exactly one completed session S
 - **WHEN** a plan is modified as a clone after sessions were recorded on its earlier version
 - **THEN** single-session days of both versions show the same colour, which matches the plan's home card
 
+### Requirement: Graphs view does not delay opening a session
+Opening a session SHALL NOT build the Graphs view while the screen is still sliding in, unless the user selects the Graphs tab first. The Graphs view SHALL be built once the screen has arrived, so that selecting or swiping to the tab afterwards shows the graphs with no empty page.
+
+#### Scenario: Session opens on Replay
+- **WHEN** the user opens a completed session
+- **THEN** Replay is shown and the graphs are built only after the screen has arrived
+
+#### Scenario: Graphs selected before the screen has arrived
+- **WHEN** the user selects the Graphs tab while the screen is still sliding in
+- **THEN** the graphs are shown at once
+
+#### Scenario: Swiping to Graphs
+- **WHEN** the screen has arrived and the user drags from Replay towards Graphs
+- **THEN** the graphs are visible as the page comes in
+
+#### Scenario: Opened with no transition
+- **WHEN** a session screen is opened by a link, with no slide
+- **THEN** the graphs are still built shortly after
+
 ### Requirement: Exercise match modes
 An exercise's settings are its sets, reps, RIR target and rest in the plan version a session was tracked on. The "Exercise match" control SHALL offer "Strict" and "Flexible", and SHALL be on Strict whenever the screen is opened. Strict SHALL plot, from every version of the chain, only what was recorded with all four settings equal to the opened session's. Flexible SHALL plot every recorded session of the exercise in the chain. Changing it SHALL close the tooltips of every graph.
 
