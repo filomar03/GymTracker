@@ -62,7 +62,7 @@ export const Ripple = 'rgba(127, 127, 127, 0.25)';
  * `Accent` and from one another: red, orange, green, teal, purple, pink,
  * brown.
  */
-export const PlanPalette = ['#d93f3f', '#d9590b', '#2b9a66', '#0e8a82', '#8e4ec6', '#c93a8e', '#9a6a3a'] as const;
+export const PlanPalette = ["#70eeff", "#ff70a6", "#ff9c5e", "#ffe863", "#c1f34b"] as const;
 /** The splash overlay background. */
 export const SplashBackground = '#208AEF';
 
