@@ -1,4 +1,4 @@
-import { Accent, OnAccent, PlanPalette } from "@/constants/theme";
+import { Accent, OnPlanColor, PlanPalette } from "@/constants/theme";
 import { planColor } from "@/utils/plan-color";
 
 function channels(hex: string): number[] {
@@ -36,23 +36,23 @@ function deltaE(a: string, b: string): number {
 const MIN_DELTA_E = 20;
 
 describe("plan colours", () => {
-  test("U-43 R-PLAN-COLOR: planColor maps a slot to the palette, cycling every 7", () => {
-    expect(PlanPalette).toHaveLength(7);
-    for (let slot = 0; slot < 7; slot++) expect(planColor(slot)).toBe(PlanPalette[slot]);
-    expect(planColor(7)).toBe(PlanPalette[0]);
-    expect(planColor(8)).toBe(PlanPalette[1]);
-    expect(planColor(-1)).toBe(PlanPalette[6]);
+  test("U-43 R-PLAN-COLOR: planColor maps a slot to the palette, cycling every 5", () => {
+    expect(PlanPalette).toHaveLength(5);
+    for (let slot = 0; slot < 5; slot++) expect(planColor(slot)).toBe(PlanPalette[slot]);
+    expect(planColor(5)).toBe(PlanPalette[0]);
+    expect(planColor(6)).toBe(PlanPalette[1]);
+    expect(planColor(-1)).toBe(PlanPalette[4]);
   });
 
-  test("U-43 R-PLAN-COLOR: the 7 colours are distinct, and none is close to Accent or to another", () => {
-    expect(new Set(PlanPalette.map((hex) => hex.toLowerCase())).size).toBe(7);
+  test("U-43 R-PLAN-COLOR: the 5 colours are distinct, and none is close to Accent or to another", () => {
+    expect(new Set(PlanPalette.map((hex) => hex.toLowerCase())).size).toBe(5);
     for (const hex of PlanPalette) expect(deltaE(hex, Accent)).toBeGreaterThanOrEqual(MIN_DELTA_E);
     for (const [i, a] of PlanPalette.entries()) {
       for (const b of PlanPalette.slice(i + 1)) expect(deltaE(a, b)).toBeGreaterThanOrEqual(MIN_DELTA_E);
     }
   });
 
-  test("U-43 R-PROG-2: each keeps the white day number readable, at a contrast of 3:1 or more", () => {
-    for (const hex of PlanPalette) expect(contrast(hex, OnAccent)).toBeGreaterThanOrEqual(3);
+  test("U-43 R-PROG-2: each keeps the dark day number readable, at a contrast of 4.5:1 or more", () => {
+    for (const hex of PlanPalette) expect(contrast(hex, OnPlanColor)).toBeGreaterThanOrEqual(4.5);
   });
 });

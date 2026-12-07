@@ -143,7 +143,7 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   never change any slot; only removing a root row (the hard delete of a
   never-tracked plan, R-PLAN-DEFERRED) shifts the chains after it down one.
   A plan on a corrupt cycle has no root and no slot. The screens map a slot
-  to a colour of a 7-colour palette, slot mod 7 (R-HOME-2, R-PROG-2).
+  to a colour of a 5-colour palette, slot mod 5 (R-HOME-2, R-PROG-2).
 
 ---
 
@@ -531,8 +531,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   selected month (R-CMP-CALENDAR).
 - R-PROG-2: Days with ≥ 1 **completed** session (R-SES-DAY) are highlighted
   and tappable. A day with exactly one is filled with that session's plan
-  chain colour (R-PLAN-COLOR); a day with two or more keeps the Accent fill,
-  even when they belong to the same chain. Tapping a day with exactly one session opens that session's
+  chain colour (R-PLAN-COLOR), its day number dark (the palette is light); a
+  day with two or more keeps the Accent fill and a white day number, even
+  when they belong to the same chain. Tapping a day with exactly one session opens that session's
   detail; with two or more, the day screen. Other days are inert.
 - R-PROG-3: The shared Resume card (R-CMP-RESUME) is shown while a session is
   in progress. After Complete/Discard from its hold dialog the card goes away

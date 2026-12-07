@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { ThemedText } from "@/components/themed-text";
-import { Accent, OnAccent, Radius, Size, Spacing, Type } from "@/constants/theme";
+import { Accent, OnAccent, OnPlanColor, Radius, Size, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import { dateKey } from "@/utils/date";
 
@@ -90,18 +90,20 @@ export function MonthCalendar({
             if (day === null) return <View key={d} style={styles.cell} />;
             const date = dateKey(year, month, day);
             const isHighlighted = highlighted.has(date) || date === selected;
+            // A plan colour is light: its day number is dark, Accent's white.
+            const planColored = isHighlighted && dayColors?.has(date);
             const isToday = date === today;
             const circle = (
               <View
                 style={[
                   styles.circle,
                   isHighlighted && styles.highlighted,
-                  isHighlighted && dayColors?.has(date) && { backgroundColor: dayColors.get(date) },
+                  planColored && { backgroundColor: dayColors?.get(date) },
                   // The ring contrasts with the fill when today is highlighted.
                   isToday && { borderColor: isHighlighted ? theme.text : Accent },
                 ]}
               >
-                <ThemedText style={[styles.dayLabel, isHighlighted && styles.highlightedLabel]}>
+                <ThemedText style={[styles.dayLabel, isHighlighted && styles.highlightedLabel, planColored && styles.planColoredLabel]}>
                   {day}
                 </ThemedText>
               </View>
@@ -168,5 +170,8 @@ const styles = StyleSheet.create({
   highlightedLabel: {
     color: OnAccent,
     fontWeight: "600",
+  },
+  planColoredLabel: {
+    color: OnPlanColor,
   },
 });

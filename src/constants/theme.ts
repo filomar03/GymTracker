@@ -57,12 +57,13 @@ export const Overlay = 'rgba(0,0,0,0.5)';
 export const Ripple = 'rgba(127, 127, 127, 0.25)';
 /**
  * Plan chain colours (R-PLAN-COLOR): a chain with colour slot `s` takes
- * `PlanPalette[s mod 7]` (see `planColor`). The same in both modes, each
- * keeping a white (`OnAccent`) day number readable, and clearly apart from
- * `Accent` and from one another: red, orange, green, teal, purple, pink,
- * brown.
+ * `PlanPalette[s mod 5]` (see `planColor`). The same in both modes, light
+ * enough to keep a dark (`OnPlanColor`) day number readable, and clearly
+ * apart from `Accent` and from one another: cyan, pink, orange, yellow, lime.
  */
 export const PlanPalette = ["#70eeff", "#ff70a6", "#ff9c5e", "#ffe863", "#c1f34b"] as const;
+/** Text on a plan colour (a calendar day filled with its chain's colour), in both modes. */
+export const OnPlanColor = '#111111';
 /** The splash overlay background. */
 export const SplashBackground = '#208AEF';
 
