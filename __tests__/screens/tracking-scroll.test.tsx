@@ -2,13 +2,12 @@ import { act, fireEvent, screen } from "@testing-library/react-native";
 import type { TestInstance } from "test-renderer";
 
 import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
-import { Size, Spacing } from "@/constants/theme";
-import { AFTER_TRANSITION_FALLBACK_MS } from "@/hooks/use-after-transition";
+import { Spacing } from "@/constants/theme";
 import { startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
 import { ex, planInput, trackSession } from "../../test/factories";
-import { advance, endTransition, hold, renderApp } from "../../test/render";
+import { advance, hold, renderApp } from "../../test/render";
 import { at } from "../../test/time";
 
 /**
@@ -35,9 +34,9 @@ const CARDS = [200, 600, 1000].map((y) => ({ y, height: 400 }));
 
 const skip = (index = 0) => fireEvent.press(screen.getAllByLabelText("Skip rest timer")[index]);
 
-/** The keyboard-aware scroll view the screen renders (its host node), found from a card or a placeholder. */
+/** The keyboard-aware scroll view the screen renders (its host node). */
 function scrollView(): TestInstance {
-  let node: TestInstance | null = (screen.queryByTestId("exercise-card-0") ?? screen.getByTestId("exercise-placeholder-0")).parent;
+  let node: TestInstance | null = screen.getByTestId("exercise-card-0").parent;
   while (node && !node.props.onScroll) node = node.parent;
   if (!node) throw new Error("No scroll view");
   return node;
@@ -220,64 +219,6 @@ describe("opening the screen", () => {
     await tracking();
     await layOut(0);
     expect(mockScrollTo).not.toHaveBeenCalled();
-  });
-});
-
-describe("placeholders while the screen slides in", () => {
-  const placeholders = () => screen.queryAllByTestId(/^exercise-placeholder-/);
-  const cards = () => screen.queryAllByTestId(/^exercise-card-/);
-
-  /** Push with Bench, Row and Squat, one set each, and `stored` weights for the first exercises. */
-  async function pushPlan(stored: number[][] = []) {
-    at(NOW);
-    const plan = await createPlan(
-      planInput({ title: "Push", exercises: ["Bench", "Row", "Squat"].map((name) => ex(name, { sets: 1, restSecs: 60 })) }),
-    );
-    if (stored.length > 0) await trackSession(plan, { at: NOW, end: null, sets: stored });
-    await renderApp("/");
-    return plan;
-  }
-
-  test("UI-T18 R-TRK-1: starting a workout slides in the header, one plain block per exercise and the button, then the cards replace the blocks", async () => {
-    await pushPlan();
-    await fireEvent.press(screen.getByText("Push"));
-    expect(screen.getByLabelText(/^Elapsed /)).toBeOnTheScreen();
-    expect(screen.getByLabelText("Complete workout")).toBeOnTheScreen();
-    expect(placeholders()).toHaveLength(3);
-    for (const block of placeholders()) {
-      expect(block.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ height: Size.trackingPlaceholder })]));
-      expect(block.children).toEqual([]);
-    }
-    expect(cards()).toHaveLength(0);
-    expect(screen.queryByText("Bench")).not.toBeOnTheScreen();
-    expect(screen.queryByLabelText("Start rest timer")).not.toBeOnTheScreen();
-    await endTransition();
-    expect(placeholders()).toHaveLength(0);
-    expect(cards()).toHaveLength(3);
-    expect(screen.getAllByLabelText("Start rest timer")).toHaveLength(3);
-  });
-
-  test("UI-T18 R-TRK-16: resuming with two exercises done brings the third into view once the cards appear", async () => {
-    await pushPlan([[60], [40]]);
-    await fireEvent.press(screen.getByRole("button", { name: /^Resume Push/ }));
-    expect(placeholders()).toHaveLength(3);
-    await layOut(0);
-    expect(mockScrollTo).not.toHaveBeenCalled();
-    await endTransition();
-    await layOut(0);
-    // Squat: 1000 + 400 / 2 - 600 / 2.
-    expect(mockScrollTo).toHaveBeenCalledTimes(1);
-    expect(mockScrollTo).toHaveBeenCalledWith({ y: 900, animated: true });
-  });
-
-  test("UI-T18 R-TRK-1: with no end of transition reported, the cards appear after the fallback", async () => {
-    await pushPlan();
-    await fireEvent.press(screen.getByText("Push"));
-    await advance(AFTER_TRANSITION_FALLBACK_MS - 1);
-    expect(placeholders()).toHaveLength(3);
-    await advance(1);
-    expect(placeholders()).toHaveLength(0);
-    expect(cards()).toHaveLength(3);
   });
 });
 

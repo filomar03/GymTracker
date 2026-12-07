@@ -129,9 +129,4 @@ export const Size = {
   planMark: 16,
   /** Small round step buttons (reps −/+, set arrows). */
   stepButton: 36,
-  /**
-   * A tracking card's placeholder while the screen slides in: about a card
-   * showing one set, so the swap to the real card moves little.
-   */
-  trackingPlaceholder: 360,
 } as const;

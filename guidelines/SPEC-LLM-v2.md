@@ -469,11 +469,6 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   Beside the plan title it shows the time elapsed since the session started,
   in whole minutes like a recorded duration (`"12 min"`, at least 1), refreshed
   every second while the screen is open, with or without a running timer.
-  While the screen slides in it shows the header, the `"Complete workout"`
-  button and one plain placeholder block per exercise (no controls); the
-  cards replace the blocks once it has arrived (or shortly after, when a link
-  opens it with no slide), and then the exercise to work on is brought into
-  view (R-TRK-16).
 - R-TRK-2: One card per exercise: name, tips once (when present), **one set
   at a time** (R-TRK-15), a feedback field below it.
 - R-TRK-3: Reps label starting at the stored reps (the target for a set not
