@@ -379,10 +379,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-HOME-2: One card per active plan in R-PLAN-MRU order: title;
   `"Last tracked <day> <short month>"` (year appended when not the current
   year) or `"Never tracked"`; `"N min estimated duration"` (N ≥ 1,
-  rounded) or `"No duration estimate"`. A small filled circle in the plan
-  chain's colour (R-PLAN-COLOR, the colour its single-session calendar days
-  have) sits in the card's top-right corner, without covering the title; it
-  is decorative, never announced by screen readers.
+  rounded) or `"No duration estimate"`. A filled circle 16 dp across in the
+  plan chain's colour (R-PLAN-COLOR, the colour its single-session calendar
+  days have) sits near the card's top-right corner, 24 dp from its right edge
+  and centred on the title's first line; a long title wraps before it, never
+  running under it. It is decorative, never announced by screen readers.
 - R-HOME-3: An in-progress session MUST NOT change any card's position, date
   or estimate.
 - R-HOME-4: No active plans → centred empty state `"No plans yet."` with a

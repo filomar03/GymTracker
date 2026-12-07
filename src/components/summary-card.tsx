@@ -53,15 +53,16 @@ const styles = StyleSheet.create({
     ...Type.subheading,
     fontWeight: "600",
   },
-  // Long titles stop short of the mark.
+  // Long titles stop short of the mark, keeping 8 dp of clearance from it.
   titleBesideMark: {
-    paddingRight: Size.planMark + Spacing.two,
+    paddingRight: Size.planMark + Spacing.four - Spacing.three + Spacing.two,
   },
   mark: {
     position: "absolute",
     // Centred on the title's first line.
     top: Spacing.three + (Type.subheading.lineHeight - Size.planMark) / 2,
-    right: Spacing.three,
+    // A little in from the card's padding, away from the corner.
+    right: Spacing.four,
     width: Size.planMark,
     height: Size.planMark,
     borderRadius: Radius.pill,

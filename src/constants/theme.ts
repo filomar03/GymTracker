@@ -123,7 +123,7 @@ export const Size = {
   /** The 7-column calendar's day circle. */
   calendarDay: 36,
   /** The colour circle in a home plan card's corner. */
-  planMark: 10,
+  planMark: 16,
   /** Small round step buttons (reps −/+, set arrows). */
   stepButton: 36,
   /** The toggle's track and thumb. */
