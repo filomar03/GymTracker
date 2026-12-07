@@ -253,3 +253,18 @@ Each plan card on the home screen SHALL show a filled circle 16 dp across in its
 #### Scenario: Long title stays clear
 - **WHEN** a plan's title is long enough to reach the right side of its card
 - **THEN** the title wraps before the circle and never runs under it
+
+### Requirement: Pushed screens slide across the full width
+Every screen pushed on top of another SHALL enter by sliding horizontally across the full width of the screen from the right, and SHALL leave the same way in reverse when it is closed. On Android it SHALL NOT use the system's short-distance, fading push.
+
+#### Scenario: Opening a screen from a tab
+- **WHEN** the user taps a plan card, or a calendar day with one session
+- **THEN** the new screen slides in from the right across the full width
+
+#### Scenario: Opening the day screen inside the Progress tab
+- **WHEN** the user taps a calendar day with two or more sessions
+- **THEN** the day screen slides in from the right above the tab bar, which stays in place
+
+#### Scenario: Going back
+- **WHEN** the user goes back from a pushed screen
+- **THEN** it slides out to the right and the screen below is shown
