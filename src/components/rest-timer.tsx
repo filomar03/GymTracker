@@ -61,8 +61,12 @@ export interface RestTimerProps {
   onUndo?: () => void;
 }
 
-/** How long the running badge must be held to reset the timer, and Skip to skip with 0 reps. */
-export const RESET_HOLD_MS = 1000;
+/**
+ * Half a second, about Android's own long press: how long the running badge
+ * is held to reset the timer, Skip to skip with 0 reps, and the last finished
+ * badge to un-record its set.
+ */
+export const RESET_HOLD_MS = 500;
 
 /** Fill and label colour of a finished (done or skipped) timer. */
 const FINISHED_COLOR = Success;
@@ -315,7 +319,7 @@ interface HoldBadgeProps {
   /** The button's label (the badge inside is decorative). */
   label: string;
   hint?: string;
-  /** A one-second hold ({@link RESET_HOLD_MS}), also offered as the `longpress` action `holdLabel`. */
+  /** A half-second hold ({@link RESET_HOLD_MS}), also offered as the `longpress` action `holdLabel`. */
   onHold?: () => void;
   holdLabel?: string;
   /** A tap, also offered as the `activate` action `tapLabel` when given. */
@@ -327,7 +331,7 @@ interface HoldBadgeProps {
 }
 
 /**
- * A badge as a button: held for a second and/or tapped, with matching
+ * A badge as a button: held for half a second and/or tapped, with matching
  * accessibility actions. With no action it is an image.
  */
 function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled = false, children }: HoldBadgeProps) {

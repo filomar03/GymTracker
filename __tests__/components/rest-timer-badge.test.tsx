@@ -61,8 +61,8 @@ describe("RestTimer status badge", () => {
     const { rerender } = await render(<RestTimer {...props} status="running" />);
     const badge = screen.getByRole("button", { name: "Resting" });
     expect(badge.props.accessibilityHint).toBe("Hold to reset the rest timer");
-    // The Pressable's hold delay, one second.
-    expect(RESET_HOLD_MS).toBe(1000);
+    // The Pressable's hold delay, half a second.
+    expect(RESET_HOLD_MS).toBe(500);
     await fireEvent.press(badge);
     expect(onReset).not.toHaveBeenCalled();
     expect(onEndEarly).not.toHaveBeenCalled();

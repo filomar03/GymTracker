@@ -259,17 +259,18 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   and every earlier timer of the **same exercise** is done or skipped;
   earlier exercises do not gate it, so exercises can be interleaved. A done
   or skipped timer never restarts, except that the last stored set of an
-  exercise can be un-recorded by holding its badge for one second, while no
+  exercise can be un-recorded by holding its badge for half a second, while no
   later timer of the exercise is running or ringing (R-SES-RECORD): its row
   is deleted and its timer is idle again (R-TRK-9, R-TRK-10). A running
-  timer can be reset to idle by holding its badge (R-TRK-9); its set stays
+  timer can be reset to idle by holding its badge for half a second
+  (R-TRK-9); its set stays
   unstored. Its last 10 seconds
   (all of it when its rest is 10 s or less) are its **final countdown**:
   then a tap on its badge ends it at once as done, without ringing, its set
   stored with the reps and weight it shows (R-TRK-10) and its card moving on
   as for a timer that ended while away (R-TRK-15); before it a tap does
   nothing. Holding still resets, in or out of the final countdown. Skip held
-  for one second skips with 0 reps: the set's shown reps become 0, then it
+  for half a second skips with 0 reps: the set's shown reps become 0, then it
   is skipped exactly as by a tap, under the same gating (a disabled Skip
   ignores the hold).
 - R-TRK-10: A set is completed when its timer reaches zero (ringing included)
@@ -678,12 +679,12 @@ header says `"In progress"`.
   or the app or screen was away included, so it always agrees with the label. Controls are icons with accessibility labels.
   Idle: a skip button (double right chevron, `"Skip rest timer"`) and a start
   button (timer icon, `"Start rest timer"`), disabled per R-TRK-8. Holding
-  Skip for one second skips with 0 reps (R-TRK-8); it has the hint `"Hold to
+  Skip for half a second skips with 0 reps (R-TRK-8); it has the hint `"Hold to
   skip the set with 0 reps"` and the accessibility action `"Skip set with 0
-  reps"`, and a short haptic pulse confirms the hold when it takes effect
-  (none on a refused hold; a device without haptics still skips). Running: a
+  reps"`, and a firm haptic pulse confirms the hold as soon as it is
+  recognised (none on a refused hold; a device without haptics still skips). Running: a
   round hourglass badge labelled `"Resting"`, the hourglass turning 180° at a
-  time with a heavy ease in and out; holding the badge for one second resets
+  time with a heavy ease in and out; holding the badge for half a second resets
   the timer to idle (R-TRK-8, nothing written; it is a button with the hint
   `"Hold to reset the rest timer"` and the accessibility action `"Reset rest
   timer"`). Before the final countdown (R-TRK-8) a tap does nothing; during
@@ -696,12 +697,15 @@ header says `"In progress"`.
   Once stopped the hourglass finishes the half turn it is in, on its red
   badge, not interactive, then the done check replaces it. The done or
   skipped badge of an exercise's last stored set (R-TRK-8) is a button:
-  holding it for one second un-records the set; it has the hint `"Hold to
+  holding it for half a second un-records the set; it has the hint `"Hold to
   remove the set"` and the accessibility action `"Remove set"`; a tap does
   nothing, and other finished badges are plain images. Both holds on a
-  badge (the reset and the un-record) are confirmed by a short haptic pulse
-  when they take effect, never on a refused or failed hold; a device
-  without haptics still acts. Done: full green bar and a check badge labelled `"Done"`.
+  badge (the reset and the un-record) are confirmed by a firm haptic pulse
+  as soon as the hold is recognised, never on a hold that is not allowed; a
+  device without haptics still acts. The pulse is clearly felt mid-workout:
+  on Android a short buzz (about 60 ms) of the vibration motor at its
+  default strength, as strong as a notification, not the soft system
+  long-press tick; on iOS a heavy impact. Done: full green bar and a check badge labelled `"Done"`.
   Skipped: full green bar and a double-chevron-with-check badge labelled
   `"Skipped"`.
 
