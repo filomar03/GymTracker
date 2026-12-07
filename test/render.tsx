@@ -71,6 +71,18 @@ export function findHosts(predicate: (props: Record<string, any>, node: TestInst
   return screen.container.queryAll((node) => predicate(node.props, node), { includeSelf: false });
 }
 
+/**
+ * Ends the opening transition of the top stack screen, as the native stack
+ * reports it (`onAppear`, emitted as `transitionEnd`). Jest runs no native
+ * transition, so without this only `useAfterTransition`'s fallback fires.
+ */
+export async function endTransition(): Promise<void> {
+  const stackScreens = findHosts((_props, node) => node.type === "RNSScreen" && node.parent?.type === "RNSScreenStack");
+  await act(async () => {
+    stackScreens[stackScreens.length - 1].props.onAppear({ nativeEvent: {} });
+  });
+}
+
 /** The dialog on screen, or null. */
 export function currentAlert(): TestInstance | null {
   return findHosts((props) => props.accessibilityRole === "alert")[0] ?? null;

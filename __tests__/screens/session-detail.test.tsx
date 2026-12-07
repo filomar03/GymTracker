@@ -14,8 +14,8 @@ import { dots, graphs, layoutGraphs, plotArea, tapPlot, tooltipValues } from "..
 import {
   advance,
   currentAlert,
+  endTransition,
   expectDialog,
-  findHosts,
   goBack,
   keyboardScrollViewOf,
   pressButton,
@@ -151,14 +151,6 @@ describe("building Graphs late", () => {
 
   /** Whether the Graphs view is built (it is mounted off screen even while Replay shows). */
   const graphsBuilt = () => screen.queryByText("Period") !== null;
-
-  /** Tells the session screen its push has ended, as the native stack does. */
-  async function endTransition() {
-    const stackScreens = findHosts((_props, node) => node.type === "RNSScreen" && node.parent?.type === "RNSScreenStack");
-    await act(async () => {
-      stackScreens[stackScreens.length - 1].props.onAppear({ nativeEvent: {} });
-    });
-  }
 
   test("UI-SD29 R-SESS-3: Graphs is not built while the session slides in, and is built when the push ends", async () => {
     await openFromCalendar();

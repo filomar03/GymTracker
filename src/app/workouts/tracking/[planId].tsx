@@ -7,9 +7,11 @@ import { ActionFooter } from "@/components/action-footer";
 import { CenteredMessage } from "@/components/centered-message";
 import { KeyboardScrollView } from "@/components/keyboard-scroll-view";
 import { PrimaryButton } from "@/components/primary-button";
+import { ThemedView } from "@/components/themed-view";
 import { TrackingHeader } from "@/components/tracking-header";
 import { TrackingExercise, type TrackingExerciseSet } from "@/components/tracking-exercise";
-import { Spacing } from "@/constants/theme";
+import { Radius, Size, Spacing } from "@/constants/theme";
+import { useAfterTransition } from "@/hooks/use-after-transition";
 import { useTrackingSession } from "@/hooks/use-tracking-session";
 import { sliderRange } from "@/services/tracking";
 import { scrollOffsetFor, type CardLayout } from "@/utils/tracking-scroll";
@@ -26,6 +28,11 @@ import { canActOn, canUndoAt, exerciseDone, isCompleted } from "@/utils/tracking
  * and brings the exercise the hook asks for into view (R-TRK-16): it tracks
  * its offset, its height, the content height and each card's layout, and
  * scrolls once the asked-for card has been laid out.
+ *
+ * While the screen slides in, each exercise is a plain placeholder block, so
+ * the first frame is cheap; the cards replace them once it has arrived (the
+ * header and "Complete workout" are there from the start). The pending scroll
+ * waits for the cards, as it waits for any card's layout.
  */
 export default function TrackingScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
@@ -51,6 +58,7 @@ export default function TrackingScreen() {
     clearFeedback,
     handleComplete,
   } = useTrackingSession(Number(planId));
+  const arrived = useAfterTransition();
 
   const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const offsetRef = useRef(0);
@@ -118,7 +126,11 @@ export default function TrackingScreen() {
       >
         <TrackingHeader title={loaded.state.plan.title} startedAt={loaded.startedAt} />
 
-        {loaded.state.exercises.map((ex, e) => {
+        {!arrived && loaded.state.exercises.map((_ex, e) => (
+          <ThemedView key={e} type="backgroundElement" testID={`exercise-placeholder-${e}`} style={styles.placeholder} />
+        ))}
+
+        {arrived && loaded.state.exercises.map((ex, e) => {
           const row = timers[e] ?? [];
           const sets: TrackingExerciseSet[] = ex.sets.map((set, i) => {
             const timer = row[i];
@@ -190,5 +202,9 @@ const styles = StyleSheet.create({
     padding: Spacing.three,
     paddingBottom: Spacing.four,
     gap: Spacing.three,
+  },
+  placeholder: {
+    height: Size.trackingPlaceholder,
+    borderRadius: Radius.medium,
   },
 });
