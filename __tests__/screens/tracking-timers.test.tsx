@@ -16,6 +16,7 @@ import {
   doubleTap,
   expectDialog,
   goBack,
+  holdAndRelease,
   pressButton,
   pressDialogButton,
   renderApp,
@@ -150,7 +151,7 @@ describe("running and ringing", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
     expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(pulses()).toBe(0);
-    await fireEvent(screen.getByRole("button", { name: "Resting" }), "longPress");
+    await holdAndRelease(screen.getByRole("button", { name: "Resting" }));
     expect(pulses()).toBe(1);
     expect(screen.queryByLabelText("Resting")).not.toBeOnTheScreen();
     expect(start(0)).toBeEnabled();
@@ -564,7 +565,7 @@ describe("un-recording a finished set", () => {
     return { plan, session };
   }
 
-  const holdBadge = (name: "Done" | "Skipped") => fireEvent(screen.getByRole("button", { name }), "longPress");
+  const holdBadge = (name: "Done" | "Skipped") => holdAndRelease(screen.getByRole("button", { name }));
 
   test("UI-TT22 R-TRK-8 R-TRK-10 R-SES-RECORD: holding the last skipped set's badge deletes its row and reopens it with its values, on the same set, with one pulse", async () => {
     const { session } = await bench3();
@@ -633,7 +634,7 @@ describe("un-recording a finished set", () => {
     await fireEvent.press(screen.getByLabelText("Stop alarm"));
   });
 
-  test("UI-TT24 R-LAYER-2: a failed un-record alerts 'Could not remove set', reloads, and gives no pulse", async () => {
+  test("UI-TT24 R-LAYER-2: a failed un-record alerts 'Could not remove set' and reloads; its only pulse is the hold's, given when recognised", async () => {
     const { session } = await bench3();
     await fireEvent.press(skip(0));
     await previousSet(0);
@@ -643,7 +644,7 @@ describe("un-recording a finished set", () => {
     await pressDialogButton("OK");
     restore();
     expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
-    expect(pulses()).toBe(0);
+    expect(pulses()).toBe(1);
     // Reloaded: the card opens on the first open set, set 1 still skipped.
     expect(screen.getByText("Set 2 / 3")).toBeOnTheScreen();
     await previousSet(0);
@@ -671,7 +672,7 @@ describe("un-recording a finished set", () => {
 });
 
 describe("holding Skip", () => {
-  const holdSkip = (index = 0) => fireEvent(skip(index), "longPress");
+  const holdSkip = (index = 0) => holdAndRelease(skip(index));
 
   test("UI-TT26 R-TRK-8 R-TRK-10: holding Skip stores the set with 0 reps and its shown weight, skipped and read-only, slides on and pulses once", async () => {
     const { session } = await tracking();

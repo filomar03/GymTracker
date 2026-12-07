@@ -9,14 +9,15 @@ import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../..
 import { allowInconsistentDb } from "../../test/invariants";
 import {
   advance,
+  dragWeight,
   expectDialog,
   goBack,
+  holdAndRelease,
   pressButton,
   pressDialogButton,
   renderApp,
   settle,
   slideWeight,
-  dragWeight,
   typeWeight,
 } from "../../test/render";
 import { at } from "../../test/time";
@@ -503,7 +504,7 @@ describe("feedback once the exercise is done", () => {
     await skip(0);
     await skip(0);
     expect(fields()[0].props.editable).toBe(false);
-    await fireEvent(screen.getByRole("button", { name: "Skipped" }), "longPress");
+    await holdAndRelease(screen.getByRole("button", { name: "Skipped" }));
     expect(fields()[0].props.editable).toBe(true);
     expect(screen.getByLabelText("Clear feedback for Bench")).toBeOnTheScreen();
     await fireEvent.changeText(fields()[0], "typo");

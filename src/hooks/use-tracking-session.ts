@@ -14,7 +14,6 @@ import {
 import type { TrackingSet, TrackingState } from "@/services/types";
 import { captureVolumeDown } from "@/modules/volume-key";
 import { updateAt } from "@/utils/array";
-import { holdPulse } from "@/utils/haptics";
 import { firstUnfinished, focusTarget } from "@/utils/tracking-scroll";
 import {
   anyTimer,
@@ -501,14 +500,14 @@ export function useTrackingSession(planId: number) {
 
   /**
    * Skip held: the set's shown reps become 0, then it is skipped as by a tap,
-   * so it is stored with 0 reps and the weight it shows. A pulse confirms it.
+   * so it is stored with 0 reps and the weight it shows. The Skip control
+   * pulses when the hold is recognised and calls this when the finger lifts.
    */
   const handleTimerSkipZero = useCallback(
     (e: number, i: number) => {
       if (!canActOn(timersRef.current, e, i)) return;
       const data = patchSet(e, i, { reps: 0 });
       if (!data) return;
-      holdPulse();
       skipWith(data, e, i);
     },
     [patchSet, skipWith],
@@ -535,14 +534,14 @@ export function useTrackingSession(planId: number) {
   );
 
   /**
-   * Reset a running timer to idle (its badge held): nothing is written, the
-   * set stays open with the values it shows, and the block does not move.
+   * Reset a running timer to idle (its badge held, called when the finger
+   * lifts): nothing is written, the set stays open with the values it shows,
+   * and the block does not move.
    */
   const handleTimerReset = useCallback(
     (e: number, i: number) => {
       if (timersRef.current[e]?.[i]?.status !== "running") return;
       setTimers(withTimer(timersRef.current, e, i, { status: "idle" }));
-      holdPulse();
     },
     [setTimers],
   );
@@ -551,8 +550,9 @@ export function useTrackingSession(planId: number) {
    * Un-record set `i` of exercise `e` (its finished badge held), when it is
    * the exercise's last stored set and nothing runs after it: its row is
    * deleted, then its timer is idle again and the set open, showing the values
-   * it was stored with. The card stays on it. A pulse confirms it; a failed
-   * write alerts and reloads, with no pulse.
+   * it was stored with. The card stays on it. The badge pulses when the hold
+   * is recognised and calls this when the finger lifts; a failed write
+   * alerts and reloads.
    */
   const handleTimerUndo = useCallback(
     (e: number, i: number) => {
@@ -565,7 +565,6 @@ export function useTrackingSession(planId: number) {
       }
       setTimers(withTimer(timersRef.current, e, i, { status: "idle" }));
       setLoaded(withSets(data, e, (sets) => updateAt(sets, i, (s) => ({ ...s, stored: false }))));
-      holdPulse();
     },
     [load, setTimers, setLoaded],
   );

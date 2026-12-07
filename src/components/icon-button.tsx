@@ -2,6 +2,7 @@ import { SymbolView, type SymbolViewProps } from "expo-symbols";
 import { Pressable, StyleSheet, type PressableProps } from "react-native";
 
 import { Accent, Alert, OnAccent, Radius, Size } from "@/constants/theme";
+import { useReleaseHold } from "@/hooks/use-release-hold";
 import { useTheme } from "@/hooks/use-theme";
 
 export interface IconButtonProps {
@@ -15,8 +16,12 @@ export interface IconButtonProps {
   variant?: "plain" | "soft" | "accent" | "alert";
   /** Icon colour; the text colour by default. */
   tint?: string;
-  /** A hold, as a second action next to the tap (blocked by `disabled`, like the tap). */
-  onLongPress?: () => void;
+  /**
+   * A hold, as a second action next to the tap (blocked by `disabled`, like
+   * the tap): a firm pulse once it is recognised, the action when the finger
+   * lifts (`useReleaseHold`).
+   */
+  onHold?: () => void;
   delayLongPress?: number;
   accessibilityHint?: string;
   accessibilityActions?: PressableProps["accessibilityActions"];
@@ -34,13 +39,14 @@ export function IconButton({
   disabled = false,
   variant = "plain",
   tint,
-  onLongPress,
+  onHold,
   delayLongPress,
   accessibilityHint,
   accessibilityActions,
   onAccessibilityAction,
 }: IconButtonProps) {
   const theme = useTheme();
+  const hold = useReleaseHold(onHold);
   return (
     <Pressable
       accessibilityRole="button"
@@ -51,7 +57,7 @@ export function IconButton({
       onAccessibilityAction={disabled ? undefined : onAccessibilityAction}
       disabled={disabled}
       onPress={onPress}
-      onLongPress={onLongPress}
+      {...hold}
       delayLongPress={delayLongPress}
       hitSlop={8}
       style={({ pressed }) => [

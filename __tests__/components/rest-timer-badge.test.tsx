@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { RESET_HOLD_MS, RestTimer, type RestTimerProps, type RestTimerStatus } from "@/components/rest-timer";
 
-import { findHosts } from "../../test/render";
+import { pulses } from "../../test/mocks/haptics";
+import { findHosts, holdAndRelease } from "../../test/render";
 
 const RED = "#e5484d";
 
@@ -54,7 +55,7 @@ describe("RestTimer status badge", () => {
     for (const label of ["Resting", "Done", "Skipped"]) expect(screen.queryByLabelText(label)).toBeNull();
   });
 
-  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset, a tap before the final countdown does not, and finished badges without onUndo have no hold", async () => {
+  test("C-T07 R-TRK-9 R-TRK-8: holding the running badge calls onReset when the finger lifts, a tap before the final countdown does not, and finished badges without onUndo have no hold", async () => {
     const onReset = jest.fn();
     const onEndEarly = jest.fn();
     const props = { totalSecs: 60, remainingMs: 30_000, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {}, onReset, onEndEarly };
@@ -66,7 +67,10 @@ describe("RestTimer status badge", () => {
     await fireEvent.press(badge);
     expect(onReset).not.toHaveBeenCalled();
     expect(onEndEarly).not.toHaveBeenCalled();
+    // The hold is recognised while the finger is down, and acts when it lifts.
     await fireEvent(badge, "longPress");
+    expect(onReset).not.toHaveBeenCalled();
+    await fireEvent(badge, "pressOut");
     expect(onReset).toHaveBeenCalledTimes(1);
     await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
     expect(onReset).toHaveBeenCalledTimes(2);
@@ -77,7 +81,7 @@ describe("RestTimer status badge", () => {
     }
   });
 
-  test("C-T08 R-TRK-8 R-TRK-9: with onUndo, holding a done or skipped badge or its 'Remove set' action calls it, and a tap does not", async () => {
+  test("C-T08 R-TRK-8 R-TRK-9: with onUndo, holding a done or skipped badge (on release) or its 'Remove set' action calls it, and a tap does not", async () => {
     for (const [status, label] of [
       ["done", "Done"],
       ["skipped", "Skipped"],
@@ -92,6 +96,8 @@ describe("RestTimer status badge", () => {
       await fireEvent.press(badge);
       expect(onUndo).not.toHaveBeenCalled();
       await fireEvent(badge, "longPress");
+      expect(onUndo).not.toHaveBeenCalled();
+      await fireEvent(badge, "pressOut");
       expect(onUndo).toHaveBeenCalledTimes(1);
       await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
       expect(onUndo).toHaveBeenCalledTimes(2);
@@ -121,7 +127,7 @@ describe("RestTimer status badge", () => {
     expect(onEndEarly).toHaveBeenCalledTimes(1);
     await fireEvent(badge, "accessibilityAction", { nativeEvent: { actionName: "activate" } });
     expect(onEndEarly).toHaveBeenCalledTimes(2);
-    await fireEvent(badge, "longPress");
+    await holdAndRelease(badge);
     expect(onReset).toHaveBeenCalledTimes(1);
     expect(onEndEarly).toHaveBeenCalledTimes(2);
   });
@@ -135,7 +141,7 @@ describe("RestTimer status badge", () => {
     expect(onEndEarly).toHaveBeenCalledTimes(1);
   });
 
-  test("C-T11 R-TRK-8 R-CMP-TIMER: with onSkipZero, holding Skip or its 'Skip set with 0 reps' action calls it, a tap calls only onSkip, and a disabled Skip calls neither", async () => {
+  test("C-T11 R-TRK-8 R-CMP-TIMER: with onSkipZero, holding Skip (on release) or its 'Skip set with 0 reps' action calls it, a tap calls only onSkip, and a disabled Skip calls neither", async () => {
     const onSkip = jest.fn();
     const onSkipZero = jest.fn();
     const props: RestTimerProps = { totalSecs: 60, remainingMs: 0, canAct: true, onStart: () => {}, onSkip, onSkipZero, onStop: () => {}, status: "idle" };
@@ -145,6 +151,8 @@ describe("RestTimer status badge", () => {
     expect(skip.props.accessibilityActions).toEqual([{ name: "longpress", label: "Skip set with 0 reps" }]);
 
     await fireEvent(skip, "longPress");
+    expect(onSkipZero).not.toHaveBeenCalled();
+    await fireEvent(skip, "pressOut");
     expect(onSkipZero).toHaveBeenCalledTimes(1);
     expect(onSkip).not.toHaveBeenCalled();
     await fireEvent.press(skip);
@@ -155,11 +163,43 @@ describe("RestTimer status badge", () => {
 
     await rerender(<RestTimer {...props} canAct={false} />);
     const disabled = screen.getByRole("button", { name: "Skip rest timer" });
-    await fireEvent(disabled, "longPress");
+    await holdAndRelease(disabled);
     await fireEvent.press(disabled);
     await fireEvent(disabled, "accessibilityAction", { nativeEvent: { actionName: "longpress" } });
     expect(onSkip).toHaveBeenCalledTimes(1);
     expect(onSkipZero).toHaveBeenCalledTimes(2);
+  });
+
+  test("C-T13 R-TRK-8 R-TRK-9 R-CMP-TIMER: a long press pulses at once, before it acts; a press-out without a long press neither pulses nor acts; each hold arms once", async () => {
+    const onReset = jest.fn();
+    const onSkipZero = jest.fn();
+    const onUndo = jest.fn();
+    const base = { totalSecs: 60, canAct: true, onStart: () => {}, onSkip: () => {}, onStop: () => {} };
+    const holds: [RestTimerProps, string, jest.Mock][] = [
+      [{ ...base, status: "running", remainingMs: 30_000, onReset }, "Resting", onReset],
+      [{ ...base, status: "idle", remainingMs: 0, onSkipZero }, "Skip rest timer", onSkipZero],
+      [{ ...base, status: "skipped", remainingMs: 0, onUndo }, "Skipped", onUndo],
+    ];
+    let expected = 0;
+    for (const [props, name, handler] of holds) {
+      const view = await render(<RestTimer {...props} />);
+      const control = screen.getByRole("button", { name });
+      // A tap: press-out with no long press.
+      await fireEvent(control, "pressOut");
+      expect(pulses()).toBe(expected);
+      expect(handler).not.toHaveBeenCalled();
+      await fireEvent(control, "longPress");
+      expected += 1;
+      expect(pulses()).toBe(expected);
+      expect(handler).not.toHaveBeenCalled();
+      await fireEvent(control, "pressOut");
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(pulses()).toBe(expected);
+      // The hold is spent: another press-out does nothing.
+      await fireEvent(control, "pressOut");
+      expect(handler).toHaveBeenCalledTimes(1);
+      await view.unmount();
+    }
   });
 
   test("C-T11 R-CMP-TIMER: without onSkipZero, Skip has no hold, hint or action", async () => {

@@ -7,7 +7,7 @@ import { startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
 import { ex, planInput, trackSession } from "../../test/factories";
-import { advance, renderApp } from "../../test/render";
+import { advance, holdAndRelease, renderApp } from "../../test/render";
 import { at } from "../../test/time";
 
 /**
@@ -136,7 +136,7 @@ describe("un-recording a finished set", () => {
     await skip(0);
     await fireEvent.press(screen.getAllByLabelText("Previous set")[0]);
     mockScrollTo.mockClear();
-    await fireEvent(screen.getByRole("button", { name: "Skipped" }), "longPress");
+    await holdAndRelease(screen.getByRole("button", { name: "Skipped" }));
     expect(screen.getAllByText("Set 1 / 2")).toHaveLength(1);
     expect(mockScrollTo).not.toHaveBeenCalled();
   });

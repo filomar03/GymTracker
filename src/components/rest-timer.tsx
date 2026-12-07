@@ -17,6 +17,7 @@ import Animated, {
 import { Accent, Alert, OnAccent, Radius, Size, Spacing, Success, Type } from "@/constants/theme";
 import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
+import { useReleaseHold } from "@/hooks/use-release-hold";
 import { useTheme } from "@/hooks/use-theme";
 import { elapsedFraction, FINAL_WINDOW_MS, finalWindowStart } from "@/utils/tracking-timers";
 
@@ -211,7 +212,7 @@ export function RestTimer({
             onPress={onSkip}
             {...(onSkipZero && {
               // A long press doesn't also fire the tap, so a hold never skips twice.
-              onLongPress: onSkipZero,
+              onHold: onSkipZero,
               delayLongPress: RESET_HOLD_MS,
               accessibilityHint: "Hold to skip the set with 0 reps",
               accessibilityActions: [{ name: "longpress", label: "Skip set with 0 reps" }],
@@ -332,7 +333,9 @@ interface HoldBadgeProps {
 
 /**
  * A badge as a button: held for half a second and/or tapped, with matching
- * accessibility actions. With no action it is an image.
+ * accessibility actions. A hold pulses once recognised and acts when the
+ * finger lifts (`useReleaseHold`); its accessibility action acts at once.
+ * With no action it is an image.
  */
 function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled = false, children }: HoldBadgeProps) {
   const actions = [
@@ -340,6 +343,7 @@ function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled =
     ...(onTap && tapLabel ? [{ name: "activate", label: tapLabel }] : []),
   ];
   const interactive = !disabled && (onHold !== undefined || onTap !== undefined);
+  const hold = useReleaseHold(disabled ? undefined : onHold);
   return (
     <Pressable
       accessibilityRole={interactive ? "button" : "image"}
@@ -354,7 +358,7 @@ function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled =
       }}
       disabled={disabled}
       onPress={onTap}
-      onLongPress={onHold}
+      {...hold}
       delayLongPress={RESET_HOLD_MS}
     >
       {children}

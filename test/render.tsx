@@ -172,6 +172,15 @@ export function headerTitles(): string[] {
   return findHosts((_props, node) => node.type === "RNSScreenStackHeaderConfig").map((node) => node.props.title);
 }
 
+/**
+ * A rest-timer hold as the finger makes it: the long press (recognised, the
+ * pulse) and then the release, which is when the hold acts.
+ */
+export async function holdAndRelease(element: TestInstance): Promise<void> {
+  await fireEvent(element, "longPress");
+  await fireEvent(element, "pressOut");
+}
+
 /** Long-presses the summary card showing `title`. */
 export async function longPressCard(title: string): Promise<void> {
   await fireEvent(screen.getByText(title), "longPress");

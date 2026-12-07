@@ -705,7 +705,13 @@ header says `"In progress"`.
   device without haptics still acts. The pulse is clearly felt mid-workout:
   on Android a short buzz (about 60 ms) of the vibration motor at its
   default strength, as strong as a notification, not the soft system
-  long-press tick; on iOS a heavy impact. Done: full green bar and a check badge labelled `"Done"`.
+  long-press tick; on iOS a heavy impact. Every rest-timer hold (the
+  reset, the skip with 0 reps, the un-record) is recognised after half a
+  second, pulses then while the finger is still down, and takes effect when
+  the finger lifts (or the press is cancelled after the pulse), never under
+  a finger still on the control; a shorter press is a tap. After any hold,
+  the next tap or hold on any control of the screen works as usual.
+  Accessibility actions act at once. Done: full green bar and a check badge labelled `"Done"`.
   Skipped: full green bar and a double-chevron-with-check badge labelled
   `"Skipped"`.
 
