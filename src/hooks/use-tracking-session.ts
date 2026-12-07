@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from "expo-router";
+import { router } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Vibration } from "react-native";
 
@@ -12,6 +12,7 @@ import {
   unrecordSet,
 } from "@/services/tracking";
 import type { TrackingSet, TrackingState } from "@/services/types";
+import { useFocusLoad } from "@/hooks/use-focus-load";
 import { captureVolumeDown } from "@/modules/volume-key";
 import { updateAt } from "@/utils/array";
 import { firstUnfinished, focusTarget } from "@/utils/tracking-scroll";
@@ -369,13 +370,9 @@ export function useTrackingSession(planId: number) {
     });
   }, [planId, setLoaded, setTimers, setShownSets, finishExpired, requestFocus, dropPendingSlides]);
 
-  // Load on focus; leaving the screen (blur or unmount) ends the alarm.
-  useFocusEffect(
-    useCallback(() => {
-      load();
-      return leave;
-    }, [load, leave]),
-  );
+  // Load before the first frame (the screen slides in filled) and on every
+  // return; leaving the screen (blur or unmount) ends the alarm.
+  useFocusLoad(load, leave);
 
   // The app leaving the foreground (e.g. the power button turning the
   // screen off) ends the alarm. Coming back, timers that ran out meanwhile

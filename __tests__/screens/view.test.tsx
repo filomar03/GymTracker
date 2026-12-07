@@ -1,5 +1,6 @@
 import { fireEvent, screen, within } from "@testing-library/react-native";
 
+import * as workoutService from "@/services/workout";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
 import { allowNaNBind, snapshotDb, sql } from "../../test/db";
@@ -232,5 +233,40 @@ describe("view screen", () => {
     // Nothing is below it, so Back has nowhere to go; the screen stays and nothing was dismissed.
     expect(app.getRouterState()?.routes.length).toBe(1);
     consoleError.mockRestore();
+  });
+});
+
+describe("loading before the first frame", () => {
+  test("UI-V07 R-VIEW-4: opening reads the plan once, and a return from a deeper view reads it once more", async () => {
+    const [, v2, v3] = await threeVersions();
+    await renderApp("/");
+    const reads = jest.spyOn(workoutService, "getPlanDetail");
+    await longPressCard("v3");
+    await expectDialog("v3");
+    await pressDialogButton("View");
+    await settle();
+    expect(reads.mock.calls).toEqual([[v3]]);
+    await fireEvent.press(screen.getByRole("link", { name: "From: v2" }));
+    await settle();
+    expect(reads.mock.calls).toEqual([[v3], [v2]]);
+    await goBack();
+    expect(reads.mock.calls).toEqual([[v3], [v2], [v3]]);
+  });
+
+  test("UI-V07 R-VIEW-4: a read that fails on opening shows 'Could not load plan' once", async () => {
+    await threeVersions();
+    await renderApp("/");
+    const reads = jest.spyOn(workoutService, "getPlanDetail").mockImplementation(() => {
+      throw new Error("injected");
+    });
+    await longPressCard("v3");
+    await expectDialog("v3");
+    await pressDialogButton("View");
+    await settle();
+    await expectDialog("Could not load plan", "injected");
+    await pressDialogButton("OK");
+    await settle();
+    expect(currentAlert()).toBeNull();
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 });

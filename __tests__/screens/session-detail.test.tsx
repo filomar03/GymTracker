@@ -4,6 +4,7 @@ import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
 import { Accent } from "@/constants/theme";
 import { AFTER_TRANSITION_FALLBACK_MS } from "@/hooks/use-after-transition";
 import { formatTimeOfDay } from "@/utils/date";
+import * as trackingService from "@/services/tracking";
 import { getDaySessions, getSessionDays, getSessionReplay } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
@@ -184,6 +185,38 @@ describe("building Graphs late", () => {
     expect(graphsBuilt()).toBe(true);
     await pressTab("Replay");
     expect(graphsBuilt()).toBe(true);
+  });
+});
+
+describe("loading before the first frame", () => {
+  test("UI-SD31 R-SESS-1: opening from the calendar reads the session once, and each return reads it once more", async () => {
+    const { session, plan } = await sessionWithHistory();
+    await renderApp("/progress");
+    const reads = jest.spyOn(trackingService, "getSessionReplay");
+    await fireEvent.press(screen.getByLabelText("Wednesday 21 October"));
+    expect(screen.getByText("Set 1 · 8 reps · 60 kg")).toBeOnTheScreen();
+    await settle();
+    expect(reads.mock.calls).toEqual([[session]]);
+    await fireEvent.press(screen.getByRole("link", { name: "Push" }));
+    await settle();
+    expect(screen).toHavePathname(`/workouts/view/${plan}`);
+    await goBack();
+    expect(reads.mock.calls).toEqual([[session], [session]]);
+  });
+
+  test("UI-SD31 R-SESS-1: a read that fails on opening shows 'Could not load session' once", async () => {
+    await sessionWithHistory();
+    await renderApp("/progress");
+    const reads = jest.spyOn(trackingService, "getSessionReplay").mockImplementation(() => {
+      throw new Error("injected");
+    });
+    await fireEvent.press(screen.getByLabelText("Wednesday 21 October"));
+    await settle();
+    await expectDialog("Could not load session", "injected");
+    await pressDialogButton("OK");
+    await settle();
+    expect(currentAlert()).toBeNull();
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 });
 

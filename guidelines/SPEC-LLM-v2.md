@@ -256,6 +256,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   Progress tab, which keeps the tab bar in place) enters by sliding in from
   the right across the full width, and slides back out to the right on Back.
   On Android it never uses the system's short-distance, fading push.
+- R-NAV-6: The session, plan view and tracking screens have their stored data
+  from their first frame, so none of them slides in blank; opening one reads
+  its data once. Each still reloads when the user returns to it, and a load
+  failure or a missing record is reported as before (the same dialog, once).
 
 ### 3.3 Rest timers and alarm
 

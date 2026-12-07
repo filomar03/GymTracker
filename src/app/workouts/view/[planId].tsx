@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams, useNavigation } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
@@ -10,6 +10,7 @@ import { ExerciseBlock } from "@/components/exercise-block";
 import { PrimaryButton } from "@/components/primary-button";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
+import { useFocusLoad } from "@/hooks/use-focus-load";
 import { getPlanDetail, reactivatePlan } from "@/services/workout";
 import type { PlanDetail } from "@/services/types";
 
@@ -42,9 +43,10 @@ export default function ViewScreen() {
   };
   useAppBarActions(<CloseButton onPress={closeChain} />);
 
-  // Refetch on focus: a reactivation from a deeper view (reached through the
-  // parent link) changes the chain, so this view must not show stale state.
-  useFocusEffect(
+  // Loaded before the first frame, so the view slides in filled. Refetched
+  // on focus: a reactivation from a deeper view (reached through the parent
+  // link) changes the chain, so this view must not show stale state.
+  useFocusLoad(
     useCallback(() => {
       attempt("Could not load plan", () => setPlan(getPlanDetail(planId)));
     }, [planId]),

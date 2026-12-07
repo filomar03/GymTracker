@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Vibration } from "react-native";
 
 import { SETTLE_TIMEOUT_MS } from "@/hooks/use-tracking-session";
+import * as trackingService from "@/services/tracking";
 import { deleteSession, startSession } from "@/services/tracking";
 import { createPlan } from "@/services/workout";
 
@@ -280,6 +281,21 @@ describe("running and ringing", () => {
     expect(screen.queryByLabelText("Stop alarm")).not.toBeOnTheScreen();
     expect(Vibration.vibrate).not.toHaveBeenCalled();
     expect(log.writes().filter((write) => write.table === "SessionSet").map((write) => write.rowId)).toEqual([1]);
+  });
+
+  test("UI-T17 R-TRK-11: opening loads the session once, and a timer that ran out away is recorded once on return", async () => {
+    const loads = jest.spyOn(trackingService, "getTrackingState");
+    const records = jest.spyOn(trackingService, "recordSet");
+    const { plan } = await trackingFromHome();
+    expect(loads.mock.calls).toEqual([[plan]]);
+    await fireEvent.press(start(0));
+    await advance(1000);
+    await goBack();
+    advanceClock(120_000);
+    await pressButton(/^Resume Push/);
+    expect(loads.mock.calls).toEqual([[plan], [plan]]);
+    expect(records).toHaveBeenCalledTimes(1);
+    expect(screen.getAllByLabelText("Done")).toHaveLength(1);
   });
 
   test("UI-TT07 R-TRK-11: a timer that expires while the app is in the background finishes as Done without ringing on return", async () => {

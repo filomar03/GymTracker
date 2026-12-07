@@ -1,4 +1,4 @@
-import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
@@ -13,6 +13,7 @@ import { TopTabBar } from "@/components/top-tab-bar";
 import { IconButton } from "@/components/icon-button";
 import { Accent, Spacing } from "@/constants/theme";
 import { useAfterTransition } from "@/hooks/use-after-transition";
+import { useFocusLoad } from "@/hooks/use-focus-load";
 import { useReplayEdit } from "@/hooks/use-replay-edit";
 import { useTheme } from "@/hooks/use-theme";
 import { applyReplayChanges, deleteSession, getSessionReplay } from "@/services/tracking";
@@ -56,7 +57,8 @@ export default function SessionScreen() {
     attempt("Could not load session", () => setReplay(getSessionReplay(id)));
   }, [id]);
 
-  useFocusEffect(load);
+  // Before the first frame, so the screen slides in filled; again on return.
+  useFocusLoad(load);
 
   // Throws on the first service error; the view shows it and stays in edit mode.
   const save = useCallback(
