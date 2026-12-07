@@ -2,7 +2,8 @@
 
 ## 1. Reproduce
 
-- [ ] 1.1 On the emulator with the current build, hold Skip (`input swipe x y x y 700`), then tap the next set's Skip, and read the session's sets from the device database; repeat with a hold-reset followed by a tap on Start. Then try the spike of design decision 1 (run the hold handler on release) and repeat. Verify: the notes record that the press after a hold is lost before the spike and works with it; if not, stop and revisit the design.
+- [x] 1.1 On the emulator with the current build, hold Skip (`input swipe x y x y 700`), then tap the next set's Skip, and read the session's sets from the device database; repeat with a hold-reset followed by a tap on Start. Then try the spike of design decision 1 (run the hold handler on release) and repeat. Verify: the notes record that the press after a hold is lost before the spike and works with it; if not, stop and revisit the design.
+  - Done 2026-12-07. Before the fix, on the emulator build with `faster-hold-stronger-haptics`: the press after a hold-reset (a tap and a hold on Skip) and after a hold-skip (the previous-set arrow) did nothing on screen, four times; the second press always worked. Read from the screen state, not the database. The spike was the fix itself (tasks 2.1-2.2): with it, every press after a hold worked, and the sets read back from the device database match (DV-12).
 
 ## 2. Act on release
 
@@ -12,5 +13,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
-- [ ] 3.2 On the emulator, repeat task 1.1's sequences: every press after a hold works. Add a device-checklist DV entry with the result. Verify: the entry exists with the observed result.
+- [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
+- [x] 3.2 On the emulator, repeat task 1.1's sequences: every press after a hold works. Add a device-checklist DV entry with the result. Verify: the entry exists with the observed result.
+  - Done 2026-12-07: lint, typecheck and `npm test` (1505 tests) pass; the emulator sequences are DV-12.
