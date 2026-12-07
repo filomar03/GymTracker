@@ -12,7 +12,7 @@ import {
   dragWeight,
   expectDialog,
   goBack,
-  holdAndRelease,
+  hold,
   pressButton,
   pressDialogButton,
   renderApp,
@@ -504,7 +504,7 @@ describe("feedback once the exercise is done", () => {
     await skip(0);
     await skip(0);
     expect(fields()[0].props.editable).toBe(false);
-    await holdAndRelease(screen.getByRole("button", { name: "Skipped" }));
+    await hold(screen.getByRole("button", { name: "Skipped" }));
     expect(fields()[0].props.editable).toBe(true);
     expect(screen.getByLabelText("Clear feedback for Bench")).toBeOnTheScreen();
     await fireEvent.changeText(fields()[0], "typo");

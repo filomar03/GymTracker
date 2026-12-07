@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, within, waitFor } from "@testi
 import { router } from "expo-router";
 import { renderRouter } from "expo-router/testing-library";
 import path from "node:path";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { createGestureController } from "react-native-gesture-handler/jest-utils";
 import type { TestInstance } from "test-renderer";
@@ -45,16 +45,25 @@ export async function renderApp(initialUrl = "/") {
   return result;
 }
 
-/** Renders a leaf component with what the root layout gives it: the gesture root and the dialog and toast hosts. */
-export async function renderWithDialogs(ui: ReactElement) {
-  fakeClock();
-  return render(
+/** What the root layout gives every screen: the gesture root and the dialog and toast hosts. */
+function RootLayoutShell({ children }: { children: ReactNode }) {
+  return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      {ui}
+      {children}
       <DialogHost />
       <ToastHost />
-    </GestureHandlerRootView>,
+    </GestureHandlerRootView>
   );
+}
+
+/**
+ * Renders a leaf component with what the root layout gives it: the gesture
+ * root and the dialog and toast hosts. `rerender` keeps them (a wrapper), so
+ * a rerendered component is updated, not remounted.
+ */
+export async function renderWithDialogs(ui: ReactElement) {
+  fakeClock();
+  return render(ui, { wrapper: RootLayoutShell });
 }
 
 /** Host elements in the rendered tree whose props satisfy `predicate`. */
@@ -172,13 +181,56 @@ export function headerTitles(): string[] {
   return findHosts((_props, node) => node.type === "RNSScreenStackHeaderConfig").map((node) => node.props.title);
 }
 
+/** The long-press gesture of the `HoldDetector` around `element` (a rest-timer control), or null. */
+function holdGesture(element: TestInstance) {
+  // The detector's host wraps the control directly; any further up is another gesture's.
+  const detector = element.parent;
+  if (!detector?.props.handlerTags) return null;
+  // Resolved to the registered gesture, so its `enabled` is honoured.
+  const controller = createGestureController({
+    type: "LongPressGestureHandler",
+    handlerTag: detector.props.handlerTags[0],
+    config: {},
+    detectorCallbacks: { jsEventHandler: detector.props.onGestureHandlerStateChange },
+  } as never);
+  return { controller, handlerTag: detector.props.handlerTags[0] as number };
+}
+
+/** The handler tag of the hold around `element`, or null: a remounted detector gets a new one. */
+export function holdTag(element: TestInstance): number | null {
+  return holdGesture(element)?.handlerTag ?? null;
+}
+
 /**
- * A rest-timer hold as the finger makes it: the long press (recognised, the
- * pulse) and then the release, which is when the hold acts.
+ * Puts a finger on the rest-timer control `element` and keeps it there past
+ * the hold time: its long-press gesture begins and activates, which is when
+ * the hold acts. `lift` then ends it. A control without a hold, or with its
+ * hold off, does nothing.
  */
-export async function holdAndRelease(element: TestInstance): Promise<void> {
-  await fireEvent(element, "longPress");
-  await fireEvent(element, "pressOut");
+export async function startHold(element: TestInstance): Promise<{ lift: () => Promise<void> }> {
+  const gesture = holdGesture(element);
+  if (!gesture) return { lift: async () => {} };
+  await act(async () => {
+    gesture.controller.begin();
+    gesture.controller.activate();
+  });
+  return { lift: () => act(async () => gesture.controller.end()) };
+}
+
+/** A whole rest-timer hold: the finger held past the hold time, then lifted. */
+export async function hold(element: TestInstance): Promise<void> {
+  const { lift } = await startHold(element);
+  await lift();
+}
+
+/** A finger put on `element` that moves away before the hold time: the gesture fails unactivated. */
+export async function abandonHold(element: TestInstance): Promise<void> {
+  const gesture = holdGesture(element);
+  if (!gesture) return;
+  await act(async () => {
+    gesture.controller.begin();
+    gesture.controller.fail();
+  });
 }
 
 /** Long-presses the summary card showing `title`. */

@@ -18,7 +18,8 @@ import {
   findHosts,
   expectDialog,
   goBack,
-  holdAndRelease,
+  hold,
+  startHold,
   pressButton,
   pressDialogButton,
   renderApp,
@@ -140,7 +141,7 @@ describe("gating", () => {
 });
 
 describe("running and ringing", () => {
-  test("UI-TT17 R-TRK-8 R-TRK-9 R-TRK-10: holding the running badge resets the timer: nothing written, the set still editable, another exercise can start, and it pulses once", async () => {
+  test("UI-TT17 R-TRK-8 R-TRK-9 R-TRK-10: holding the running badge resets the timer as soon as the hold is recognised, the finger still down: nothing written, the set still editable, another exercise can start, and it pulses once", async () => {
     const { session } = await tracking();
     await typeWeight(1, "50");
     await fireEvent.press(screen.getAllByLabelText("More reps for set 1")[0]);
@@ -153,9 +154,11 @@ describe("running and ringing", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Resting" }));
     expect(screen.getByLabelText("Resting")).toBeOnTheScreen();
     expect(pulses()).toBe(0);
-    await holdAndRelease(screen.getByRole("button", { name: "Resting" }));
+    const { lift } = await startHold(screen.getByRole("button", { name: "Resting" }));
     expect(pulses()).toBe(1);
     expect(screen.queryByLabelText("Resting")).not.toBeOnTheScreen();
+    await lift();
+    expect(pulses()).toBe(1);
     expect(start(0)).toBeEnabled();
     expect(skip(0)).toBeEnabled();
     expect(screen.getByText("1:00")).toBeOnTheScreen();
@@ -601,7 +604,7 @@ describe("un-recording a finished set", () => {
     return { plan, session };
   }
 
-  const holdBadge = (name: "Done" | "Skipped") => holdAndRelease(screen.getByRole("button", { name }));
+  const holdBadge = (name: "Done" | "Skipped") => hold(screen.getByRole("button", { name }));
 
   test("UI-TT22 R-TRK-8 R-TRK-10 R-SES-RECORD: holding the last skipped set's badge deletes its row and reopens it with its values, on the same set, with one pulse", async () => {
     const { session } = await bench3();
@@ -708,15 +711,19 @@ describe("un-recording a finished set", () => {
 });
 
 describe("holding Skip", () => {
-  const holdSkip = (index = 0) => holdAndRelease(skip(index));
+  const holdSkip = (index = 0) => hold(skip(index));
 
-  test("UI-TT26 R-TRK-8 R-TRK-10: holding Skip stores the set with 0 reps and its shown weight, skipped and read-only, slides on and pulses once", async () => {
+  test("UI-TT26 R-TRK-8 R-TRK-10: holding Skip stores the set with 0 reps and its shown weight as soon as the hold is recognised, skipped and read-only, slides on and pulses once", async () => {
     const { session } = await tracking();
     await typeWeight(1, "50");
     expect(screen.getAllByText("8 reps")[0]).toBeOnTheScreen();
     const log = recordWrites();
-    await holdSkip(0);
+    const { lift } = await startHold(skip(0));
     expect(setWrites(log)).toEqual([{ table: "SessionSet", operation: "INSERT", rowId: 1, changed: [] }]);
+    expect(sessionSets(session)).toEqual([[1, 1, 0, 50]]);
+    expect(pulses()).toBe(1);
+    // Lifting the finger presses nothing, the next set's Skip included.
+    await lift();
     expect(sessionSets(session)).toEqual([[1, 1, 0, 50]]);
     expect(pulses()).toBe(1);
     expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();

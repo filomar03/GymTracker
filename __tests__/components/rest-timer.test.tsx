@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 
 import { RestTimer, type RestTimerProps } from "@/components/rest-timer";
 
-import { findHosts } from "../../test/render";
+import { findHosts, renderWithDialogs as render } from "../../test/render";
+import { fakeClock } from "../../test/time";
 
 const RED = "#e5484d";
 const GREEN = "#30a46c";
@@ -88,15 +89,12 @@ describe("RestTimer", () => {
   });
 
   test("C-T12 R-TRK-9: a running bar is filled to the wall-clock time elapsed, from endsAt, whatever remainingMs the label shows", async () => {
+    // The fake clock (as rendering installs it) stands still, so `now` holds.
+    fakeClock();
     const now = Date.now();
-    jest.spyOn(Date, "now").mockReturnValue(now);
-    try {
-      // Half of a 90 s rest gone by the clock, while the label's tick lags.
-      await render(<RestTimer {...props({ status: "running", remainingMs: 80_000, endsAt: now + 45_000 })} />);
-      expect(fill().width).toBe("50%");
-    } finally {
-      jest.restoreAllMocks();
-    }
+    // Half of a 90 s rest gone by the clock, while the label's tick lags.
+    await render(<RestTimer {...props({ status: "running", remainingMs: 80_000, endsAt: now + 45_000 })} />);
+    expect(fill().width).toBe("50%");
   });
 
   test("C-T05 R-CMP-TIMER: rest 0 shows 0:00", async () => {
