@@ -79,7 +79,7 @@ Tapping a plan card SHALL start tracking that plan: a session for the plan is cr
 - **THEN** a choice to resume, complete, or discard the in-progress session is presented and no new session is started
 
 ### Requirement: Home screen resolves an in-progress session
-While a session is in progress, the home screen and the Progress calendar screen SHALL each show the same compact card titled "Resume", distinct from the plan cards and pinned at the bottom of the screen outside the scrolling content with a clear separation from it, naming the plan being tracked and the time the session was started. The card SHALL be absent when no session is in progress. The card is an addition: it SHALL NOT hide, replace, move, or alter the plan card of the plan being tracked. Tapping the card SHALL open the in-progress session on the tracking screen. Holding the card, or tapping a plan card, SHALL present a choice to resume, complete, or discard the session; resuming SHALL open the session on the tracking screen, completing SHALL end it, and discarding SHALL, after confirmation, remove the session and its recorded data. The choice presented by holding the card SHALL also offer Edit, which opens the session's detail screen; the choice presented by tapping a plan card SHALL NOT. The choice SHALL NOT be presented automatically when the app starts or the screen gains focus.
+While a session is in progress, the home screen and the Progress calendar screen SHALL each show the same compact card titled "Resume", distinct from the plan cards and pinned at the bottom of the screen outside the scrolling content with a clear separation from it, naming the plan being tracked and the time the session was started. The card SHALL be absent when no session is in progress. The card is an addition: it SHALL NOT hide, replace, move, or alter the plan card of the plan being tracked. Tapping the card SHALL open the in-progress session on the tracking screen. Tapping the plan card of the plan being tracked (any version of its chain) SHALL open the in-progress session on the tracking screen directly, on the version it was started on. Holding the card, or tapping the plan card of any other plan, SHALL present a choice to resume, complete, or discard the session; resuming SHALL open the session on the tracking screen, completing SHALL end it, and discarding SHALL, after confirmation, remove the session and its recorded data. The choice presented by holding the card SHALL also offer Edit, which opens the session's detail screen; the choice presented by tapping a plan card SHALL NOT. The choice SHALL NOT be presented automatically when the app starts or the screen gains focus.
 
 #### Scenario: Card shown while a session is in progress
 - **WHEN** a session of plan "Push day" is in progress and the home screen is shown
@@ -110,8 +110,16 @@ While a session is in progress, the home screen and the Progress calendar screen
 - **THEN** the choice to resume, edit, complete, or discard the in-progress session is presented
 
 #### Scenario: Plan-card tap offers no Edit
-- **WHEN** a session is in progress and the user taps a plan card
+- **WHEN** a session of plan "Push day" is in progress and the user taps the card of another plan, "Pull day"
 - **THEN** the choice to resume, complete, or discard the in-progress session is presented, without an Edit option
+
+#### Scenario: Tapping the tracked plan's card resumes
+- **WHEN** a session of plan "Push day" is in progress and the user taps the "Push day" plan card
+- **THEN** the in-progress session is opened on the tracking screen, no choice is presented, and no session is started
+
+#### Scenario: Tracked plan edited during the session
+- **WHEN** plan "Push day" was edited while its session is in progress, so its card shows the new version, and the user taps that card
+- **THEN** the in-progress session is opened on the tracking screen, on the version it was started on, and no choice is presented
 
 #### Scenario: Edit opens the session detail
 - **WHEN** the user holds the "Resume" card and chooses Edit
