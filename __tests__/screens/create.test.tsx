@@ -107,7 +107,7 @@ describe("create screen", () => {
     expect(storedNames()).toEqual(["B", "C", "A"]);
   });
 
-  test.failing("UI-C05 KB-7 R-CREATE-3: a double tap on 'Save plan' creates exactly one plan", async () => {
+  test("UI-C05 R-CREATE-3: a double tap on 'Save plan' creates exactly one plan", async () => {
     await openCreateScreen();
     await fillPlanForm("Push", [formRow()]);
     await doubleTap(screen.getByLabelText("Save plan"));

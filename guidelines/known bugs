@@ -39,12 +39,8 @@ A plan saved with an empty rest field got 0 seconds of rest and no message: `Num
 ## KB-6: Retired
 A finite weight of about 1.8e305 or more reached SQL as Infinity: `roundWeight` multiplied by 1000 and overflowed. Fixed: a weight whose scaled value overflows is returned as it is (it has no decimals left to round). The test harness's own weights invariant had the same overflow and was fixed alike. SS-07 and B-10 are normal tests.
 
-## KB-7: Double tap on Save creates two plans (probable)
-Rules: R-CREATE-3
-Symptom: two presses before the screen unmounts run onSubmit twice.
-Repro: double-tap "Save plan" on the create screen.
-Where: src/components/plan-form.tsx, src/app/workouts/create.tsx, src/app/workouts/edit/[planId].tsx
-Tests: UI-C05 (__tests__/screens/create.test.tsx)
+## KB-7: Retired
+A double tap on Save ran onSubmit twice before the screen unmounted, creating two plans (or, in Edit, modifying an already archived version). Fixed: PlanForm ignores Save once a save has succeeded; a failed save can still be retried. UI-C05 is a normal test, and UI-E11 covers Edit.
 
 ## KB-8: Double tap on Complete leaves twice (probable)
 Rules: R-TRK-14

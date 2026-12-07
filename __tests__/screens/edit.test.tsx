@@ -8,7 +8,9 @@ import { allowNaNBind, snapshotDb, sql } from "../../test/db";
 import { createChain, ex, planInput, trackSession } from "../../test/factories";
 import {
   commitName,
+  doubleTap,
   expectDialog,
+  expectNoDialog,
   fillRow,
   longPressCard,
   numberFields,
@@ -68,6 +70,20 @@ describe("edit screen", () => {
     expect(rows[1]).toMatchObject({ parent_id: id, hidden: 0, title: "Push" });
     expect((await getPlanDetail(id))?.exercises.map((e) => e.rir)).toEqual([2, 1]);
     expect((await getPlanDetail(rows[1].id))?.exercises.map((e) => e.rir)).toEqual([1, 1]);
+    expect(screen).toHavePathname("/workouts");
+  });
+
+  test("UI-E11 R-EDIT-1 R-PLAN-MODIFY: a double tap on 'Save changes' makes one clone, with no error", async () => {
+    const id = await createPlan(PLAN());
+    await openEdit();
+    await fillRow(0, { sets: "4" });
+    await doubleTap(screen.getByLabelText("Save changes"));
+    await settle();
+    expectNoDialog();
+    const rows = planRows();
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({ id, hidden: 1 });
+    expect(rows[1]).toMatchObject({ parent_id: id, hidden: 0 });
     expect(screen).toHavePathname("/workouts");
   });
 

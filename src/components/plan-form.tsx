@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Pressable,
   StyleSheet,
@@ -86,14 +86,18 @@ export function PlanForm({
     setExercises((prev) => prev.filter((_, i) => i !== index));
   }, [isDragging, forgetRow]);
 
+  // Set once a save succeeds: the screen is leaving, and a second press
+  // landing before it unmounts must not save again.
+  const saved = useRef(false);
   const handleSave = useCallback(() => {
+    if (saved.current) return;
     if (exercises.length === 0) {
       // A courtesy check before any service call; the service is the authority.
       showDialog("A plan needs at least one exercise");
       return;
     }
     const input = draftToPlanInput(title, exercises);
-    attempt("Could not save plan", () => onSubmit(input));
+    if (attempt("Could not save plan", () => onSubmit(input))) saved.current = true;
   }, [title, exercises, onSubmit]);
 
   return (
