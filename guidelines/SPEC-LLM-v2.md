@@ -710,11 +710,14 @@ header says `"In progress"`.
   default strength, as strong as a notification, not the soft system
   long-press tick; on iOS a heavy impact. Every rest-timer hold (the
   reset, the skip with 0 reps, the un-record) is recognised after half a
-  second, pulses then while the finger is still down, and takes effect when
-  the finger lifts (or the press is cancelled after the pulse), never under
-  a finger still on the control; a shorter press is a tap. After any hold,
-  the next tap or hold on any control of the screen works as usual.
-  Accessibility actions act at once. Done: full green bar and a check badge labelled `"Done"`.
+  second with the finger still in place, and then pulses and takes effect at
+  once, while the finger is still down. Moving the finger about 10 dp or more,
+  off the control or into a scroll before then abandons the hold, with no
+  pulse; a shorter press is a tap. Lifting the finger after a hold does
+  nothing: no tap, and no press on a control that appeared under it. A
+  recognised hold cannot be undone by moving away. After any hold, the next
+  tap or hold on any control of the screen works as usual. Accessibility
+  actions act at once. Done: full green bar and a check badge labelled `"Done"`.
   Skipped: full green bar and a double-chevron-with-check badge labelled
   `"Skipped"`.
 

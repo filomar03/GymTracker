@@ -8,7 +8,7 @@
 
 - [x] 2.1 Move the un-record and Skip holds to the same gesture (`rest-timer.tsx`, `icon-button.tsx`, with Skip's `hitSlop`), and replace `src/hooks/use-release-hold.ts`. Verify: `npx tsc --noEmit`, `npm run lint`, and no `useReleaseHold` left in `src`.
 - [x] 2.2 Replace `holdAndRelease` in `test/render.tsx` with a helper that drives the control's long-press gesture (as `dragWeight` does for the slider), and update C-T07, C-T08, C-T09, C-T11, C-T13 and the screen tests that hold: the action and the pulse happen at activation, a tap neither pulses nor holds, a disabled or absent hold does nothing, the hourglass badge is not remounted from running to ringing. Update the catalogue entries. Verify: `npm test -- rest-timer tracking` passes.
-- [ ] 2.3 Rewrite the rest-timer hold wording in `guidelines/SPEC-LLM-v2.md`. Verify: it matches the spec delta and `grep -n "finger lifts" guidelines/SPEC-LLM-v2.md` finds nothing about holds.
+- [x] 2.3 Rewrite the rest-timer hold wording in `guidelines/SPEC-LLM-v2.md`. Verify: it matches the spec delta and `grep -n "finger lifts" guidelines/SPEC-LLM-v2.md` finds nothing about holds.
 
 ## 3. Verify
 
