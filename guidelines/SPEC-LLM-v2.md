@@ -134,7 +134,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   of its 10 most recent completed sessions, by start (all of them when it
   has fewer), an even count taking the mean of the two middle durations;
   none when it has none. In-progress sessions and unusable ones (ended
-  before they started) never count, nor take one of the 10 places.
+  before or when they started, e.g. completed after the clock moved back,
+  R-SES-COMPLETE) never count, nor take one of the 10 places.
 - R-PLAN-COLOR: Every plan chain has a colour slot, **never stored**: the
   0-based rank, by id, of its root (the plan with no parent) among all roots
   in the database, hidden ones included. Every version of the chain has its
@@ -186,7 +187,8 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-SES-COMPLETE: Completing first stores, in order, every set not yet
   stored with **0 reps** ("not performed") and a weight given by the caller
   for that set, else its seed (R-SES-SEED), else 0; then it sets the end time
-  to now; all in one transaction. The home completion (R-HOME-7) gives no
+  to now, or to the start time if the clock has moved back before it (a
+  session never ends before it starts); all in one transaction. The home completion (R-HOME-7) gives no
   weights, so those sets get their seeds. Completing a completed session
   changes nothing and keeps its original end time.
 - R-SES-DELETE: Deleting a session removes it with its exercises and sets,

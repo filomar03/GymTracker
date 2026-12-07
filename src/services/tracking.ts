@@ -403,7 +403,9 @@ export type CompletionWeights = (number | undefined)[][];
 /**
  * Complete a session: every set not yet stored is stored, in order, with 0
  * reps ("not performed") and the weight given for it in `weights`, else its
- * history seed, else 0; then `ended_at` is set to now. One transaction.
+ * history seed, else 0; then `ended_at` is set to now, or to the start when
+ * the clock has moved back before it (a session never ends before it
+ * starts). One transaction.
  * Completing a session that is already completed changes nothing and keeps
  * its original end time. Throws, writing nothing, when the session does not
  * exist or a given weight is not a finite number ≥ 0.
@@ -431,7 +433,9 @@ export function completeSession(sessionId: number, weights?: CompletionWeights):
         });
       }
     });
-    updateRow("Session", sessionId, { ended_at: new Date().toISOString() });
+    // A clock moved back since the start must not store an end before it.
+    const now = new Date().toISOString();
+    updateRow("Session", sessionId, { ended_at: now < session.started_at ? session.started_at : now });
   });
 }
 

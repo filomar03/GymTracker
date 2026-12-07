@@ -56,10 +56,12 @@ describe("chain helpers", () => {
     expect(await getPlanSessions(v1)).toEqual([]);
   });
 
-  test("U-13 R-PLAN-ESTIMATE: sessionDurationSeconds is null in progress, unparsable or negative", () => {
+  test("U-13 R-PLAN-ESTIMATE: sessionDurationSeconds is null in progress, unparsable, zero-length or negative", () => {
     const started_at = "2026-10-21T10:00:00.000Z";
     expect(sessionDurationSeconds({ started_at, ended_at: "2026-10-21T10:30:00.000Z" })).toBe(1800);
-    expect(sessionDurationSeconds({ started_at, ended_at: started_at })).toBe(0);
+    // Completing after the clock moved back stores the start as the end (KB-12 fix): no usable duration.
+    expect(sessionDurationSeconds({ started_at, ended_at: started_at })).toBeNull();
+    expect(sessionDurationSeconds({ started_at, ended_at: "2026-10-21T10:00:00.001Z" })).toBe(0.001);
     expect(sessionDurationSeconds({ started_at, ended_at: null })).toBeNull();
     expect(sessionDurationSeconds({ started_at, ended_at: "nonsense" })).toBeNull();
     expect(sessionDurationSeconds({ started_at: "nonsense", ended_at: started_at })).toBeNull();

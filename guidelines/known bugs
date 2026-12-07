@@ -58,12 +58,8 @@ Tests: UI-DY09 (__tests__/screens/day.test.tsx)
 ## KB-11: Retired
 A deep link to the session in progress showed it with Edit and Delete. Fixed by the change edit-in-progress-session: the session screen shows the session in progress only when opened from the Resume card's Edit, and "Session not found" otherwise; UI-SD10 is a normal test.
 
-## KB-12: ended_at can precede started_at when the clock moves back
-Rules: R-SES-COMPLETE, R-DB-TIME
-Symptom: completing after the device clock moved back stores an end before the start, a negative duration.
-Repro: start a session, set the clock back, complete it.
-Where: src/services/tracking.ts, completeSession
-Tests: SS-11 (__tests__/services/tracking-lifecycle.test.ts), ST-14 (__tests__/services/time-locality.test.ts, characterizes the stored data)
+## KB-12: Retired
+Completing a session after the device clock moved back stored an end before the start, a negative duration. Fixed: completeSession stores the later of now and the start, so such a session is zero-length. SS-11 is a normal test; ST-14 keeps covering rows stored that way before the fix; the random sequences now move the clock back too.
 
 ## KB-13: Retired
 A timer expiring during the exit transition after Complete vibrating did not reproduce under Jest, where the screen unmounts at once, so UI-TT13 is a normal test. The device checklist (DV-07) checks it with a real transition.

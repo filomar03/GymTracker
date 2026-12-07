@@ -1,7 +1,7 @@
 /**
  * Seeded random operation sequences (design D8). A failure names the seed, the
  * step and the operation; `TEST_SEEDS=1,2 npx jest random-sequences` reruns seeds.
- * Backward clock moves join the mix once KB-12 is fixed.
+ * The clock moves forward, and now and then back (up to two hours).
  */
 import {
   completeSession,
@@ -141,7 +141,8 @@ const OPERATIONS: Record<keyof typeof WEIGHTS, (random: Random) => unknown> = {
   complete: (random) => completeSession(sessionId(random)),
   deleteSession: (random) => deleteSession(sessionId(random)),
   deferred: (random) => runDeferredHardDelete(planId(random)),
-  clock: (random) => advanceClock((1 + random.int(5 * 24 * 60)) * 60_000),
+  clock: (random) =>
+    advanceClock(random.int(4) === 0 ? -(1 + random.int(120)) * 60_000 : (1 + random.int(5 * 24 * 60)) * 60_000),
 };
 
 async function runSequence(seed: number): Promise<void> {

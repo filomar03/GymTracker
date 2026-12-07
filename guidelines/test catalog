@@ -231,7 +231,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SS-08** `position` follows plan order, not insertion order. *Why:* screens address exercises by displayed index.
 - **SS-09** `setFeedback` with `""`, `"  "`, `"\n"` or `null` stores NULL; text is stored exactly, surrounding spaces included; 10,000 characters are fine. *Why:* R-SES-RECORD's "empty" has one representation.
 - **SS-10** `completeSession` sets `ended_at` = now; completing again (after advancing time) keeps the original; a missing session is rejected. *Why:* R-SES-COMPLETE.
-- **SS-11** Complete after the clock moved back before `started_at`: `ended_at` must not be earlier than `started_at` [KB-12]. *Why:* a negative duration breaks estimates and day cards (R-DB-TIME).
+- **SS-11** Completing after the clock moved back before `started_at` stores the start as `ended_at`, a zero-length session (was KB-12). *Why:* a negative duration breaks estimates and day cards (R-DB-TIME).
 - **SS-12** `getTrackingState`:
   - a missing plan gives null
   - the plan's own in-progress values are overlaid
@@ -321,7 +321,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **ST-11** `getDaySessions`: `2026-02-30` and `2026-13-01` give `[]`; `""`, `2026-1-5` and `2026-10-28T00` throw. *Why:* malformed vs non-existent dates.
 - **ST-12** `getSessionDays` throws for years `-1`, `10000`, `1.5` and `NaN`, and months `0`, `13` and `1.5`; years 0–99 are valid. *Why:* the input contract.
 - **ST-13** December 9999 lists its sessions, in UTC, Los Angeles and Rome (was KB-14). *Why:* its end bound used to serialize as `"+010000-…"`, which sorts before every `"9999-…"` value.
-- **ST-14** A session that ended before it started (clock moved back, with `allowInconsistentDb('ended-before-started')`) has no duration, is ignored by the estimate, and shows on the day card without a duration [with KB-12]. *Why:* stored data from before the fix must still display.
+- **ST-14** A stored session that ended before it started (written directly, as completing could before KB-12 was fixed, with `allowInconsistentDb('ended-before-started')`) has no duration, is ignored by the estimate, and shows on the day card without a duration. *Why:* data stored before the fix must still display.
 - **ST-15** A session whose start is in the future shows on that future day in the calendar (characterization). *Why:* documents clock-skew behaviour.
 - **ST-16** In-progress sessions are excluded from month days and day lists. *Why:* R-PROG-2b.
 - **ST-17** Sessions on 29 Feb 2028 are found. *Why:* leap-day bounds.
@@ -345,10 +345,10 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **SA-03** 6 fixed seeds × 250 weighted random operations:
   - valid and invalid input
   - ids that exist, are archived, or are bogus
-  - random clock advances
+  - random clock moves: forward, and one in four back by up to two hours
   - one time-zone change per run
 
-  After every step the consistency check runs, and a step that threw left the snapshot unchanged. A failure reports seed, step and operation, and `TEST_SEEDS` overrides the seeds. Backward clock moves are excluded until KB-12 is fixed. *Why:* finds combinations nobody thought to write.
+  After every step the consistency check runs, and a step that threw left the snapshot unchanged. A failure reports seed, step and operation, and `TEST_SEEDS` overrides the seeds. *Why:* finds combinations nobody thought to write.
 
 ### 3.12 Layering (SL) — R-LAYER-1, R-LAYER-2
 - **SL-01** Nothing under `src/app/`, `src/components/` or `src/hooks/` imports `@/db/*` (a static scan). *Why:* the services must stay the single seam the async migration replaces.
@@ -434,7 +434,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
   - `getChainIds`: the same root → tail order from any member; `[]` for a missing plan; `[]` for a cycle
   - `getPlanSessions` order with ties by id
   - `countPlanSessions`
-  - `sessionDurationSeconds`: null in progress, unparsable or negative
+  - `sessionDurationSeconds`: null in progress, unparsable, zero-length (an end equal to the start, as a completion after the clock moved back stores) or negative
   - `estimateDurationSeconds`: the median of the 10 most recent completed sessions in input order (30, 40, 300 min → 40; 30, 40, 50, 300 → 45, the mean of the middle pair; 12 sessions whose two oldest are 120 → 30); unusable and in-progress sessions are left out before the window, so they never take a place; null for none or all unusable
 
   *Why:* every service builds on them.
@@ -888,7 +888,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-9 | *Retired:* a double tap on a plan card showed the in-progress dialog over tracking; since `resume-same-plan-directly` the second tap resumes (see KB-18) | — | — | — |
 | KB-10 | Deep link to a one-session day replaces the tabs route (probable) | R-DAY-1/5 | `day/[date].tsx` first-load `replace` | UI-DY09 |
 | KB-11 | Session detail opens an in-progress session by deep link | R-PROG-2b | `getSessionReplay`, session screen | UI-SD10 |
-| KB-12 | `ended_at` can precede `started_at` when the clock moves back | R-SES-COMPLETE, R-DB-TIME | `tracking.ts` `completeSession` | SS-11, ST-14 |
+| KB-12 | *Retired:* `ended_at` could precede `started_at` when the clock moved back; completion now stores the later of now and the start | — | — | — |
 | KB-13 | *Retired:* a timer expiring during the exit transition after Complete did not reproduce under Jest; moved to DV-07 | — | — | — |
 | KB-14 | *Retired:* the December 9999 month query was empty; bounds past year 9999 now sort after every stored instant | — | — | — |
 | KB-15 | *Retired:* reactivating on a corrupt chain bound `undefined`; the empty chain is now checked before reading its tail | — | — | — |

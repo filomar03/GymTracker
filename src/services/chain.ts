@@ -85,12 +85,13 @@ type Timed = Pick<SessionRow, "started_at" | "ended_at">;
 /**
  * Duration of a completed session in seconds
  * (`(ended_at - started_at) / 1000`), or null while it is in progress or when
- * the stored timestamps are unusable (unparsable, or ended before started).
+ * the stored timestamps are unusable: unparsable, or ended before or at the
+ * start (completing after the clock moved back stores the start as the end).
  */
 export function sessionDurationSeconds(session: Timed): number | null {
   if (session.ended_at === null) return null;
   const ms = Date.parse(session.ended_at) - Date.parse(session.started_at);
-  return Number.isFinite(ms) && ms >= 0 ? ms / 1000 : null;
+  return Number.isFinite(ms) && ms > 0 ? ms / 1000 : null;
 }
 
 /** How many of a plan's most recent completed sessions its estimate looks at. */
@@ -101,7 +102,7 @@ export const ESTIMATE_WINDOW = 10;
  * completed sessions in `sessions` (the mean of the middle pair for an even
  * count). `sessions` must be in start order, oldest first, as
  * `getPlanSessions` returns them. In-progress and unusable sessions (ended
- * before they started) are left out before the window is taken, so they never
+ * before or when they started) are left out before the window is taken, so they never
  * take a place. Null when none is completed. Shared by both services
  * (R-PLAN-ESTIMATE).
  */

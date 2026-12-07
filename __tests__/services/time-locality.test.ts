@@ -153,12 +153,14 @@ describe.each(ZONES)("day and month reads in %s", (zone) => {
     await withTimeZone(zone, async () => expect(await getSessionDays(year, 6)).toEqual([]));
   });
 
-  test("ST-14 KB-12 R-PLAN-ESTIMATE: a session that ended before it started has no duration and is ignored by the estimate, but shows on its day", async () => {
+  test("ST-14 R-PLAN-ESTIMATE: a stored session that ended before it started has no duration and is ignored by the estimate, but shows on its day", async () => {
     allowInconsistentDb("ended-before-started");
     await withTimeZone(zone, async () => {
       const plan = await newPlan();
       const start = local(2026, 10, 21);
-      const session = await trackSession(plan, { at: start, end: new Date(Date.parse(start) - 60_000).toISOString() });
+      const session = await trackSession(plan, { at: start });
+      // Stored before KB-12 was fixed: completing no longer writes such an end.
+      sql("UPDATE Session SET ended_at = ? WHERE id = ?", [new Date(Date.parse(start) - 60_000).toISOString(), session]);
       expect(await getEstimatedDuration(plan)).toBeNull();
       expect(await getDaySessions("2026-10-21")).toEqual([
         { id: session, workoutTitle: "P", startedAt: start, durationSeconds: undefined },

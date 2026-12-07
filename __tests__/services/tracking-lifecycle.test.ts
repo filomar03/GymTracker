@@ -401,13 +401,11 @@ describe("session lifecycle", () => {
     await expectRejectedUnchanged(() => completeSession(session, [[weight]]), `Weight must be 0 or more, got ${weight}`);
   });
 
-  test.failing("SS-11 KB-12 R-SES-COMPLETE R-DB-TIME: completing after the clock moved back does not store an end before the start", async () => {
-    allowInconsistentDb("ended-before-started");
+  test("SS-11 R-SES-COMPLETE R-DB-TIME: completing after the clock moved back stores the start as the end, a zero-length session", async () => {
     const { session } = await started();
     at("2026-10-21T09:00:00.000Z");
     await completeSession(session);
-    const { started_at, ended_at } = sessionRow(session);
-    expect(ended_at! >= started_at).toBe(true);
+    expect(sessionRow(session)).toMatchObject({ started_at: NOW, ended_at: NOW });
   });
 });
 
