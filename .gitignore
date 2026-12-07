@@ -55,3 +55,6 @@ modules/*/android/build/
 
 # generated test databases (scripts/make-test-db.py)
 test-data/
+
+/workouts/
+/docs/

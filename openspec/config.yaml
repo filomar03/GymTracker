@@ -4,24 +4,8 @@ schema: spec-driven
 # Add only constraints that should guide OpenSpec artifacts and workflows.
 # Include constraints an agent cannot infer by reading the code.
 # Keep general project documentation and discoverable codebase facts out.
-context: |
-  Sources of truth (read them when relevant to the task, cite rule ids R-...):
-  - guidelines/SPEC-LLM-v2.md: the normative behaviour spec, written for agents.
-    Read it before proposing or designing a change and cite its rule ids (R-...).
-  - guidelines/db_schema: the database schema (tables, columns, relations, in
-    DBML). Read it whenever a change touches data, persistence or queries.
-  - openspec/specs/**: capability specs of implemented, archived changes.
-  Precedence: SPEC-LLM-v2.md wins over openspec/specs/** on any conflict; fix the
-  other document. db_schema is authoritative for data structure.
-  Keep them current: if a change alters product behaviour, you MUST update
-  SPEC-LLM-v2.md in the same change; if it alters the database (tables, columns,
-  relations, constraints), you MUST update guidelines/db_schema too. Add tasks
-  for these updates. (guidelines/db_schema.png is a rendered copy; do not edit.)
-  Legacy, superseded by SPEC-LLM-v2.md: guidelines/SPEC-LLM.md and
-  guidelines/SPEC.md. DO NOT read or update them.
-  Other guidelines/ files (screen_map = route tree, fixme, "future releases",
-  "seeded plans.txt") are reference only; avoid reading them unless strictly
-  necessary for your task.
+# context: |
+#   ...
 
 # Per-artifact rules (optional)
 # Add custom rules for specific artifacts.
