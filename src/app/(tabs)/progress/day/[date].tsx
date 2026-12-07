@@ -50,10 +50,12 @@ export default function DayScreen() {
     attempt("Could not load sessions", () => {
       loaded = getDaySessions(date);
     });
-    // Forward only on the first load (replace keeps this screen out of
-    // the back stack); later refetches that shrink to one stay here.
+    // Forward only on the first load; later refetches that shrink to one
+    // stay here. A push, not a replace: from a deep link, replacing would
+    // swap out the whole tabs route, leaving Back no calendar to land on.
+    // This screen then pops itself on blur, so it stays out of the back stack.
     if (isFirstLoad && loaded.length === 1) {
-      router.replace(sessionRoute(loaded[0]));
+      router.push(sessionRoute(loaded[0]));
     } else {
       setSessions(loaded);
     }

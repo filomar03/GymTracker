@@ -48,12 +48,8 @@ Two presses of "Complete workout" called router.back() twice and popped past the
 ## KB-9: Retired
 A double tap on a plan card showed the in-progress dialog over tracking: the second tap found the session the first had started. Since resume-same-plan-directly a tap on the tracked plan's card resumes instead of asking, so no dialog shows; UI-H08 is a normal test. The second tap still pushes tracking again: see KB-18.
 
-## KB-10: A deep link to a one-session day replaces the tabs (probable)
-Rules: R-DAY-1, R-DAY-5
-Symptom: the day screen's first-load forward uses router.replace, which swaps out the whole tabs route, so Back has no calendar to land on.
-Repro: open /progress/day/<date> by deep link for a day with one session, then go back.
-Where: src/app/(tabs)/progress/day/[date].tsx, load
-Tests: UI-DY09 (__tests__/screens/day.test.tsx)
+## KB-10: Retired
+A deep link to a day with one session forwarded with router.replace, which swapped out the whole tabs route, so Back had no calendar to land on. Fixed: the day screen pushes the session (it already pops itself on blur), and the progress stack anchors the calendar (`unstable_settings.anchor`), so a deep link puts it underneath. UI-DY09 is a normal test.
 
 ## KB-11: Retired
 A deep link to the session in progress showed it with Edit and Delete. Fixed by the change edit-in-progress-session: the session screen shows the session in progress only when opened from the Resume card's Edit, and "Session not found" otherwise; UI-SD10 is a normal test.

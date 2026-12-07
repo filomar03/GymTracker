@@ -188,7 +188,7 @@ describe("the day screen", () => {
     expect(screen.queryByText("Resume")).not.toBeOnTheScreen();
   });
 
-  test.failing("UI-DY09 KB-10 R-DAY-1 R-DAY-5: a deep link to a day with one session opens its detail, and Back lands on the calendar", async () => {
+  test("UI-DY09 R-DAY-1 R-DAY-5: a deep link to a day with one session opens its detail, and Back lands on the calendar", async () => {
     const session = await trackSession(await newPlan(), { at: `${DAY}T08:00:00.000Z` });
     at(NOW);
     await renderApp(`/progress/day/${DAY}`);
