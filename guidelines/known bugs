@@ -42,12 +42,8 @@ A finite weight of about 1.8e305 or more reached SQL as Infinity: `roundWeight` 
 ## KB-7: Retired
 A double tap on Save ran onSubmit twice before the screen unmounted, creating two plans (or, in Edit, modifying an already archived version). Fixed: PlanForm ignores Save once a save has succeeded; a failed save can still be retried. UI-C05 is a normal test, and UI-E11 covers Edit.
 
-## KB-8: Double tap on Complete leaves twice (probable)
-Rules: R-TRK-14
-Symptom: two presses of "Complete workout" call router.back() twice and pop past the screen below.
-Repro: double-tap "Complete workout" with every timer finished.
-Where: src/hooks/use-tracking-session.ts, finish
-Tests: UI-TT12 (__tests__/screens/tracking-timers.test.tsx)
+## KB-8: Retired
+Two presses of "Complete workout" called router.back() twice and popped past the screen below; with sets unrecorded, they queued two "Complete workout?" dialogs, the second left open after leaving. Fixed in useTrackingSession: finish runs once per screen, and Complete is ignored while its confirmation is open (Cancel, back or a backdrop tap release it). UI-TT12 is a normal test, with a second one for the confirmation.
 
 ## KB-9: Retired
 A double tap on a plan card showed the in-progress dialog over tracking: the second tap found the session the first had started. Since resume-same-plan-directly a tap on the tracked plan's card resumes instead of asking, so no dialog shows; UI-H08 is a normal test. The second tap still pushes tracking again: see KB-18.

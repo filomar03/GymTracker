@@ -14,6 +14,8 @@ import { isVolumeArmed, pressVolumeDown } from "../../test/mocks/volume-key";
 import {
   advance,
   doubleTap,
+  expectNoDialog,
+  findHosts,
   expectDialog,
   goBack,
   holdAndRelease,
@@ -434,7 +436,7 @@ describe("Complete", () => {
     expect(screen).toHavePathname("/progress");
   });
 
-  test.failing("UI-TT12 KB-8 R-TRK-14: a double tap on 'Complete workout' leaves the screen exactly once", async () => {
+  test("UI-TT12 R-TRK-14: a double tap on 'Complete workout' leaves the screen exactly once", async () => {
     await trackingFromHome();
     await fireEvent.press(skip(0));
     await fireEvent.press(skip(0));
@@ -446,6 +448,22 @@ describe("Complete", () => {
     await settle();
     // Two pops would go past the tabs' current tab.
     expect(screen).toHavePathname("/progress");
+  });
+
+  test("UI-TT12 R-TRK-14: with sets unrecorded, a double tap on 'Complete workout' asks once; Cancel then lets it ask again", async () => {
+    await trackingFromHome();
+    await doubleTap(screen.getByLabelText("Complete workout"));
+    await settle();
+    expect(findHosts((props) => props.accessibilityRole === "alert")).toHaveLength(1);
+    await expectDialog("Complete workout?");
+    await pressDialogButton("Cancel");
+    expectNoDialog();
+    await fireEvent.press(screen.getByLabelText("Complete workout"));
+    await expectDialog("Complete workout?");
+    await pressDialogButton("Complete");
+    await settle();
+    expectNoDialog();
+    expect(screen).toHavePathname("/workouts");
   });
 
   test("UI-TT13 R-TRK-11 R-TRK-14: a running timer that expires during the exit after Complete does not vibrate", async () => {

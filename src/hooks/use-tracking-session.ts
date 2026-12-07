@@ -2,7 +2,7 @@ import { router, useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Vibration } from "react-native";
 
-import { attempt, showConfirm } from "@/components/dialog";
+import { attempt, showDialog } from "@/components/dialog";
 import {
   completeSession,
   getTrackingState,
@@ -608,9 +608,12 @@ export function useTrackingSession(planId: number) {
     [setFeedbackText, write],
   );
 
+  // Set once the session is completed: the screen is leaving, and a second
+  // press of Complete landing before it unmounts must not pop again.
+  const finishedRef = useRef(false);
   const finish = useCallback(() => {
     const data = loadedRef.current;
-    if (!data) return;
+    if (!data || finishedRef.current) return;
     write("Could not complete workout", () => {
       // Feedback is otherwise written when editing ends, which may not happen
       // when Complete is tapped with the keyboard still open.
@@ -625,25 +628,44 @@ export function useTrackingSession(planId: number) {
       leave();
       timerCache.delete(data.timerKey);
       shownValuesCache.delete(data.timerKey);
+      finishedRef.current = true;
       router.back();
     });
   }, [write, leave]);
 
+  // Set while the "Complete workout?" confirmation is open, so a second press
+  // doesn't queue another one behind it.
+  const confirmingRef = useRef(false);
   const handleComplete = useCallback(() => {
     const data = loadedRef.current;
-    if (!data) return;
+    if (!data || confirmingRef.current) return;
     const unstored = data.state.exercises.flatMap((exercise) => exercise.sets).filter((set) => !set.stored).length;
     if (unstored === 0) {
       finish();
       return;
     }
-    showConfirm(
+    confirmingRef.current = true;
+    showDialog(
       "Complete workout?",
       `${unstored} ${unstored === 1 ? "set hasn't" : "sets haven't"} been recorded. ${
         unstored === 1 ? "It is" : "They are"
       } saved with 0 reps.`,
-      "Complete",
-      finish,
+      [
+        {
+          text: "Cancel",
+          style: "cancel",
+          onPress: () => {
+            confirmingRef.current = false;
+          },
+        },
+        {
+          text: "Complete",
+          onPress: () => {
+            confirmingRef.current = false;
+            finish();
+          },
+        },
+      ],
     );
   }, [finish]);
 
