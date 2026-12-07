@@ -20,12 +20,8 @@ step. New entries take the next free number.
 ## KB-1: Retired
 The service accepted an empty exercise list: createPlan and modifyPlan persisted a plan with no exercises. Fixed by the change enforce-nonempty-plan-in-service: validatePlanInput rejects it with "A plan needs at least one exercise"; SV-05 and SM-11 are normal tests.
 
-## KB-2: Clearing tips in Edit is not saved
-Rules: R-PLAN-MODIFY, R-EDIT-1
-Symptom: the user clears an exercise's tips and saves; the old tips stay, with no message.
-Repro: edit a plan whose exercise has tips, empty the tips field, save, open the view.
-Where: src/utils/plan-draft.ts, draftToPlanInput (`ex.tips.trim() || undefined`; the service reads `undefined` as "keep")
-Tests: UI-E05 (__tests__/screens/edit.test.tsx), B-06 (__tests__/boundary/plan-form-input.test.tsx)
+## KB-2: Retired
+Clearing an exercise's tips in Edit was not saved: blank tips were sent as `undefined`, which the service reads as "keep". Fixed: a row loaded with tips (Edit) sends `null` when blanked, which clears them; a new row's blank tips still send `undefined`, so reusing an exercise by name keeps its shared tips. UI-E05 and B-06 are normal tests.
 
 ## KB-3: Retired
 The stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there.

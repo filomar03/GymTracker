@@ -366,7 +366,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **B-03** `abc`, `2.5` and `-1` in sets, reps or rest are rejected. *Why:* the form sends `NaN` or fractions; the service is the authority.
 - **B-04** `" 3 "`, `"3."` and `"+3"` give 3; `"1e1"` gives 10 and `"0x10"` gives 16 [SG-13]; `"٣"` (Arabic-Indic digit) is rejected. *Why:* `Number()` accepts more than a user would expect.
 - **B-05** The title is sent untrimmed and the service trims it; a whitespace title is rejected. *Why:* trimming in one place only.
-- **B-06** Blank tips are sent as `undefined`, so clearing tips in Edit does not clear them [KB-2]; a *new* exercise with blank tips is stored with NULL tips. *Why:* the two outcomes of the same mapping.
+- **B-06** Clearing tips that a row was loaded with (Edit) clears them (NULL; was KB-2); a *new* exercise with blank tips is stored with NULL tips; a new row reusing an exercise by name with blank tips keeps that exercise's tips. *Why:* blank means "clear" only for tips the user saw; elsewhere it must not wipe shared tips.
 - **B-07** Names are trimmed before submit; a zero-width name passes [SG-8]. *Why:* see SV-12.
 - **B-08** Saving with every row deleted shows "A plan needs at least one exercise", the service's wording, and calls no service. *Why:* the courtesy check of R-CMP-FORM.
 
@@ -711,7 +711,7 @@ Rendered through the real router and services (design D9). Every entry also asse
 - **UI-E02** A title-only save keeps the id; a list change clones and hides the old version; both return back. *Why:* R-PLAN-MODIFY through the UI.
 - **UI-E03** A validation error shows the message and changes nothing. *Why:* R-EDIT-1.
 - **UI-E04** An archived, missing or `abc` id shows "This plan can't be edited" with no form. *Why:* R-EDIT-2.
-- **UI-E05** Clearing an exercise's tips and saving stores NULL, and the view shows no tips [KB-2]. *Why:* the user's edit is silently lost today.
+- **UI-E05** Clearing an exercise's tips and saving stores NULL, and the view shows no tips (was KB-2). *Why:* R-PLAN-MODIFY, R-EDIT-1: the user's edit must not be silently lost.
 - **UI-E06** Editing the tracked plan mid-session (clone): home shows the clone, the Resume card still opens the session on the original, and Complete works. *Why:* SC-01 through the UI.
 - **UI-E07** A tips edit on an exercise shared with another chain shows in that chain's view. *Why:* R-DB-EXERCISE through the UI.
 - **UI-E08** A slider-step-only save keeps the version and stores the step; renaming a row to an existing exercise prefills its step, unless the step was typed. *Why:* R-EDIT-1, R-PLAN-MODIFY through the UI.
@@ -876,7 +876,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | Id | Title | Rules | Where | Tests |
 |---|---|---|---|---|
 | KB-1 | *Retired:* the service accepted an empty exercise list; fixed by `enforce-nonempty-plan-in-service` | — | — | — |
-| KB-2 | Clearing tips in Edit is not saved (blank tips sent as `undefined`) | R-PLAN-MODIFY, R-EDIT-1 | `plan-draft.ts` `draftToPlanInput` | UI-E05, B-06 |
+| KB-2 | *Retired:* clearing tips in Edit was not saved; a blanked row loaded with tips now sends `null` | — | — | — |
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
 | KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |
 | KB-5 | An empty rest field is saved as 0 s | R-PLAN-VALIDATE, R-CREATE-3 | `plan-draft.ts` (`Number("")`) | B-02, UI-C02 |

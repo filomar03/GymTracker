@@ -104,12 +104,18 @@ describe("plan form", () => {
     await expectSaveRejected(formRow(), "A plan needs a title", "   ");
   });
 
-  test.failing("B-06 KB-2 R-PLAN-MODIFY: clearing an exercise's tips in Edit clears them", async () => {
+  test("B-06 R-PLAN-MODIFY: clearing an exercise's tips in Edit clears them", async () => {
     const plan = await createPlan(planInput({ exercises: [ex("Bench", { tips: "elbows in" })] }));
     await renderApp(`/workouts/edit/${plan}`);
     await fireEvent.changeText(screen.getByDisplayValue("elbows in"), "");
     await pressButton("Save changes");
     expect((await getPlanDetail(plan))?.exercises[0].tips).toBeNull();
+  });
+
+  test("B-06 R-PLAN-CREATE: a new row reusing an exercise by name with blank tips keeps that exercise's tips", async () => {
+    await createPlan(planInput({ title: "Old", exercises: [ex("Bench", { tips: "elbows in" })] }));
+    await saveNewPlan(formRow({ name: "Bench", tips: "" }), "New");
+    expect(sql("SELECT tips FROM Exercise WHERE name = 'Bench'")).toEqual([{ tips: "elbows in" }]);
   });
 
   test("B-06 R-PLAN-CREATE: a new exercise with blank tips is stored with NULL tips", async () => {

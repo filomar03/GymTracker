@@ -158,7 +158,7 @@ describe("edit screen", () => {
     expect(screen.queryByPlaceholderText("Plan name")).not.toBeOnTheScreen();
   });
 
-  test.failing("UI-E05 KB-2 R-PLAN-MODIFY R-EDIT-1: clearing an exercise's tips and saving stores NULL, and the view shows no tips", async () => {
+  test("UI-E05 R-PLAN-MODIFY R-EDIT-1: clearing an exercise's tips and saving stores NULL, and the view shows no tips", async () => {
     const id = await createPlan(PLAN());
     await openEdit();
     await fillRow(0, { tips: "" });
