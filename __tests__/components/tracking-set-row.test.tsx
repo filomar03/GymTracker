@@ -1,4 +1,4 @@
-import { act, fireEvent, screen } from "@testing-library/react-native";
+import { act, fireEvent, screen, within } from "@testing-library/react-native";
 import { useState } from "react";
 import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
@@ -264,12 +264,27 @@ describe("TrackingSetRow", () => {
     await drag.end();
   });
 
-  test("C-S10 R-TRK-3: the row shows the exercise's 'RIR <n>' by its reps, in the secondary colour, also when read-only; without a target, none", async () => {
+  test("C-S10 R-TRK-3: the row shows the exercise's 'RIR <n>' directly below its reps, centred between − and +, in the secondary colour, also when read-only; without a target, none", async () => {
+    // The reps text then the RIR label, alone in a centred column that sits
+    // between the − and + buttons.
+    const expectBelowReps = (rir: string) => {
+      const column = screen.getByTestId("reps-column-2");
+      expect(StyleSheet.flatten(column.props.style)).toMatchObject({ alignItems: "center" });
+      expect(within(column).getAllByText(/./).map((t) => t.props.children).flat().join("")).toBe(`8 reps${rir}`);
+      const header = column.parent!;
+      const siblings = header.children.filter((c) => typeof c !== "string");
+      const at = siblings.indexOf(column);
+      expect(at).toBeGreaterThan(0);
+      expect(siblings[at - 1]).toBe(screen.getByLabelText("Fewer reps for set 2"));
+      expect(siblings[at + 1]).toBe(screen.getByLabelText("More reps for set 2"));
+    };
     const view = await renderWithDialogs(<TrackingSetRow {...props({ targetRir: 2 })} />);
     expect(screen.getByText("RIR 2")).toHaveStyle({ color: Colors.light.textSecondary });
+    expectBelowReps("RIR 2");
     await view.unmount();
     await renderWithDialogs(<TrackingSetRow {...props({ targetRir: 0, readOnly: true })} />);
     expect(screen.getByText("RIR 0")).toBeOnTheScreen();
+    expectBelowReps("RIR 0");
     await screen.unmount();
     await renderWithDialogs(<TrackingSetRow {...props()} />);
     expect(screen.queryByText(/^RIR/)).toBeNull();

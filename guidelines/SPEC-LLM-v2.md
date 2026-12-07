@@ -463,9 +463,10 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   at a time** (R-TRK-15), a feedback field below it.
 - R-TRK-3: Reps label starting at the stored reps (the target for a set not
   yet stored) with − / + buttons; minimum 0; a change is kept on screen until
-  the set is completed (R-TRK-10); read-only once it is. Next to them, the
-  exercise's RIR target as `"RIR <n>"` (R-DB-RIR), the same on every set,
-  open or completed; display only, nothing about it is recorded.
+  the set is completed (R-TRK-10); read-only once it is. Directly below the
+  reps, centred on them between the − and + buttons, the exercise's RIR target
+  as `"RIR <n>"` (R-DB-RIR), the same on every set, open or completed; display
+  only, nothing about it is recorded.
 - Weight per set: R-TRK-4/5/6 (§3.4). Rest timers: R-TRK-7/8/10/11/12 (§3.3),
   displayed per R-CMP-TIMER.
 - R-TRK-13 (feedback): shows the session's feedback (prefilled at start);

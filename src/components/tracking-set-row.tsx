@@ -45,7 +45,7 @@ export interface TrackingSetRowProps {
   /** 1-based set index, in the controls' accessibility labels. */
   setIdx: number;
   reps: number;
-  /** The exercise's RIR target, shown as "RIR <n>" by the reps (display only). */
+  /** The exercise's RIR target, shown as "RIR <n>" below the reps (display only). */
   targetRir?: number;
   /** Current weight (0 included). */
   weight: number;
@@ -66,9 +66,10 @@ export interface TrackingSetRowProps {
 
 /**
  * One set of the tracking screen (its number is in the exercise card's
- * header): reps with −/+ (min 0) and the exercise's RIR target, and the
- * weight as a slider (live value while sliding, reported on release). The
- * slider is dragged from anywhere in its row (R-CMP-SLIDER).
+ * header): reps with −/+ (min 0) and the exercise's RIR target directly
+ * below the reps, and the weight as a slider (live value while sliding,
+ * reported on release). The slider is dragged from anywhere in its row
+ * (R-CMP-SLIDER).
  * Tapping the weight label swaps it for a numeric field holding the current
  * weight; submit / blur reports it and returns to the label. Invalid input is
  * ignored. A read-only row shows the same values with every control disabled,
@@ -129,7 +130,14 @@ export function TrackingSetRow({
             disabled={readOnly || reps <= 0}
             onPress={() => onRepsChange(reps - 1)}
           />
-          <ThemedText style={styles.repsLabel}>{reps} reps</ThemedText>
+          <View testID={`reps-column-${setIdx}`} style={styles.repsColumn}>
+            <ThemedText style={styles.repsLabel}>{reps} reps</ThemedText>
+            {targetRir !== undefined && (
+              <ThemedText themeColor="textSecondary" style={styles.rir}>
+                RIR {targetRir}
+              </ThemedText>
+            )}
+          </View>
           <StepButton
             glyph="+"
             label={`More reps for set ${setIdx}`}
@@ -137,11 +145,6 @@ export function TrackingSetRow({
             onPress={() => onRepsChange(reps + 1)}
           />
         </View>
-        {targetRir !== undefined && (
-          <ThemedText themeColor="textSecondary" style={styles.rir}>
-            RIR {targetRir}
-          </ThemedText>
-        )}
       </View>
 
       <View style={styles.weightRow}>
@@ -325,10 +328,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: Spacing.two,
   },
-  // The exercise's target, right of the reps controls; not a control.
+  // The reps text with the exercise's RIR target directly below it, centred
+  // between the − and + buttons, which centre on the two lines together.
+  repsColumn: {
+    alignItems: "center",
+  },
+  // The exercise's target, below the reps; not a control.
   rir: {
     ...Type.label,
-    marginLeft: Spacing.three,
   },
   repsLabel: {
     ...Type.subheading,
