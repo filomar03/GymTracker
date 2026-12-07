@@ -52,7 +52,7 @@ describe("typed weight", () => {
     expect(storedWeight(session)).toBe(1000);
   });
 
-  test.failing("B-10 KB-6 R-DB-WEIGHT: '1e306' must not store Infinity", async () => {
+  test("B-10 R-DB-WEIGHT: '1e306' is stored finite, not Infinity", async () => {
     const session = await trackOneSet();
     await typeWeight(1, "1e306");
     await store();

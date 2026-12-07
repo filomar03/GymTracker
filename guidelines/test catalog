@@ -227,7 +227,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
   - an unknown session
 
   *Why:* every invalid value from any caller.
-- **SS-07** A weight of `1e306` (finite) must be rejected or stored finite; today it is stored as `Infinity` [KB-6]. *Why:* `roundWeight` multiplies by 1000 and overflows, breaking R-DB-WEIGHT.
+- **SS-07** Weights of `1e306` (by `recordSet`) and `Number.MAX_VALUE` (by `updateSet`) are stored finite, exactly as given (was KB-6). *Why:* `roundWeight` multiplied by 1000 and overflowed to `Infinity`, breaking R-DB-WEIGHT.
 - **SS-08** `position` follows plan order, not insertion order. *Why:* screens address exercises by displayed index.
 - **SS-09** `setFeedback` with `""`, `"  "`, `"\n"` or `null` stores NULL; text is stored exactly, surrounding spaces included; 10,000 characters are fine. *Why:* R-SES-RECORD's "empty" has one representation.
 - **SS-10** `completeSession` sets `ended_at` = now; completing again (after advancing time) keeps the original; a missing session is rejected. *Why:* R-SES-COMPLETE.
@@ -372,7 +372,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 
 ### Typed weight on the tracking screen
 - **B-09** `"1,5"` → 1.5, `"62.5"` → 62.5 and `" 0 "` → 0 are shown and, once the timer is skipped, stored. `""`, `"abc"`, `"-1"`, `"1,5,5"` and `"Infinity"` write nothing and restore the label. *Why:* R-TRK-6.
-- **B-10** `"1e3"` stores 1000 [SG-13]; `"1e306"` must not store `Infinity` [KB-6]. *Why:* exponent input reaches the overflow.
+- **B-10** `"1e3"` stores 1000 [SG-13]; `"1e306"` is stored finite, not `Infinity` (was KB-6). *Why:* exponent input reaches the overflow.
 - **B-11** A typed 62.12345 is stored as 62.123, and after leaving and returning the label shows 62.123. *Why:* the screen keeps the unrounded value until it reloads.
 - **B-12** A slider release with float noise (62.50000000001) is stored as 62.5. *Why:* step arithmetic in the slider is not exact.
 
@@ -880,7 +880,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
 | KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |
 | KB-5 | *Retired:* an empty rest field was saved as 0 s; it is now parsed with `parseRequiredNumber` and rejected | — | — | — |
-| KB-6 | A weight ≥ ~1.8e305 is stored as `Infinity` | R-DB-WEIGHT, R-SES-RECORD | `tracking.ts` `roundWeight` | SS-07, B-10 |
+| KB-6 | *Retired:* a weight ≥ ~1.8e305 was stored as `Infinity`; `roundWeight` now leaves a weight it can't scale as it is | — | — | — |
 | KB-7 | Double tap on Save creates two plans (probable) | R-CREATE-3 | `plan-form.tsx`, create/edit screens | UI-C05 |
 | KB-8 | Double tap on Complete leaves twice (probable) | R-TRK-14 | `use-tracking-session.ts` `finish` | UI-TT12 |
 | KB-9 | *Retired:* a double tap on a plan card showed the in-progress dialog over tracking; since `resume-same-plan-directly` the second tap resumes (see KB-18) | — | — | — |

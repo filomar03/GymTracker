@@ -142,17 +142,15 @@ describe("session lifecycle", () => {
     await expectRejectedUnchanged(() => setFeedback(999, 1, "x"), "Session 999 does not exist");
   });
 
-  test.failing("SS-07 KB-6 R-DB-WEIGHT: a weight of 1e306 is rejected by the service or stored finite", async () => {
+  test("SS-07 R-DB-WEIGHT: a weight of 1e306 is stored finite, as given, by updateSet and recordSet", async () => {
     const { session } = await started();
-    let serviceError: Error | undefined;
-    try {
-      await updateSet(session, 1, 1, { weight: 1e306 });
-    } catch (error) {
-      serviceError = error as Error;
-    }
-    // The strict adapter stopping an Infinity bind is the harness catching the bug, not the service rejecting it.
-    expect(serviceError?.message ?? "").not.toMatch(/Strict bind/);
-    expect(Number.isFinite(sessionSets(session)[0][3])).toBe(true);
+    await recordSet(session, 1, 1, 8, 1e306);
+    await recordSet(session, 2, 1, 8, 60);
+    await updateSet(session, 2, 1, { weight: Number.MAX_VALUE });
+    expect(sessionSets(session)).toEqual([
+      [1, 1, 8, 1e306],
+      [2, 1, 8, Number.MAX_VALUE],
+    ]);
   });
 
   test("SS-08 R-SES-RECORD: position follows plan order, not insertion order", async () => {

@@ -195,7 +195,8 @@ const RUNNERS: Record<CheckName, () => string[]> = {
         typeof weight === "number" &&
         Number.isFinite(weight) &&
         weight >= 0 &&
-        Math.round(weight * 1000) / 1000 === weight;
+        // At 3 decimals, as stored; a weight too large to scale has none left.
+        (!Number.isFinite(weight * 1000) || Math.round(weight * 1000) / 1000 === weight);
       return valid ? [] : [`set ${id} holds weight ${String(weight)}`];
     }),
 

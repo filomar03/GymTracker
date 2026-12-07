@@ -36,12 +36,8 @@ Tests: UI-TT07 (__tests__/screens/tracking-timers.test.tsx)
 ## KB-5: Retired
 A plan saved with an empty rest field got 0 seconds of rest and no message: `Number("")` is 0, a valid rest. Fixed: the form parses the rest with `parseRequiredNumber`, so a blank field is NaN and the service rejects it with "needs a rest time of 0 seconds or more". B-02 and UI-C02 are normal tests.
 
-## KB-6: A huge weight is stored as Infinity
-Rules: R-DB-WEIGHT, R-SES-RECORD
-Symptom: a finite weight of about 1.8e305 or more passes validation and reaches SQL as Infinity, and is stored as such on a device. Under the strict-bind adapter it stops at the bind.
-Repro: updateSet(session, 1, 1, { weight: 1e306 }), or type 1e306 as a weight.
-Where: src/services/tracking.ts, roundWeight (multiplies by 1000 and overflows)
-Tests: SS-07 (__tests__/services/tracking-lifecycle.test.ts), B-10 (__tests__/boundary/weight-input.test.tsx)
+## KB-6: Retired
+A finite weight of about 1.8e305 or more reached SQL as Infinity: `roundWeight` multiplied by 1000 and overflowed. Fixed: a weight whose scaled value overflows is returned as it is (it has no decimals left to round). The test harness's own weights invariant had the same overflow and was fixed alike. SS-07 and B-10 are normal tests.
 
 ## KB-7: Double tap on Save creates two plans (probable)
 Rules: R-CREATE-3

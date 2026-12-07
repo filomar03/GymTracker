@@ -60,9 +60,14 @@ export { sliderRange };
 // Weights
 // ---------------------------------------------------------------------------
 
-/** `weight` rounded to the 3 decimals that are stored. */
+/**
+ * `weight` rounded to the 3 decimals that are stored. A weight so large that
+ * scaling it overflows (about 1.8e305 and up) has no decimals left to round,
+ * so it is returned as it is rather than turning into Infinity.
+ */
 function roundWeight(weight: number): number {
-  return Math.round(weight * 1000) / 1000;
+  const scaled = weight * 1000;
+  return Number.isFinite(scaled) ? Math.round(scaled) / 1000 : weight;
 }
 
 // ---------------------------------------------------------------------------
