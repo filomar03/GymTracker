@@ -533,11 +533,11 @@ Un-recording a set by holding its badge SHALL be confirmed by a firm haptic puls
 - **THEN** the phone gives a short vibration as strong as a notification buzz, not a soft key click
 
 ### Requirement: The shown set shows the RIR target
-The tracking screen SHALL show, next to the shown set's reps control, the exercise's RIR target as "RIR <n>" (for example "RIR 2"). It SHALL be the same for every set of the exercise, SHALL be shown whether the set is open or completed, and SHALL be display-only: it has no control and nothing about it is recorded in the session.
+The tracking screen SHALL show, directly below the shown set's number of reps and centred on it, the exercise's RIR target as "RIR <n>" (for example "RIR 2"), not beside the reps buttons. It SHALL be the same for every set of the exercise, SHALL be shown whether the set is open or completed, and SHALL be display-only: it has no control and nothing about it is recorded in the session.
 
 #### Scenario: Target shown by the reps
 - **WHEN** the tracking screen shows set 1 of an exercise whose RIR target is 2
-- **THEN** "RIR 2" is shown next to that set's reps
+- **THEN** "RIR 2" is shown directly below that set's number of reps, between the "−" and "+" buttons
 
 #### Scenario: Same target on every set
 - **WHEN** the user steps from set 1 to set 3 of that exercise
@@ -545,7 +545,7 @@ The tracking screen SHALL show, next to the shown set's reps control, the exerci
 
 #### Scenario: Completed set keeps the target
 - **WHEN** a set has been completed and is read-only
-- **THEN** it still shows "RIR 2" next to its reps
+- **THEN** it still shows "RIR 2" below its number of reps
 
 ### Requirement: The weight slider's track is easy to see
 The weight slider's track SHALL be 6 dp thick with rounded ends. Its filled part SHALL run from the track's start to the centre of the thumb, in the accent colour on an editable set and in the secondary text colour on a read-only set, and the rest of the track SHALL be drawn in a fainter track colour. The thumb's size, its position for a weight and the drag behaviour SHALL be unchanged.
