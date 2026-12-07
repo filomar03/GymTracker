@@ -14,4 +14,5 @@
 
 - [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure. Verify: all three pass.
   - Done 2026-12-07: lint, typecheck and `npm run test:coverage` (1506 tests, `src/utils` at 100%) pass.
-- [ ] 3.2 On the emulator, hold a running badge, Skip and the last finished badge for about 0.6 s: each acts; a 0.3 s press doesn't. `dumpsys vibrator_manager` shows a 60 ms vibration per hold at default amplitude. Update DV-09 with the result, and note the phone check (feel) as pending until the phone is attached. Verify: the DV-09 entry states the observed result.
+- [x] 3.2 On the emulator, hold a running badge, Skip and the last finished badge for about 0.6 s: each acts; a 0.3 s press doesn't. `dumpsys vibrator_manager` shows a 60 ms vibration per hold at default amplitude. Update DV-09 with the result, and note the phone check (feel) as pending until the phone is attached. Verify: the DV-09 entry states the observed result.
+  - Done 2026-12-07 on the emulator, recorded in DV-09: the three 0.6 s holds act with one 60 ms default-amplitude vibration each, 0.3 s presses don't act. The phone check (feel) is pending until the phone is attached.
