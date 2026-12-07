@@ -378,13 +378,15 @@ export function useTrackingSession(planId: number) {
   );
 
   // The app leaving the foreground (e.g. the power button turning the
-  // screen off) ends the alarm.
+  // screen off) ends the alarm. Coming back, timers that ran out meanwhile
+  // finish as done without ringing, before any live tick can ring them.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (next) => {
       if (next !== "active") stopRinging();
+      else if (finishExpired(true)) load();
     });
     return () => sub.remove();
-  }, [stopRinging]);
+  }, [stopRinging, finishExpired, load]);
 
   /** Run a write; if it fails, alert and refetch, so local state matches the DB. */
   const write = useCallback(
@@ -400,7 +402,9 @@ export function useTrackingSession(planId: number) {
     if (!anyRunning) return;
     const id = setInterval(() => {
       setNow(Date.now());
-      if (finishExpired(false)) load();
+      // A tick while the app is in the background (timers may keep running
+      // there) finishes a timer without ringing, as for one that ended away.
+      if (finishExpired(AppState.currentState !== "active")) load();
     }, TICK_MS);
     return () => clearInterval(id);
   }, [anyRunning, finishExpired, load]);

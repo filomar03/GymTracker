@@ -279,8 +279,8 @@ describe("running and ringing", () => {
     expect(log.writes().filter((write) => write.table === "SessionSet").map((write) => write.rowId)).toEqual([1]);
   });
 
-  test.failing("UI-TT07 KB-4 R-TRK-11: a timer that expires while the app is in the background finishes as Done without ringing on return", async () => {
-    await tracking();
+  test("UI-TT07 R-TRK-11: a timer that expires while the app is in the background finishes as Done without ringing on return", async () => {
+    const { session } = await tracking();
     await fireEvent.press(start(0));
     await act(async () => setAppState("background"));
     await advance(120_000);
@@ -291,7 +291,25 @@ describe("running and ringing", () => {
     if (stop) await fireEvent.press(stop);
     expect(rang).toBe(false);
     expect(stop).toBeNull();
+    // Recorded, and the card moved on as for a timer that ended while away (R-TRK-15).
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
+    await previousSet(0);
     expect(screen.getByLabelText("Done")).toBeOnTheScreen();
+  });
+
+  test("UI-TT07 R-TRK-11: with no tick in the background (JS suspended), returning finishes the overdue timer as Done before any tick can ring it", async () => {
+    const { session } = await tracking();
+    await fireEvent.press(start(0));
+    await act(async () => setAppState("background"));
+    // The clock jumps past the end with no interval firing, as on a device that suspends JS.
+    at(new Date(Date.parse(NOW) + 120_000).toISOString());
+    await act(async () => setAppState("active"));
+    expect(sessionSets(session)).toEqual([[1, 1, 8, 0]]);
+    await advance(500);
+    expect(Vibration.vibrate).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Stop alarm")).toBeNull();
+    expect(screen.getByText("Set 2 / 2")).toBeOnTheScreen();
   });
 
   test("UI-TT09 SG-14 R-TRK-7: with rest 0, Rest moves to ringing on the next tick", async () => {

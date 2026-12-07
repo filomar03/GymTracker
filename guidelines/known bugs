@@ -26,12 +26,8 @@ Clearing an exercise's tips in Edit was not saved: blank tips were sent as `unde
 ## KB-3: Retired
 The stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there.
 
-## KB-4: A timer that expires in the background rings on return
-Rules: R-TRK-11
-Symptom: a running timer reaches zero while the app is in the background; on return it rings instead of finishing as done.
-Repro: start a timer, send the app to the background past its end, return to the app.
-Where: src/hooks/use-tracking-session.ts (the AppState listener only ends ringing; the next live tick calls finishExpired(false))
-Tests: UI-TT07 (__tests__/screens/tracking-timers.test.tsx)
+## KB-4: Retired
+A running timer that reached zero while the app was in the background rang on return instead of finishing as done: the AppState listener only ended ringing, and the next live tick rang. Fixed in useTrackingSession: a tick while the app is not active finishes timers silently, and returning to the foreground finishes overdue timers silently before any live tick. UI-TT07 is a normal test, with a second case for JS suspended in the background.
 
 ## KB-5: Retired
 A plan saved with an empty rest field got 0 seconds of rest and no message: `Number("")` is 0, a valid rest. Fixed: the form parses the rest with `parseRequiredNumber`, so a blank field is NaN and the service rejects it with "needs a rest time of 0 seconds or more". B-02 and UI-C02 are normal tests.

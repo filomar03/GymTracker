@@ -762,7 +762,7 @@ Fake timers, plus the AppState, Vibration and volume-key fakes.
 - **UI-TT04** Ringing ends, moving to "Done" and cancelling the vibration, on "Stop", `pressVolumeDown()`, AppState `background`, AppState `inactive` (iOS) or navigating away; the block then moves on to the next set. *Why:* R-TRK-11.
 - **UI-TT05** After leaving the screen, volume-down is no longer armed. *Why:* the capture must not outlive the alarm.
 - **UI-TT06** A timer that expires while the screen is away finishes as "Done" without ringing, and its set is recorded. *Why:* R-TRK-11.
-- **UI-TT07** A timer that expires while the *app* is in the background finishes as "Done" without ringing on return [KB-4]. *Why:* R-TRK-11.
+- **UI-TT07** A timer that expires while the app is in the background finishes as done without ringing on return: its set is stored and the card moves on to the next set (R-TRK-15), Done showing on the set before; with no tick in the background (the clock jumping, as when JS is suspended), returning to the foreground stores it before any tick, with no vibration (was KB-4). *Why:* R-TRK-11: a timer that reached zero while the app was away finishes as done without ringing.
 - **UI-TT08** Timer state survives leaving and returning; it resets after a discard plus a new session that reuses the session id, with the clock advanced between them. *Why:* R-TRK-12 and rowid reuse.
 - **UI-TT09** Rest 0: Rest moves to ringing on the next tick [SG-14]. *Why:* documents a zero-length timer.
 - **UI-TT10** Complete with unrecorded sets asks "Complete workout?" with "1 set hasn't been recorded. It is saved with 0 reps." or "N sets haven't been recorded. They are saved with 0 reps."; Cancel changes nothing; with every set recorded (weights left at 0 included) it ends the session without a prompt. *Why:* R-TRK-14.
@@ -880,7 +880,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-1 | *Retired:* the service accepted an empty exercise list; fixed by `enforce-nonempty-plan-in-service` | — | — | — |
 | KB-2 | *Retired:* clearing tips in Edit was not saved; a blanked row loaded with tips now sends `null` | — | — | — |
 | KB-3 | *Retired:* the stale Resume card after deleting the in-progress session from the day screen. That session is no longer listed there | — | — | — |
-| KB-4 | A timer that expires in the background rings on return | R-TRK-11 | `use-tracking-session.ts` | UI-TT07 |
+| KB-4 | *Retired:* a timer expiring in the background rang on return; background ticks and the return now finish it silently | — | — | — |
 | KB-5 | *Retired:* an empty rest field was saved as 0 s; it is now parsed with `parseRequiredNumber` and rejected | — | — | — |
 | KB-6 | *Retired:* a weight ≥ ~1.8e305 was stored as `Infinity`; `roundWeight` now leaves a weight it can't scale as it is | — | — | — |
 | KB-7 | *Retired:* a double tap on Save created two plans; `PlanForm` now ignores Save once one succeeded | — | — | — |
