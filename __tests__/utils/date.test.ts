@@ -35,6 +35,17 @@ describe("local days", () => {
     await withTimeZone("UTC", () => expect(localDateKey(instant)).toBe("2026-10-28"));
   });
 
+  test("U-44 R-SES-PROGRESS-READS: a bound past year 9999 sorts after every stored instant, and earlier bounds are plain ISO", async () => {
+    await withTimeZone("UTC", () => {
+      const last = "9999-12-31T23:59:59.999Z";
+      for (const range of [localMonthRange(9999, 12), localDayRange(9999, 12, 31)!, localDaysRange(new Date(last), new Date(last))]) {
+        expect(range.end > last).toBe(true);
+        expect(range.end.startsWith("+")).toBe(false);
+      }
+      expect(localMonthRange(9999, 11)).toEqual({ start: "9999-11-01T00:00:00.000Z", end: "9999-12-01T00:00:00.000Z" });
+    });
+  });
+
   test("U-02 R-SES-DAY: localDayRange returns null for a day that does not exist", () => {
     expect(localDayRange(2026, 2, 30)).toBeNull();
     expect(localDayRange(2026, 13, 1)).toBeNull();

@@ -320,7 +320,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **ST-10** A session from 01:30 to 03:30 local on the spring-forward day lasts 1 hour. *Why:* durations use instants, not wall clock.
 - **ST-11** `getDaySessions`: `2026-02-30` and `2026-13-01` give `[]`; `""`, `2026-1-5` and `2026-10-28T00` throw. *Why:* malformed vs non-existent dates.
 - **ST-12** `getSessionDays` throws for years `-1`, `10000`, `1.5` and `NaN`, and months `0`, `13` and `1.5`; years 0–99 are valid. *Why:* the input contract.
-- **ST-13** December 9999 lists its sessions [KB-14]. *Why:* its end bound serializes as `"+010000-…"`, which sorts before every `"9999-…"` value.
+- **ST-13** December 9999 lists its sessions, in UTC, Los Angeles and Rome (was KB-14). *Why:* its end bound used to serialize as `"+010000-…"`, which sorts before every `"9999-…"` value.
 - **ST-14** A session that ended before it started (clock moved back, with `allowInconsistentDb('ended-before-started')`) has no duration, is ignored by the estimate, and shows on the day card without a duration [with KB-12]. *Why:* stored data from before the fix must still display.
 - **ST-15** A session whose start is in the future shows on that future day in the calendar (characterization). *Why:* documents clock-skew behaviour.
 - **ST-16** In-progress sessions are excluded from month days and day lists. *Why:* R-PROG-2b.
@@ -535,6 +535,7 @@ Run as a table over UTC, Europe/Rome, America/Los_Angeles, Asia/Kolkata (+5:30),
 - **U-41** `finalWindowStart(totalMs)`, the bar progress where the red fade starts: 5/6 for 60 s, 0 for 10 s, 5 s and 0. *Why:* R-CMP-TIMER: the fill and badge fade from Accent to Alert over the final countdown.
 - **U-42** `elapsedFraction(endsAt, totalMs, now)`: half way gives 0.5, 15 s left of 90 gives 5/6, past the end 1, before the start (the clock moved back) 0, a rest of 0 gives 1. *Why:* R-TRK-9: the bar follows the wall clock, the time asleep included.
 - **U-43** `planColor(slot)` maps a slot to `PlanPalette`, cycling every 7 (7 → the first, 8 → the second, −1 → the last); the 7 colours are distinct, each at least ΔE 20 (CIE76) from Accent and from every other one, and each has a WCAG contrast of at least 3:1 with the white `OnAccent`. *Why:* R-PLAN-COLOR, R-PROG-2: a future palette tweak can't break readability or distinctness.
+- **U-44** In UTC, the end bound of December 9999, of the day 9999-12-31 and of a days range ending on it sorts after `"9999-12-31T23:59:59.999Z"` and never starts with `+`; November 9999's bounds are plain ISO. *Why:* R-SES-PROGRESS-READS: `toISOString()` past year 9999 gives `"+010000-…"`, which sorts before every stored instant (was KB-14).
 
 ## 6. Components (C)
 
@@ -889,7 +890,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-11 | Session detail opens an in-progress session by deep link | R-PROG-2b | `getSessionReplay`, session screen | UI-SD10 |
 | KB-12 | `ended_at` can precede `started_at` when the clock moves back | R-SES-COMPLETE, R-DB-TIME | `tracking.ts` `completeSession` | SS-11, ST-14 |
 | KB-13 | *Retired:* a timer expiring during the exit transition after Complete did not reproduce under Jest; moved to DV-07 | — | — | — |
-| KB-14 | The December 9999 month query is empty | R-SES-PROGRESS-READS | `date.ts` `localMonthRange` | ST-13 |
+| KB-14 | *Retired:* the December 9999 month query was empty; bounds past year 9999 now sort after every stored instant | — | — | — |
 | KB-15 | *Retired:* reactivating on a corrupt chain bound `undefined`; the empty chain is now checked before reading its tail | — | — | — |
 | KB-16 | *Retired:* a second quick press on a dialog button acted on the next dialog; presses are now bound to their own dialog | — | — | — |
 | KB-18 | *Retired:* a double tap on a plan card opened tracking twice; card taps now wait until home is focused again | — | — | — |

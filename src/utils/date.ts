@@ -18,6 +18,22 @@ export interface UtcRange {
 }
 
 /**
+ * Sorts after every stored instant (`toISOString()` of a year up to 9999,
+ * "9999-12-31T23:59:59.999Z" at most): `~` comes after every digit.
+ */
+const AFTER_LAST_INSTANT = "9999-12-31T23:59:59.999Z~";
+
+/**
+ * `date` as a range bound comparable with stored instants. Past year 9999
+ * `toISOString()` gives "+010000-…", which sorts *before* every "9999-…"
+ * string, so such a bound becomes {@link AFTER_LAST_INSTANT}.
+ */
+function boundOf(date: Date): string {
+  const iso = date.toISOString();
+  return iso.startsWith("+") ? AFTER_LAST_INSTANT : iso;
+}
+
+/**
  * Local midnight of `year`-`month`-`day` (`month` 1-12, overflow rolls over).
  * `setFullYear` keeps years 0-99 as given, unlike `new Date(y, m, d)`.
  */
@@ -38,14 +54,14 @@ export function localDayRange(year: number, month: number, day: number): UtcRang
   if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== day) {
     return null;
   }
-  return { start: start.toISOString(), end: localMidnight(year, month, day + 1).toISOString() };
+  return { start: boundOf(start), end: boundOf(localMidnight(year, month, day + 1)) };
 }
 
 /** UTC bounds of local calendar month `month` (1-12) of `year`. */
 export function localMonthRange(year: number, month: number): UtcRange {
   return {
-    start: localMidnight(year, month, 1).toISOString(),
-    end: localMidnight(year, month + 1, 1).toISOString(),
+    start: boundOf(localMidnight(year, month, 1)),
+    end: boundOf(localMidnight(year, month + 1, 1)),
   };
 }
 
@@ -60,8 +76,8 @@ export function startOfLocalDay(date: Date): Date {
  */
 export function localDaysRange(from: Date, to: Date): UtcRange {
   return {
-    start: startOfLocalDay(from).toISOString(),
-    end: localMidnight(to.getFullYear(), to.getMonth() + 1, to.getDate() + 1).toISOString(),
+    start: boundOf(startOfLocalDay(from)),
+    end: boundOf(localMidnight(to.getFullYear(), to.getMonth() + 1, to.getDate() + 1)),
   };
 }
 

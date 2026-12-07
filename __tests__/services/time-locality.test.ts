@@ -267,11 +267,11 @@ describe("the last month of year 9999", () => {
     return getSessionDays(9999, 12);
   }
 
-  test.failing("ST-13 KB-14 R-SES-PROGRESS-READS: December 9999 lists its sessions in UTC", async () => {
+  test("ST-13 R-SES-PROGRESS-READS: December 9999 lists its sessions in UTC", async () => {
     await withTimeZone("UTC", async () => expect(await decemberSession()).toEqual(["9999-12-15"]));
   });
 
-  test.failing("ST-13 KB-14 R-SES-PROGRESS-READS: December 9999 lists its sessions in Los Angeles", async () => {
+  test("ST-13 R-SES-PROGRESS-READS: December 9999 lists its sessions in Los Angeles", async () => {
     await inLosAngeles(async () => expect(await decemberSession()).toEqual(["9999-12-15"]));
   });
 

@@ -68,12 +68,8 @@ Tests: SS-11 (__tests__/services/tracking-lifecycle.test.ts), ST-14 (__tests__/s
 ## KB-13: Retired
 A timer expiring during the exit transition after Complete vibrating did not reproduce under Jest, where the screen unmounts at once, so UI-TT13 is a normal test. The device checklist (DV-07) checks it with a real transition.
 
-## KB-14: The December 9999 month query is empty
-Rules: R-SES-PROGRESS-READS
-Symptom: getSessionDays(9999, 12) finds nothing, because its end bound serializes as "+010000-…", which sorts before every "9999-…" value.
-Repro: complete a session in December 9999, then read that month.
-Where: src/utils/date.ts, localMonthRange
-Tests: ST-13 (__tests__/services/time-locality.test.ts)
+## KB-14: Retired
+getSessionDays(9999, 12) found nothing: the month's end bound serialized as "+010000-…", which sorts before every "9999-…" value. Fixed: date range bounds past year 9999 become a bound that sorts after every storable instant, for months, days and day ranges alike. ST-13 is a normal test in every zone, and U-44 pins the bounds.
 
 ## KB-15: Retired
 On a chain with a parent cycle, getChainIds returned [] and getRow was called with undefined before the "its chain is corrupt" check. Fixed: reactivatePlan checks for an empty chain before reading its tail, so it fails with "its chain is corrupt" and binds nothing undefined. SR-06 is a normal test.
