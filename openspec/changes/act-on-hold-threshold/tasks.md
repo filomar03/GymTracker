@@ -12,5 +12,5 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure.
-- [ ] 3.2 On the emulator, for all three holds: it acts while the finger is down; lifting presses nothing; the next tap and the next hold work; a drag away or a scroll before half a second does nothing; a short tap on Skip still skips; the session's sets in the device database match. Verify: a new DV entry records the observed results, with the phone and iOS noted as pending.
+- [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`, and report any failure.
+- [x] 3.2 On the emulator, for all three holds: it acts while the finger is down; lifting presses nothing; the next tap and the next hold work; a drag away or a scroll before half a second does nothing; a short tap on Skip still skips; the session's sets in the device database match. Verify: a new DV entry records the observed results, with the phone and iOS noted as pending.
