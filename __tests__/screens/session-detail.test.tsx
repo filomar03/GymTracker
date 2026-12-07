@@ -498,7 +498,7 @@ describe("the session in progress, opened from the Resume card", () => {
     await fireEvent.changeText(screen.getByLabelText("Reps for set 1 of Bench"), "7");
     await pressTab("Graphs");
     expect(screen.getByText("Graphs are available once the session is complete")).toBeOnTheScreen();
-    expect(screen.queryByText("Include other versions")).not.toBeOnTheScreen();
+    expect(screen.queryByText("Exercise match")).not.toBeOnTheScreen();
     expect(screen.queryByText("Period")).not.toBeOnTheScreen();
     expect(graphs()).toHaveLength(0);
     await pressTab("Replay");

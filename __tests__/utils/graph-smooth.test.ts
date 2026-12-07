@@ -25,8 +25,8 @@ describe("seriesPaths smoothing", () => {
   ];
 
   test("U-33: the curve passes through every point, ends included, with cubic segments", () => {
-    const own = xy.map(() => true);
-    const { solid, dotted } = seriesPaths(xy, own);
+    const matches = xy.map(() => true);
+    const { solid, dotted } = seriesPaths(xy, matches);
     expect(dotted).toBe("");
     expect(solid).toContain("C");
     expect(solid).not.toContain("L");

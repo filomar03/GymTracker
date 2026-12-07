@@ -18,6 +18,7 @@ const replay: SessionReplay = {
     {
       exerciseId: 1,
       name: "Bench",
+      settings: { sets: 3, reps: 8, rir: 2, restSecs: 90 },
       feedback: "Felt strong",
       sets: [
         { setIdx: 1, reps: 8, weight: 62.5 },
@@ -25,7 +26,13 @@ const replay: SessionReplay = {
         { setIdx: 3, reps: 5, weight: 62.125 },
       ],
     },
-    { exerciseId: 2, name: "Squat", feedback: null, sets: [{ setIdx: 1, reps: 5, weight: 100 }] },
+    {
+      exerciseId: 2,
+      name: "Squat",
+      settings: { sets: 1, reps: 5, rir: 2, restSecs: 90 },
+      feedback: null,
+      sets: [{ setIdx: 1, reps: 5, weight: 100 }],
+    },
   ],
 };
 

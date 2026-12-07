@@ -206,7 +206,7 @@ function GraphSeries({
   return SERIES.map(({ key, color }) => {
     const d = seriesPaths(
       points.map((p, i) => [x(i), pointY(p, key)]),
-      points.map((p) => p.own),
+      points.map((p) => p.matches),
     );
     return (
       <G key={key}>
@@ -223,7 +223,7 @@ function GraphSeries({
               cx={x(i)}
               cy={pointY(p, key)}
               r={dotR(i)}
-              fill={p.own ? color : theme.background}
+              fill={p.matches ? color : theme.background}
               stroke={color}
               strokeWidth={2}
             />
@@ -303,8 +303,8 @@ function GraphTooltips({ selection: { point, tooltips } }: { selection: Selectio
  * tops out at the next multiple of 5 above the heaviest weight, labelled at its
  * start, half and top; a session's red point is drawn `RED_OFFSET` px high only
  * when it is less than `RED_OFFSET` px from its blue one, so it never hides
- * under blue. On both lines a segment is solid when both its ends are `own`,
- * dotted otherwise. Only the viewed session is drawn as dots, bigger, in their
+ * under blue. On both lines a segment is solid when both its ends `match` the
+ * opened session's exercise settings, dotted otherwise. Only the viewed session is drawn as dots, bigger, in their
  * line's colour; the `selected` session's dots are drawn too.
  *
  * Only the plot area takes touches, by horizontal position alone: a tap

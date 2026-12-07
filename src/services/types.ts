@@ -38,6 +38,18 @@ export interface ExerciseBlock {
 }
 
 /**
+ * An exercise's settings in one plan version: what makes two sessions of it
+ * comparable on the graphs (R-SESS-3's exercise match).
+ */
+export interface ExerciseSettings {
+  sets: number;
+  reps: number;
+  /** RIR target, an integer 0..5. */
+  rir: number;
+  restSecs: number;
+}
+
+/**
  * Input of `createPlan` / `modifyPlan` (additive: the design pins no input
  * shape). The order of `exercises` is the plan order.
  */
@@ -181,6 +193,8 @@ export interface SessionReplayExercise {
    */
   exerciseId: number;
   name: string;
+  /** (additive) The exercise's settings in the plan version the session was tracked on. */
+  settings: ExerciseSettings;
   feedback: string | null;
   /** In set order, exactly as stored. */
   sets: SessionReplaySet[];
@@ -193,8 +207,8 @@ export interface SessionReplayExercise {
 export interface SessionReplay {
   /**
    * (additive) The plan version the session belongs to: chain anchor for
-   * `getExerciseHistory`, and the value graphs compare `planVersionId`
-   * against (solid line = own version). Not in the pinned list.
+   * `getExerciseHistory`, and with `startedAt` how graphs find the opened
+   * session among their points. Not in the pinned list.
    */
   planId: number;
   workoutTitle: string;
@@ -216,13 +230,15 @@ export interface ReplayChanges {
 }
 
 /**
- * One recorded set of an exercise, for the graph tab. The screen draws a solid
- * line for points whose `planVersionId` is the session's own plan version and
- * a dotted line for the rest of the chain.
+ * One recorded set of an exercise, for the graph tab, with the exercise's
+ * settings in the plan version it was recorded on: the graphs compare those
+ * with the opened session's (solid line between matching sessions).
  */
 export interface ExerciseProgressPoint {
   /** The plan version (chain member) that owns the session. */
   planVersionId: number;
+  /** The exercise's settings in that version (of its own plan row, when the plan holds it twice). */
+  settings: ExerciseSettings;
   /** `started_at` of the owning session (ISO-8601; its first 10 characters are the day). */
   date: string;
   setIdx: number;

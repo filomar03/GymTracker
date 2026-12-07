@@ -3,7 +3,7 @@ import { Spacing } from "@/constants/theme";
 import type { ExerciseProgressPoint, SessionReplay } from "@/services/types";
 import { moveItem } from "@/utils/array";
 import { placeTooltips } from "@/utils/graph-layout";
-import { aggregateHistory } from "@/utils/graph-points";
+import { aggregateHistory, entryMessage, matchHistory, sameSettings } from "@/utils/graph-points";
 import { listHeight, measuredHeights, reorderOffsets, slotTops } from "@/utils/reorder";
 import { dateProblem, diff, pickedInstant, toDraft } from "@/utils/replay-draft";
 
@@ -115,30 +115,33 @@ describe("tooltip placement", () => {
 });
 
 describe("aggregateHistory", () => {
-  const point = (planVersionId: number, date: string, weight: number, setIdx = 1, reps = 8): ExerciseProgressPoint => ({
-    planVersionId,
-    date,
-    setIdx,
-    reps,
-    weight,
-  });
+  const REF = { sets: 3, reps: 8, rir: 2, restSecs: 90 };
+  const point = (
+    planVersionId: number,
+    date: string,
+    weight: number,
+    setIdx = 1,
+    reps = 8,
+    settings = REF,
+  ): ExerciseProgressPoint => ({ planVersionId, settings, date, setIdx, reps, weight });
 
-  test("U-16 R-CMP-GRAPH-1: one point per version@start, with a rep-weighted average, the max and the own flag", () => {
+  test("U-16 R-CMP-GRAPH-1: one point per version@start, with a rep-weighted average, the max, the version, the settings and the match", () => {
+    const other = { ...REF, rir: 1 };
     expect(
       aggregateHistory(
         [
-          point(1, "2026-01-01T10:00:00.000Z", 60),
-          point(1, "2026-01-01T10:00:00.000Z", 70, 2),
-          point(1, "2026-01-01T10:00:00.000Z", 80, 3),
+          point(1, "2026-01-01T10:00:00.000Z", 60, 1, 8, other),
+          point(1, "2026-01-01T10:00:00.000Z", 70, 2, 8, other),
+          point(1, "2026-01-01T10:00:00.000Z", 80, 3, 8, other),
           point(2, "2026-01-08T10:00:00.000Z", 90),
         ],
-        2,
+        REF,
       ),
     ).toEqual([
-      { date: "2026-01-01T10:00:00.000Z", average: 70, max: 80, own: false },
-      { date: "2026-01-08T10:00:00.000Z", average: 90, max: 90, own: true },
+      { date: "2026-01-01T10:00:00.000Z", planVersionId: 1, average: 70, max: 80, settings: other, matches: false },
+      { date: "2026-01-08T10:00:00.000Z", planVersionId: 2, average: 90, max: 90, settings: REF, matches: true },
     ]);
-    expect(aggregateHistory([], 1)).toEqual([]);
+    expect(aggregateHistory([], REF)).toEqual([]);
   });
 
   test("U-16 R-CMP-GRAPH-1: the average is weighted by reps", () => {
@@ -148,7 +151,7 @@ describe("aggregateHistory", () => {
         point(1, "2026-01-01T10:00:00.000Z", 100, 2, 10),
         point(1, "2026-01-01T10:00:00.000Z", 120, 3, 2),
       ],
-      1,
+      REF,
     );
     expect(session.average).toBeCloseTo(2240 / 22);
     expect(session.max).toBe(120);
@@ -156,14 +159,14 @@ describe("aggregateHistory", () => {
 
   test("U-16 R-CMP-GRAPH-1: 0 weights count", () => {
     expect(
-      aggregateHistory([point(1, "2026-01-01T10:00:00.000Z", 0), point(1, "2026-01-01T10:00:00.000Z", 10, 2)], 1),
-    ).toEqual([{ date: "2026-01-01T10:00:00.000Z", average: 5, max: 10, own: true }]);
+      aggregateHistory([point(1, "2026-01-01T10:00:00.000Z", 0), point(1, "2026-01-01T10:00:00.000Z", 10, 2)], REF),
+    ).toEqual([{ date: "2026-01-01T10:00:00.000Z", planVersionId: 1, average: 5, max: 10, settings: REF, matches: true }]);
     expect(
       aggregateHistory(
         [point(1, "2026-01-01T10:00:00.000Z", 0, 1, 12), point(1, "2026-01-01T10:00:00.000Z", 20, 2, 4)],
-        1,
+        REF,
       ),
-    ).toEqual([{ date: "2026-01-01T10:00:00.000Z", average: 5, max: 20, own: true }]);
+    ).toEqual([{ date: "2026-01-01T10:00:00.000Z", planVersionId: 1, average: 5, max: 20, settings: REF, matches: true }]);
   });
 
   test("U-16 R-CMP-GRAPH-1: two sessions on one version with an identical start merge (characterization)", () => {
@@ -172,10 +175,50 @@ describe("aggregateHistory", () => {
         point(1, "2026-01-01T10:00:00.000Z", 10),
         point(1, "2026-01-01T10:00:00.000Z", 20),
       ],
-      1,
+      REF,
     );
     expect(merged).toHaveLength(1);
     expect(merged[0].average).toBe(15);
+  });
+
+  test.each([
+    ["sets", { ...REF, sets: 4 }],
+    ["reps", { ...REF, reps: 10 }],
+    ["RIR", { ...REF, rir: 1 }],
+    ["rest", { ...REF, restSecs: 120 }],
+  ])("U-45 R-SESS-3: one differing setting (%s) is no match, and Strict leaves its sets out", (_name, settings) => {
+    expect(sameSettings(settings, REF)).toBe(false);
+    expect(sameSettings({ ...REF }, REF)).toBe(true);
+    const history = [point(1, "2026-01-01T10:00:00.000Z", 50, 1, 8, settings), point(2, "2026-01-08T10:00:00.000Z", 60)];
+    expect(aggregateHistory(history, REF).map((p) => p.matches)).toEqual([false, true]);
+    expect(matchHistory(history, REF, "strict")).toEqual([history[1]]);
+    expect(matchHistory(history, REF, "flexible")).toEqual(history);
+  });
+
+  test("U-45 R-SESS-3: a session mixing settings is one point that does not match, showing the first settings that differ", () => {
+    const fives = { ...REF, reps: 5 };
+    const twelves = { ...REF, reps: 12 };
+    const mixed = [
+      point(1, "2026-01-01T10:00:00.000Z", 100, 1, 8, REF),
+      point(1, "2026-01-01T10:00:00.000Z", 60, 1, 8, fives),
+      point(1, "2026-01-01T10:00:00.000Z", 40, 2, 8, twelves),
+    ];
+    expect(aggregateHistory(mixed, REF)).toEqual([
+      { date: "2026-01-01T10:00:00.000Z", planVersionId: 1, average: 200 / 3, max: 100, settings: fives, matches: false },
+    ]);
+    // Strict keeps only the sets with the reference settings: one matching point.
+    expect(aggregateHistory(matchHistory(mixed, REF, "strict"), REF)).toEqual([
+      { date: "2026-01-01T10:00:00.000Z", planVersionId: 1, average: 100, max: 100, settings: REF, matches: true },
+    ]);
+  });
+
+  test("U-45 R-SESS-3: the entry messages by match", () => {
+    expect(entryMessage(false, 0, "strict")).toBe("No recorded weights yet");
+    expect(entryMessage(false, 0, "flexible")).toBe("No recorded weights yet");
+    expect(entryMessage(true, 0, "strict")).toBe("No recorded weights with these settings in this period");
+    expect(entryMessage(true, 0, "flexible")).toBe("No recorded weights in this period");
+    expect(entryMessage(true, 1, "strict")).toBe("Not enough data");
+    expect(entryMessage(true, 2, "flexible")).toBeNull();
   });
 });
 
@@ -213,13 +256,20 @@ describe("Replay draft", () => {
       {
         exerciseId: 1,
         name: "Bench",
+        settings: { sets: 2, reps: 8, rir: 2, restSecs: 90 },
         feedback: "ok",
         sets: [
           { setIdx: 1, reps: 8, weight: 62.123 },
           { setIdx: 2, reps: 8, weight: 60 },
         ],
       },
-      { exerciseId: 2, name: "Squat", feedback: null, sets: [{ setIdx: 1, reps: 5, weight: 100 }] },
+      {
+        exerciseId: 2,
+        name: "Squat",
+        settings: { sets: 1, reps: 5, rir: 2, restSecs: 90 },
+        feedback: null,
+        sets: [{ setIdx: 1, reps: 5, weight: 100 }],
+      },
     ],
   };
   const editable = () => toDraft(replay);

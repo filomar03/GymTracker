@@ -4,7 +4,7 @@ import { Accent, OnAccent, Radius, Spacing, Type } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
 
-export interface SegmentedProps<T extends number> {
+export interface SegmentedProps<T extends string | number> {
   /** Names the group for accessibility. */
   label: string;
   options: readonly T[];
@@ -18,7 +18,7 @@ export interface SegmentedProps<T extends number> {
  * is a filled accent segment. A radio group, one radio per option; pressing
  * the selected option does nothing.
  */
-export function Segmented<T extends number>({ label, options, value, format, onChange }: SegmentedProps<T>) {
+export function Segmented<T extends string | number>({ label, options, value, format, onChange }: SegmentedProps<T>) {
   const theme = useTheme();
   return (
     <View

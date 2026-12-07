@@ -75,6 +75,11 @@ export interface PlanWithExercises {
 export interface SessionWithSets {
   session: SessionRow;
   exercises: (SessionExerciseRow &
-    Pick<WorkoutExerciseRow, "exercise_id"> &
-    Pick<ExerciseRow, "name"> & { sets: SessionSetRow[] })[];
+    Pick<WorkoutExerciseRow, "exercise_id" | "rir" | "rest_secs"> &
+    Pick<ExerciseRow, "name"> & {
+      /** The plan row's `sets` and `reps`, renamed: `sets` holds the recorded sets. */
+      plan_sets: number;
+      plan_reps: number;
+      sets: SessionSetRow[];
+    })[];
 }

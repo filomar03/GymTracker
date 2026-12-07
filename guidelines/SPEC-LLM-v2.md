@@ -196,7 +196,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
   session is a delete.
 - R-SES-HISTORY: The history of exercise E for plan P contains every
   performed set of E (reps > 0; 0 weights included) in the **completed** sessions of every version of P's
-  chain, oldest first, each tagged with its plan version. Other chains are
+  chain, oldest first, each tagged with its plan version and with E's
+  settings in that version (sets, reps, RIR target and rest, from the set's
+  own plan exercise row). Other chains are
   excluded even when an exercise name matches. An in-progress session
   contributes nothing until completed. The read MAY take a date range, from
   one local calendar day to another, both included: only sets of sessions
@@ -588,15 +590,17 @@ header says `"In progress"`.
   screen and Graphs follow the new start, and the open session stays open.
 - R-SESS-3 (Graphs): for the session in progress, the tab stays (tap and
   swipe as usual) but shows only `"Graphs are available once the session is
-  complete"`: no graph, switch or choice control. Otherwise: one graph per exercise of the session (R-CMP-GRAPH) in a
-  scrollable list, fed by R-SES-HISTORY. Above the list, one `"Include other
-  versions"` switch and, below it, two choice controls apply to every graph:
-  `"Period"` (the budget: `"1 mo"`, `"2 mo"`, `"3 mo"`, `"6 mo"`, `"12 mo"`)
-  and `"Minimum cut"` (`"7 d"`, `"14 d"`, `"30 d"`, `"60 d"`).
+  complete"`: no graph and no choice control. Otherwise: one graph per exercise of the session (R-CMP-GRAPH) in a
+  scrollable list, fed by R-SES-HISTORY. Above the list, three choice
+  controls apply to every graph: `"Exercise match"` (`"Strict"`,
+  `"Flexible"`), `"Period"` (the budget: `"1 mo"`, `"2 mo"`, `"3 mo"`,
+  `"6 mo"`, `"12 mo"`) and `"Minimum cut"` (`"7 d"`, `"14 d"`, `"30 d"`,
+  `"60 d"`).
   - Budget: **6 months whenever the screen opens** (not remembered). It is
     the width of every graph's window.
   - Window, **one per graph**, computed from the opened session and the
-    budget, and not moved by the switch, the minimum cut or any other graph:
+    budget, and not moved by the exercise match, the minimum cut or any
+    other graph:
     exactly the budget wide (calendar months, day of month clamped, e.g.
     31 Aug → 28/29 Feb), it ends on the local day of the exercise's latest
     completed session started after the opened session and at most half the
@@ -608,16 +612,28 @@ header says `"In progress"`.
     only.
   - Minimum cut: **14 days whenever the screen opens** (not remembered). It
     is the shortest pause a graph can cut (R-CMP-GRAPH-11).
-  - Switch: **on whenever the screen opens** (not remembered). Off, each
-    graph plots only the sessions of the session's own plan version (all
-    lines solid, axis and first/last dates from those sessions only).
+  - Exercise match: **Strict whenever the screen opens** (not remembered).
+    An exercise's settings are its sets, reps, RIR target and rest in the
+    plan version a session was tracked on; the reference is the opened
+    session's own plan exercise row (an exercise held twice has two). Strict
+    plots, from every version of the chain, only the sets recorded with all
+    four settings equal to the reference; Flexible plots every session of
+    the exercise in the chain, one point per session from all its sets (a
+    session mixing settings does not match). The plan version itself no
+    longer matters; history never crosses chains.
+  - Settings line, under each exercise's name, also when the card shows a
+    message: `"3 sets · 8 reps · RIR 2 · rest 60 s"` (the words of R-VIEW-1),
+    the opened session's settings while nothing is selected, the selected
+    session's while its tooltips are open, each value that differs from the
+    opened session's in bold accent. A dense graph keeps the opened
+    session's.
   - Entry per exercise, instead of a graph: no sets in the chain at all
-    (R-SES-HAS-HISTORY) → `"No recorded weights yet"`, whatever the switch
-    and the window; otherwise nothing plotted with the switch on → `"No
-    recorded weights in this period"`, with it off → `"No recorded weights on
-    this version in this period"`; exactly one session plotted → `"Not enough
-    data"`. Two or more sessions plotted → the graph.
-  - Changing the budget, the minimum cut or the switch closes every graph's
+    (R-SES-HAS-HISTORY) → `"No recorded weights yet"`, whatever the match
+    and the window; otherwise nothing plotted in Strict → `"No recorded
+    weights with these settings in this period"`, in Flexible → `"No
+    recorded weights in this period"`; exactly one session plotted → `"Not
+    enough data"`. Two or more sessions plotted → the graph.
+  - Changing the budget, the minimum cut or the exercise match closes every graph's
     tooltips, and none of them changes another's value. Tapping the list
     outside every card closes every graph's tooltips.
 - R-SESS-4 (editing): Edit, Save and Cancel are icon actions in the app bar
@@ -780,8 +796,10 @@ header says `"In progress"`.
   whole chain that started inside the graph's window (R-SESS-3) is plotted,
   including sessions newer than the opened one. A graph has at least two
   sessions: with one, its entry shows `"Not enough data"` instead (R-SESS-3).
-- R-CMP-GRAPH-2 (lines): a segment is **solid** only when both its points
-  belong to the opened session's own plan version, otherwise **dotted**.
+- R-CMP-GRAPH-2 (lines): a segment is **solid** only when both its sessions
+  match the opened session's exercise settings (R-SESS-3), whichever plan
+  version they belong to, otherwise **dotted**; so Strict is all solid. A
+  dot of a session that does not match is hollow.
 - R-CMP-GRAPH-3 (axis): the weight axis starts at the **largest multiple of
   5 kg strictly below** the lowest plotted average, never below 0 kg (62 → 60,
   60 → 55, 5, 3 or 0 → 0), which is the baseline; nothing is drawn below it.
@@ -834,7 +852,7 @@ header says `"In progress"`.
   gap wide, with a vertical dotted gray line across the plot area in its
   middle, under the lines; both lines still join the sessions on either
   side (solid/dotted per R-CMP-GRAPH-2). Cuts are computed on the sessions
-  actually plotted (after the window and the switch, R-SESS-3), so three
+  actually plotted (after the window and the exercise match, R-SESS-3), so three
   sessions or fewer never have one, and a dense graph has none.
 - R-CMP-GRAPH-12 (selected date): while a session's tooltips are open, its
   start date is shown in the same format as the first and last date labels

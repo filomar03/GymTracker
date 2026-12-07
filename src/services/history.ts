@@ -103,8 +103,9 @@ export function lastFeedbackIn(chainIds: number[], exerciseId: number): string |
 /**
  * Every performed set (reps > 0) of `exerciseId` across the whole chain of
  * `planId` (any version, matched by `exercise_id`), oldest session first, 0
- * weights included. Each point carries the plan version that owns it so the graph can
- * draw the plan's own version solid and the rest of the chain dotted. Only
+ * weights included. Each point carries the plan version that owns it and the
+ * exercise's settings in that version (from the set's own plan row), so the
+ * graphs can match sessions by settings. Only
  * completed sessions contribute: a session in progress appears once completed.
  * With `range`, only sessions that started inside `[start, end)` contribute
  * (e.g. `localDaysRange` for whole local days); without it, the whole chain.
@@ -120,13 +121,18 @@ export function getExerciseHistory(
   // Text bounds compare as instants: the only writer of `started_at`
   // (`startSession`) stores `toISOString()`, and no seed path writes sessions.
   const inRange = range ? " AND s.started_at >= ? AND s.started_at < ?" : "";
-  return all<ExerciseProgressPoint>(
+  const rows = all<Omit<ExerciseProgressPoint, "settings"> & { planSets: number; planReps: number; rir: number; restSecs: number }>(
     `SELECT s.workout_id AS planVersionId, s.started_at AS date,
-            ss.set_idx AS setIdx, ss.reps, ss.weight
+            ss.set_idx AS setIdx, ss.reps, ss.weight,
+            we.sets AS planSets, we.reps AS planReps, we.rir, we.rest_secs AS restSecs
      ${from}${inRange}
      ORDER BY s.started_at ASC, s.id ASC, ss.set_idx ASC, ss.id ASC`,
     range ? [...params, range.start, range.end] : params,
   );
+  return rows.map(({ planSets, planReps, rir, restSecs, ...point }) => ({
+    ...point,
+    settings: { sets: planSets, reps: planReps, rir, restSecs },
+  }));
 }
 
 /**

@@ -669,6 +669,7 @@ export function getSessionReplay(sessionId: number): SessionReplay | null {
     exercises: found.exercises.map((exercise) => ({
       exerciseId: exercise.exercise_id,
       name: exercise.name,
+      settings: { sets: exercise.plan_sets, reps: exercise.plan_reps, rir: exercise.rir, restSecs: exercise.rest_secs },
       feedback: exercise.feedback,
       sets: exercise.sets.map((set) => ({ setIdx: set.set_idx, reps: set.reps, weight: set.weight })),
     })),

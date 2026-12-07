@@ -66,7 +66,7 @@ export function getSessionWithSets(sessionId: number): SessionWithSets | null {
   const session = getRow("Session", sessionId);
   if (!session) return null;
   const rows = all<Omit<SessionWithSets["exercises"][number], "sets">>(
-    `SELECT se.*, we.exercise_id, e.name
+    `SELECT se.*, we.exercise_id, we.sets AS plan_sets, we.reps AS plan_reps, we.rir, we.rest_secs, e.name
      FROM SessionExercise se
      JOIN WorkoutExercise we ON we.id = se.wk_ex_id
      JOIN Exercise e ON e.id = we.exercise_id

@@ -119,15 +119,15 @@ function slopes(xy: [number, number][]): number[] {
 /**
  * Path data of one series through `xy` (oldest first), drawn as a smooth
  * monotone curve through every point: `solid` holds the segments whose two
- * ends are `own`, `dotted` the others, and consecutive segments of the same
- * kind share one subpath. Either may be empty.
+ * ends `match` the opened session's settings, `dotted` the others, and
+ * consecutive segments of the same kind share one subpath. Either may be empty.
  */
-export function seriesPaths(xy: [number, number][], own: boolean[]) {
+export function seriesPaths(xy: [number, number][], matches: boolean[]) {
   const d = { solid: "", dotted: "" };
   const m = slopes(xy);
   let last: keyof typeof d | null = null;
   for (let i = 1; i < xy.length; i++) {
-    const kind = own[i - 1] && own[i] ? "solid" : "dotted";
+    const kind = matches[i - 1] && matches[i] ? "solid" : "dotted";
     const [[x0, y0], [x1, y1]] = [xy[i - 1], xy[i]];
     const third = (x1 - x0) / 3;
     if (kind !== last) d[kind] += `M${x0},${y0}`;

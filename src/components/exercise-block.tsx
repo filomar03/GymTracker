@@ -4,9 +4,7 @@ import { Spacing, Type, Radius } from "@/constants/theme";
 import { ThemedText } from "@/components/themed-text";
 import { ThemedView } from "@/components/themed-view";
 import type { ExerciseBlock as ExerciseBlockData } from "@/services/types";
-
-/** "1 set", "3 sets". */
-const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
+import { settingsText } from "@/utils/exercise-wording";
 
 export interface ExerciseBlockProps {
   exercise: ExerciseBlockData;
@@ -17,7 +15,7 @@ export interface ExerciseBlockProps {
  * "3 sets · 8 reps · RIR 2 · rest 60 s" (singular for one). Holds no state.
  */
 export function ExerciseBlock({ exercise }: ExerciseBlockProps) {
-  const { name, tips, sets, reps, restSecs, rir } = exercise;
+  const { name, tips } = exercise;
   return (
     <ThemedView type="backgroundElement" style={styles.card}>
       <ThemedText style={styles.name}>{name}</ThemedText>
@@ -27,7 +25,7 @@ export function ExerciseBlock({ exercise }: ExerciseBlockProps) {
         </ThemedText>
       ) : null}
       <ThemedText style={styles.prescription}>
-        {`${count(sets, "set")} · ${count(reps, "rep")} · RIR ${rir} · rest ${restSecs} s`}
+        {settingsText(exercise)}
       </ThemedText>
     </ThemedView>
   );

@@ -128,8 +128,4 @@ export const Size = {
   planMark: 16,
   /** Small round step buttons (reps −/+, set arrows). */
   stepButton: 36,
-  /** The toggle's track and thumb. */
-  toggleWidth: 48,
-  toggleHeight: 28,
-  toggleThumb: 22,
 } as const;

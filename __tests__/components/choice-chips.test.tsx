@@ -35,4 +35,21 @@ describe("ChoiceChips", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "6 mo" }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  test("C-M06 R-SESS-3: string options, as \"Exercise match\" uses them", async () => {
+    const onChange = jest.fn();
+    await render(
+      <ChoiceChips
+        label="Exercise match"
+        options={["strict", "flexible"]}
+        value="flexible"
+        format={(option) => option.toUpperCase()}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByLabelText("Exercise match")).toHaveProp("accessibilityRole", "radiogroup");
+    expect(screen.getByRole("radio", { name: "FLEXIBLE" })).toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "STRICT" }));
+    expect(onChange).toHaveBeenCalledWith("strict");
+  });
 });

@@ -1,6 +1,9 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import type { TestInstance } from "test-renderer";
 
 import { GraphsView } from "@/components/graphs-view";
+import { Accent } from "@/constants/theme";
 import { getSessionReplay } from "@/services/tracking";
 import { createPlan, modifyPlan } from "@/services/workout";
 
@@ -10,9 +13,13 @@ import {
   edgeLabels,
   graphs,
   layoutGraphs,
+  dots,
   plottedCount,
+  seriesPaths,
+  RED,
   tapPlot,
   tooltips,
+  tooltipValues,
 } from "../../test/graph";
 import { findHosts, renderWithDialogs } from "../../test/render";
 import { at } from "../../test/time";
@@ -31,12 +38,26 @@ const pressChip = async (name: string) => {
   await fireEvent.press(chip(name));
   await layoutGraphs();
 };
-const toggle = () => screen.getByRole("switch", { name: "Include other versions" });
-/** Presses the toggle if it is not already `on`, as a user would. */
-const setSwitch = async (on: boolean) => {
-  if (toggle().props.accessibilityState?.checked !== on) await fireEvent.press(toggle());
+/** Selects an exercise match, as a user would (pressing the selected one does nothing). */
+const setMatch = async (name: "Strict" | "Flexible") => {
+  await fireEvent.press(chip(name));
   await layoutGraphs();
 };
+
+/** The settings line of each card, as read, and the parts drawn highlighted. */
+const settingsLines = () => screen.getAllByTestId("graph-settings").map((line) => textOf(line));
+const highlighted = (index = 0) =>
+  descendants(screen.getAllByTestId("graph-settings")[index])
+    .filter((node) => StyleSheet.flatten(node.props.style)?.color === Accent)
+    .map((node) => textOf(node));
+
+function descendants(node: TestInstance): TestInstance[] {
+  return node.children.flatMap((child) => (typeof child === "string" ? [] : [child, ...descendants(child)]));
+}
+
+function textOf(node: TestInstance): string {
+  return node.children.map((child) => (typeof child === "string" ? child : textOf(child))).join("");
+}
 
 const iso = (date: string, hour = 10) => `${date}T${String(hour).padStart(2, "0")}:00:00.000Z`;
 
@@ -59,7 +80,8 @@ describe("the list of graphs", () => {
   });
 });
 
-describe("Include other versions", () => {
+describe("Exercise match", () => {
+  /** Bench at 8 reps on v1 (1 and 8 Jan), then at 10 reps on v2 (15 and 22 Jan); the 15 Jan session is opened. */
   async function twoVersions() {
     const v1 = await createPlan(plan("Bench"));
     await sessionsOn(v1, ["2026-01-01", "2026-01-08"]);
@@ -68,42 +90,157 @@ describe("Include other versions", () => {
     return { opened, start: iso("2026-01-15") };
   }
 
-  test("C-GV02 R-SESS-3: the switch is on at mount and plots the whole chain", async () => {
+  test("C-GV02 R-SESS-3: it offers Strict and Flexible with Strict selected, and a remount goes back to Strict", async () => {
     const { opened, start } = await twoVersions();
     await renderGraphs(opened, start);
-    expect(toggle()).toBeChecked();
-    expect(plottedCount(graphs()[0])).toBe(4);
+    expect(screen.getByLabelText("Exercise match")).toHaveProp("accessibilityRole", "radiogroup");
+    expect(chip("Strict")).toBeChecked();
+    expect(chip("Flexible")).not.toBeChecked();
+    await setMatch("Flexible");
+    expect(chip("Flexible")).toBeChecked();
+    await cleanup();
+    await renderGraphs(opened, start);
+    expect(chip("Strict")).toBeChecked();
+    expect(screen.queryByRole("switch")).not.toBeOnTheScreen();
   });
 
-  test("C-GV02 R-SESS-3: off plots only the own version", async () => {
+  test("C-GV02 R-SESS-3: Strict plots only the sessions with the opened session's settings, Flexible the whole chain", async () => {
     const { opened, start } = await twoVersions();
     await renderGraphs(opened, start);
-    await setSwitch(false);
     expect(plottedCount(graphs()[0])).toBe(2);
-    await setSwitch(true);
+    await setMatch("Flexible");
     expect(plottedCount(graphs()[0])).toBe(4);
+    await setMatch("Strict");
+    expect(plottedCount(graphs()[0])).toBe(2);
   });
 
-  test("C-GV02 R-SESS-3: 'No recorded weights on this version in this period' with the switch off and only other versions in the window", async () => {
+  test("C-GV02 R-SESS-3: 'No recorded weights with these settings in this period' in Strict with only other settings in the window", async () => {
     const v1 = await createPlan(plan("Bench"));
     const [opened] = await sessionsOn(v1, ["2025-10-01"]);
     const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench", 10)] }));
     await sessionsOn(v2, ["2026-05-01", "2026-06-01"]);
     // The URL's start decides the window (SG-9), so this graph's window holds none of v1's sessions.
     await renderGraphs(opened, iso("2026-06-02"));
-    expect(plottedCount(graphs()[0])).toBe(2);
-    await setSwitch(false);
-    expect(screen.getByText("No recorded weights on this version in this period")).toBeOnTheScreen();
+    expect(screen.getByText("No recorded weights with these settings in this period")).toBeOnTheScreen();
     expect(graphs()).toEqual([]);
+    await setMatch("Flexible");
+    expect(plottedCount(graphs()[0])).toBe(2);
   });
 
-  test("C-GV02 R-SES-HAS-HISTORY: 'No recorded weights yet' when the chain has no sets of the exercise", async () => {
+  test("C-GV02 R-SES-HAS-HISTORY: 'No recorded weights yet' in either mode when the chain has no sets of the exercise", async () => {
     const id = await createPlan(plan("Bench"));
     const session = await trackSession(id, { at: iso("2026-01-01"), end: null });
     await renderGraphs(session, iso("2026-01-01"));
     expect(screen.getByText("No recorded weights yet")).toBeOnTheScreen();
-    await setSwitch(false);
+    await setMatch("Flexible");
     expect(screen.getByText("No recorded weights yet")).toBeOnTheScreen();
+  });
+
+  test("C-GV08 R-SESS-3 R-CMP-GRAPH-2: an exercise left unchanged by an edit keeps both versions' sessions in Strict, joined by solid lines", async () => {
+    const v1 = await createPlan(plan("Bench", "Row"));
+    await sessionsOn(v1, ["2026-01-01", "2026-01-08"]);
+    const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench"), ONE_SET("Row", 12)] }));
+    const [opened] = await sessionsOn(v2, ["2026-01-15", "2026-01-22"]);
+    await renderGraphs(opened, iso("2026-01-15"));
+    const [bench, row] = graphs();
+    expect(plottedCount(bench)).toBe(4);
+    expect(seriesPaths(RED, bench).dotted).toEqual([]);
+    expect(plottedCount(row)).toBe(2);
+  });
+
+  test("C-GV08 R-SESS-3 R-CMP-GRAPH-2: an older RIR leaves those sessions out in Strict; Flexible plots them, joined by dotted lines", async () => {
+    const v1 = await createPlan(planInput({ title: "P", exercises: [ex("Bench", { sets: 1, rir: 2 })] }));
+    await sessionsOn(v1, ["2026-01-01", "2026-01-08"]);
+    const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ex("Bench", { sets: 1, rir: 1 })] }));
+    const [opened] = await sessionsOn(v2, ["2026-01-15", "2026-01-22"]);
+    await renderGraphs(opened, iso("2026-01-15"));
+    expect(plottedCount(graphs()[0])).toBe(2);
+    expect(seriesPaths(RED).dotted).toEqual([]);
+    await setMatch("Flexible");
+    expect(plottedCount(graphs()[0])).toBe(4);
+    const { solid, dotted } = seriesPaths(RED);
+    expect(dotted.flat()).toHaveLength(3);
+    expect(solid.flat()).toHaveLength(2);
+  });
+
+  test("C-GV08 R-SESS-3: an exercise held twice plots only its own sets per graph in Strict, and one non-matching point per session in Flexible", async () => {
+    const id = await createPlan(planInput({ title: "P", exercises: [ex("Bench", { sets: 1, reps: 5 }), ex("Bench", { sets: 1, reps: 12 })] }));
+    let opened = 0;
+    for (const [i, date] of ["2026-01-01", "2026-01-08"].entries()) {
+      opened = await trackSession(id, { at: iso(date), sets: [[100 + i], [60 + i]] });
+    }
+    await renderGraphs(opened, iso("2026-01-08"));
+    await tapPlot(400, 0);
+    await tapPlot(400, 1);
+    expect(tooltipValues(graphs()[0])).toEqual(["101 kg", "101 kg"]);
+    expect(tooltipValues(graphs()[1])).toEqual(["61 kg", "61 kg"]);
+    await setMatch("Flexible");
+    for (const graph of graphs()) {
+      expect(plottedCount(graph)).toBe(2);
+      expect(seriesPaths(RED, graph).solid).toEqual([]);
+      // The opened session's dots are hollow: it does not match either block's settings.
+      expect(dots(graph).every((circle) => circle.props.fill !== RED && circle.props.fill !== Accent)).toBe(true);
+    }
+    await tapPlot(400, 0);
+    // Both blocks' sets, weighted by their reps: (101 × 5 + 61 × 12) / 17.
+    expect(tooltipValues(graphs()[0])).toEqual(["101 kg", "72.765 kg"]);
+  });
+});
+
+describe("the settings line", () => {
+  /** Bench at 8 reps on v1 (1 and 8 Jan), then at 10 on v2 (15 and 22 Jan), Row unchanged; the 22 Jan session is opened. */
+  async function twoVersions() {
+    const v1 = await createPlan(plan("Bench", "Row"));
+    await sessionsOn(v1, ["2026-01-01", "2026-01-08"]);
+    const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench", 10), ONE_SET("Row")] }));
+    const [, opened] = await sessionsOn(v2, ["2026-01-15", "2026-01-22"]);
+    return { opened, start: iso("2026-01-22") };
+  }
+
+  test("C-GV09 R-SESS-3: at rest each card shows the opened session's settings for its exercise, nothing highlighted", async () => {
+    const { opened, start } = await twoVersions();
+    await renderGraphs(opened, start);
+    expect(settingsLines()).toEqual(["1 set · 10 reps · RIR 2 · rest 90 s", "1 set · 8 reps · RIR 2 · rest 90 s"]);
+    expect(highlighted(0)).toEqual([]);
+    expect(highlighted(1)).toEqual([]);
+  });
+
+  test("C-GV09 R-SESS-3: selecting a session with 8 reps shows '8 reps' highlighted and the rest plain; closing goes back", async () => {
+    const { opened, start } = await twoVersions();
+    await renderGraphs(opened, start);
+    await setMatch("Flexible");
+    await tapPlot(0, 0);
+    expect(settingsLines()[0]).toBe("1 set · 8 reps · RIR 2 · rest 90 s");
+    expect(highlighted(0)).toEqual(["8 reps"]);
+    const differs = screen.getByText("8 reps");
+    expect(StyleSheet.flatten(differs.props.style)).toMatchObject({ color: Accent, fontWeight: "700" });
+    await tapPlot(400, 0);
+    expect(settingsLines()[0]).toBe("1 set · 10 reps · RIR 2 · rest 90 s");
+    expect(highlighted(0)).toEqual([]);
+    await tapPlot(400, 0);
+    expect(settingsLines()[0]).toBe("1 set · 10 reps · RIR 2 · rest 90 s");
+  });
+
+  test("C-GV09 R-SESS-3: it shows when the card has a message instead of a graph", async () => {
+    const id = await createPlan(plan("Bench"));
+    const [opened] = await sessionsOn(id, ["2026-01-01"]);
+    await renderGraphs(opened, iso("2026-01-01"));
+    expect(screen.getByText("Not enough data")).toBeOnTheScreen();
+    expect(settingsLines()).toEqual(["1 set · 8 reps · RIR 2 · rest 90 s"]);
+  });
+
+  test("C-GV09 R-SESS-3 R-CMP-GRAPH-13: a dense graph keeps the opened session's settings", async () => {
+    const v1 = await createPlan(plan("Bench"));
+    const days = Array.from({ length: 41 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + i, 10)).toISOString().slice(0, 10));
+    await sessionsOn(v1, days.slice(0, 40));
+    const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench", 10)] }));
+    const [opened] = await sessionsOn(v2, days.slice(40));
+    await renderGraphs(opened, iso(days[40]));
+    await setMatch("Flexible");
+    expect(plottedCount(graphs()[0])).toBe(41);
+    await fireEvent.press(screen.getByText("Bench"));
+    expect(settingsLines()).toEqual(["1 set · 10 reps · RIR 2 · rest 90 s"]);
+    expect(highlighted(0)).toEqual([]);
   });
 });
 
@@ -136,9 +273,9 @@ describe("tooltips across graphs", () => {
     expect(openCounts()).toEqual([0, 0]);
   });
 
-  test("C-GV04 R-SESS-3: toggling the switch closes every graph's tooltips", async () => {
+  test("C-GV04 R-SESS-3: changing the exercise match closes every graph's tooltips", async () => {
     await twoGraphs();
-    await setSwitch(false);
+    await setMatch("Flexible");
     expect(openCounts()).toEqual([0, 0]);
   });
 });
@@ -152,7 +289,8 @@ describe("Period", () => {
     await renderGraphs(opened, iso(OPENED));
     const chips = screen.getAllByRole("radio").map((node) => node.props.accessibilityState.checked);
     expect(screen.getByLabelText("Period")).toHaveProp("accessibilityRole", "radiogroup");
-    expect(chips.slice(0, 5)).toEqual([false, false, false, true, false]);
+    // After the two "Exercise match" radios.
+    expect(chips.slice(2, 7)).toEqual([false, false, false, true, false]);
     for (const name of ["1 mo", "2 mo", "3 mo", "6 mo", "12 mo"]) expect(chip(name)).toBeOnTheScreen();
     await pressChip("1 mo");
     expect(chip("1 mo")).toBeChecked();
@@ -192,24 +330,26 @@ describe("Period", () => {
     const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench", 10)] }));
     await sessionsOn(v2, ["2026-10-10"]);
     await renderGraphs(ids[1], iso(OPENED));
+    // Bench's 10 Oct session has other settings: Flexible plots it.
+    await setMatch("Flexible");
     const [bench, row] = graphs();
     expect(edgeLabels(bench)).toEqual(["15 Jul", "10 Oct"]);
     expect(edgeLabels(row)).toEqual(["1 Feb", "15 Jul"]);
   });
 
-  test("C-GV05 R-SESS-3: the switch and the minimum cut do not move a window", async () => {
+  test("C-GV05 R-SESS-3: the exercise match and the minimum cut do not move a window", async () => {
     const v1 = await createPlan(plan("Bench"));
     const ids = await sessionsOn(v1, ["2026-04-09", "2026-04-10", OPENED]);
     const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ONE_SET("Bench", 10)] }));
     await sessionsOn(v2, ["2026-10-10"]);
     await renderGraphs(ids[2], iso(OPENED));
-    expect(edgeLabels()).toEqual(["10 Apr", "10 Oct"]);
-    await setSwitch(false);
-    // Had the window ended on the opened day, 9 Apr would be back.
+    // Strict leaves 10 Oct out, but the window still ends there: had it ended on the opened day, 9 Apr would be in.
     expect(edgeLabels()).toEqual(["10 Apr", "15 Jul"]);
-    await setSwitch(true);
-    await pressChip("60 d");
+    await setMatch("Flexible");
     expect(edgeLabels()).toEqual(["10 Apr", "10 Oct"]);
+    await setMatch("Strict");
+    await pressChip("60 d");
+    expect(edgeLabels()).toEqual(["10 Apr", "15 Jul"]);
   });
 
   test("C-GV05 R-SESS-3: choosing a period closes every graph's tooltips, and pressing the selected chip does nothing", async () => {
@@ -288,7 +428,7 @@ describe("Minimum cut", () => {
 describe("cuts on the sessions actually plotted", () => {
   const dayIso = (day: number) => new Date(Date.UTC(2026, 0, 1, 10) + day * 86_400_000).toISOString();
 
-  /** Own-version sessions on days 0, 2, 4, 6 and 26, plus another version's on day 16. */
+  /** Sessions at 8 reps on days 0, 2, 4, 6 and 26 (26 opened), plus one at 10 reps on another version on day 16. */
   async function bridged() {
     const v1 = await createPlan(plan("Bench"));
     let opened = 0;
@@ -298,19 +438,21 @@ describe("cuts on the sessions actually plotted", () => {
     await renderGraphs(opened, dayIso(26));
   }
 
-  test("C-GV07 R-CMP-GRAPH-11: with the switch on the other version's session bridges the pause, and there is no cut", async () => {
+  test("C-GV07 R-CMP-GRAPH-11: in Flexible the other settings' session bridges the pause, and there is no cut", async () => {
     await bridged();
+    await setMatch("Flexible");
     expect(plottedCount(graphs()[0])).toBe(6);
     expect(cutLines()).toEqual([]);
   });
 
-  test("C-GV07 R-CMP-GRAPH-11: turned off, the 20-day gap is cut, and back on the line goes again", async () => {
+  test("C-GV07 R-CMP-GRAPH-11: in Strict the 20-day gap is cut, and in Flexible the line goes again", async () => {
     await bridged();
-    await setSwitch(false);
     expect(plottedCount(graphs()[0])).toBe(5);
     expect(cutLines()).toHaveLength(1);
-    await setSwitch(true);
+    await setMatch("Flexible");
     expect(cutLines()).toEqual([]);
+    await setMatch("Strict");
+    expect(cutLines()).toHaveLength(1);
   });
 
   test("C-GV07 R-SESS-3: one plotted session shows 'Not enough data'", async () => {
@@ -321,7 +463,7 @@ describe("cuts on the sessions actually plotted", () => {
     expect(graphs()).toEqual([]);
   });
 
-  test("C-GV07 R-SESS-3: none plotted while the chain has history shows the period message, by the switch, and widening brings the graph back", async () => {
+  test("C-GV07 R-SESS-3: none plotted while the chain has history shows the period message, by the match, and widening brings the graph back", async () => {
     const id = await createPlan(plan("Bench"));
     const [opened] = await sessionsOn(id, ["2026-03-01", "2026-03-08"]);
     at(iso("2026-06-02"));
@@ -329,12 +471,12 @@ describe("cuts on the sessions actually plotted", () => {
     expect(graphs()).toHaveLength(1);
 
     await pressChip("1 mo");
+    expect(screen.getByText("No recorded weights with these settings in this period")).toBeOnTheScreen();
+    await setMatch("Flexible");
     expect(screen.getByText("No recorded weights in this period")).toBeOnTheScreen();
-    await setSwitch(false);
-    expect(screen.getByText("No recorded weights on this version in this period")).toBeOnTheScreen();
-    await setSwitch(true);
+    await setMatch("Strict");
     await pressChip("6 mo");
     expect(graphs()).toHaveLength(1);
-    expect(screen.queryByText("No recorded weights in this period")).not.toBeOnTheScreen();
+    expect(screen.queryByText(/^No recorded weights/)).not.toBeOnTheScreen();
   });
 });

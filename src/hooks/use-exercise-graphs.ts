@@ -1,16 +1,18 @@
 import { useMemo } from "react";
 
 import { getExerciseHistory, getLatestExerciseSessionStart, hasExerciseHistory } from "@/services/tracking";
-import type { SessionReplay } from "@/services/types";
+import type { ExerciseSettings, SessionReplay } from "@/services/types";
 import { addMonths, localDaysRange, lookaheadEnd, startOfLocalDay, type UtcRange } from "@/utils/date";
-import { aggregateHistory, type GraphPoint } from "@/utils/graph-points";
+import { aggregateHistory, matchHistory, type ExerciseMatch, type GraphPoint } from "@/utils/graph-points";
 
 /** What the graphs tab needs to draw one exercise. */
 export interface ExerciseGraph {
   name: string;
-  /** Whether the exercise has any history, whatever the window. */
+  /** The exercise's settings in the opened session: the reference points are matched against. */
+  settings: ExerciseSettings;
+  /** Whether the exercise has any history, whatever the window and the match. */
   hasHistory: boolean;
-  /** The sessions inside the exercise's window, oldest first. */
+  /** The sessions inside the exercise's window that the match keeps, oldest first. */
   points: GraphPoint[];
 }
 
@@ -32,27 +34,39 @@ function graphWindow(planId: number, exerciseId: number, budget: number, started
   return localDaysRange(addMonths(to, -budget), to);
 }
 
-/** One entry per exercise of `replay`, in plan order, with its `budget`-month window plotted. */
-export function useExerciseGraphs(replay: SessionReplay, budget: number, startedAt?: string): ExerciseGraph[] {
+/**
+ * One entry per exercise of `replay`, in plan order, with its `budget`-month
+ * window plotted as `match` asks: Strict keeps the sets recorded with the
+ * exercise's settings in the opened session, Flexible keeps them all. The
+ * window and "any history" ignore the match, so changing it moves no dates.
+ */
+export function useExerciseGraphs(
+  replay: SessionReplay,
+  budget: number,
+  match: ExerciseMatch,
+  startedAt?: string,
+): ExerciseGraph[] {
   // Whatever the window: tells "nothing in this period" from "nothing yet".
   const hasHistory = useMemo(
     () => replay.exercises.map((ex) => hasExerciseHistory(replay.planId, ex.exerciseId)),
     [replay],
   );
-  const graphs = useMemo(
+  // Read once per window; the match only filters what was read.
+  const histories = useMemo(
     () =>
-      replay.exercises.map((ex) => ({
-        name: ex.name,
-        points: aggregateHistory(
-          getExerciseHistory(
-            replay.planId,
-            ex.exerciseId,
-            graphWindow(replay.planId, ex.exerciseId, budget, startedAt),
-          ),
-          replay.planId,
-        ),
-      })),
+      replay.exercises.map((ex) =>
+        getExerciseHistory(replay.planId, ex.exerciseId, graphWindow(replay.planId, ex.exerciseId, budget, startedAt)),
+      ),
     [replay, budget, startedAt],
   );
-  return graphs.map((graph, i) => ({ ...graph, hasHistory: hasHistory[i] }));
+  return useMemo(
+    () =>
+      replay.exercises.map((ex, i) => ({
+        name: ex.name,
+        settings: ex.settings,
+        hasHistory: hasHistory[i],
+        points: aggregateHistory(matchHistory(histories[i], ex.settings, match), ex.settings),
+      })),
+    [replay, hasHistory, histories, match],
+  );
 }

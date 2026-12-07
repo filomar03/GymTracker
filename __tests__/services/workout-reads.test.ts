@@ -194,16 +194,31 @@ describe("plan reads", () => {
         {
           exerciseId: 1,
           name: "A",
+          settings: { sets: 2, reps: 8, rir: 2, restSecs: 90 },
           feedback: null,
           sets: [
             { setIdx: 1, reps: 5, weight: 62.123 },
             { setIdx: 2, reps: 8, weight: 0 },
           ],
         },
-        { exerciseId: 2, name: "B", feedback: "good", sets: [{ setIdx: 1, reps: 3, weight: 100 }] },
+        {
+          exerciseId: 2,
+          name: "B",
+          settings: { sets: 1, reps: 8, rir: 2, restSecs: 90 },
+          feedback: "good",
+          sets: [{ setIdx: 1, reps: 3, weight: 100 }],
+        },
       ],
     });
     expect(await getSessionReplay(999)).toBeNull();
+  });
+
+  test("SQ-11 R-SESS-3: each replay exercise reports its settings in the version the session was tracked on, not the plan's latest", async () => {
+    const v1 = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 4, reps: 8, rir: 1, restSecs: 120 })] }));
+    const session = await trackSession(v1, { at: "2026-10-01T10:00:00.000Z" });
+    await modifyPlan(v1, planInput({ title: "P", exercises: [ex("A", { sets: 3, reps: 12, rir: 3, restSecs: 60 })] }));
+    const replay = await getSessionReplay(session);
+    expect(replay?.exercises[0].settings).toEqual({ sets: 4, reps: 8, rir: 1, restSecs: 120 });
   });
 
   test("SQ-09 R-PLAN-MRU: a session started in the future stays last until another session is newer", async () => {

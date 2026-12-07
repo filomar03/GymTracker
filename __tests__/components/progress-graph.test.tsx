@@ -34,14 +34,19 @@ const DAY = 86_400_000;
 interface PointShape {
   average?: number;
   max?: number;
-  own?: boolean;
+  /** Whether the session has the opened session's exercise settings. */
+  matches?: boolean;
 }
+
+const SETTINGS = { sets: 3, reps: 8, rir: 2, restSecs: 90 };
 
 const point = (day: number, shape: PointShape = {}): GraphPoint => ({
   date: new Date(BASE + day * DAY).toISOString(),
+  planVersionId: 1,
   average: shape.average ?? 60,
   max: shape.max ?? 70,
-  own: shape.own ?? true,
+  settings: shape.matches === false ? { ...SETTINGS, rir: 1 } : SETTINGS,
+  matches: shape.matches ?? true,
 });
 
 const fromDays = (days: number[], shape: PointShape = {}) => days.map((day) => point(day, shape));
@@ -106,13 +111,13 @@ describe("data and axis", () => {
     expect(legend.map(textValue)).toEqual(["Average", "Heaviest"]);
   });
 
-  test("C-G03 R-CMP-GRAPH-2: a segment is solid only between two points of the opened session's own version", async () => {
+  test("C-G03 R-CMP-GRAPH-2: a segment is solid only between two sessions with the opened session's settings", async () => {
     const points = [
-      point(0, { own: true }),
-      point(1, { own: true }),
-      point(2, { own: false }),
-      point(3, { own: false }),
-      point(4, { own: true }),
+      point(0, { matches: true }),
+      point(1, { matches: true }),
+      point(2, { matches: false }),
+      point(3, { matches: false }),
+      point(4, { matches: true }),
     ];
     await renderGraph(points);
     const x = (day: number) => xAt(day / 4);
@@ -123,7 +128,7 @@ describe("data and axis", () => {
     }
   });
 
-  test("C-G03 R-CMP-GRAPH-2: with every point on the own version, nothing is dotted", async () => {
+  test("C-G03 R-CMP-GRAPH-2: with every session matching, nothing is dotted", async () => {
     await renderGraph(fromDays([0, 1, 2]));
     expect(seriesPaths(RED).dotted).toEqual([]);
     expect(seriesPaths(BLUE).dotted).toEqual([]);
@@ -158,8 +163,8 @@ describe("dots", () => {
     expect(new Set(circles.map((circle) => circle.props.cx))).toEqual(new Set([xAt(0.5)]));
   });
 
-  test("C-G05 R-CMP-GRAPH-4: a dot of another version's session is hollow", async () => {
-    await renderGraph([point(0, { own: false }), point(1)], { currentIndex: 0 });
+  test("C-G05 R-CMP-GRAPH-4: a dot of a session with other settings is hollow", async () => {
+    await renderGraph([point(0, { matches: false }), point(1)], { currentIndex: 0 });
     expect(dots().map((circle) => circle.props.fill)).toEqual([Colors.light.background, Colors.light.background]);
   });
 
@@ -349,7 +354,7 @@ describe("cuts", () => {
     expect(cut).toBeLessThan(firstOf("Rect"));
   });
 
-  test("C-G11 R-CMP-GRAPH-11: both series still have a segment across the pause, solid between own points", async () => {
+  test("C-G11 R-CMP-GRAPH-11: both series still have a segment across the pause, solid between matching sessions", async () => {
     await renderGraph(fromDays(WEEKLY_WITH_PAUSE));
     for (const color of [RED, BLUE]) {
       const [subpath] = seriesPaths(color).solid;
@@ -357,8 +362,8 @@ describe("cuts", () => {
     }
   });
 
-  test("C-G11 R-CMP-GRAPH-2 R-CMP-GRAPH-11: the segment across the pause is dotted when one end is not own", async () => {
-    const points = WEEKLY_WITH_PAUSE.map((day, i) => point(day, { own: i >= 3 }));
+  test("C-G11 R-CMP-GRAPH-2 R-CMP-GRAPH-11: the segment across the pause is dotted when one end does not match", async () => {
+    const points = WEEKLY_WITH_PAUSE.map((day, i) => point(day, { matches: i >= 3 }));
     await renderGraph(points);
     const crossing = seriesPaths(RED).dotted.flat().map(([x]) => x);
     expect(crossing).toContain(xAt(0.4));

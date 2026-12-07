@@ -5,7 +5,6 @@ import { ActionFooter } from "@/components/action-footer";
 import { FilledInput } from "@/components/filled-input";
 import { IconButton } from "@/components/icon-button";
 import { Segmented } from "@/components/segmented";
-import { Toggle } from "@/components/toggle";
 import { Colors } from "@/constants/theme";
 
 describe("IconButton", () => {
@@ -37,24 +36,6 @@ describe("FilledInput", () => {
   });
 });
 
-describe("Toggle", () => {
-  test("C-P03: a switch named by its label whose checked state follows value", async () => {
-    await render(<Toggle value label="Include other versions" onValueChange={() => {}} />);
-    expect(screen.getByRole("switch", { name: "Include other versions" })).toBeChecked();
-  });
-
-  test("C-P03: pressing it calls onValueChange with the opposite value; disabled does nothing", async () => {
-    const onValueChange = jest.fn();
-    const { rerender } = await render(<Toggle value={false} label="Flag" onValueChange={onValueChange} />);
-    await fireEvent.press(screen.getByRole("switch", { name: "Flag" }));
-    expect(onValueChange).toHaveBeenCalledWith(true);
-    onValueChange.mockClear();
-    await rerender(<Toggle value label="Flag" disabled onValueChange={onValueChange} />);
-    await fireEvent.press(screen.getByRole("switch", { name: "Flag" }));
-    expect(onValueChange).not.toHaveBeenCalled();
-  });
-});
-
 describe("Segmented", () => {
   const options = [1, 6, 12] as const;
 
@@ -74,6 +55,23 @@ describe("Segmented", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "12 mo" }));
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange).toHaveBeenCalledWith(12);
+  });
+
+  test("C-P04: string options work alike, reporting the option and not its text", async () => {
+    const onChange = jest.fn();
+    await render(
+      <Segmented
+        label="Exercise match"
+        options={["strict", "flexible"]}
+        value="strict"
+        format={(option) => (option === "strict" ? "Strict" : "Flexible")}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByRole("radio", { name: "Strict" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Flexible" })).not.toBeChecked();
+    await fireEvent.press(screen.getByRole("radio", { name: "Flexible" }));
+    expect(onChange).toHaveBeenCalledWith("flexible");
   });
 });
 

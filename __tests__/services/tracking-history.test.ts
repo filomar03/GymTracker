@@ -184,13 +184,40 @@ describe("history reads", () => {
     at(day(4));
     await trackSession(v2, { at: day(4), end: null, sets: [[77]] });
 
+    const s1 = { sets: 2, reps: 8, rir: 2, restSecs: 90 };
+    const s2 = { sets: 1, reps: 8, rir: 2, restSecs: 90 };
     expect(await getExerciseHistory(v2, exerciseId("A"))).toEqual([
-      { planVersionId: v1, date: day(1), setIdx: 1, reps: 5, weight: 10 },
-      { planVersionId: v1, date: day(1), setIdx: 2, reps: 8, weight: 0 },
-      { planVersionId: v2, date: day(2), setIdx: 1, reps: 8, weight: 20 },
+      { planVersionId: v1, settings: s1, date: day(1), setIdx: 1, reps: 5, weight: 10 },
+      { planVersionId: v1, settings: s1, date: day(1), setIdx: 2, reps: 8, weight: 0 },
+      { planVersionId: v2, settings: s2, date: day(2), setIdx: 1, reps: 8, weight: 20 },
     ]);
     expect(await getExerciseHistory(v1, exerciseId("A"))).toHaveLength(3);
     expect(await getExerciseHistory(999, exerciseId("A"))).toEqual([]);
+  });
+
+  test("SH-24 R-SES-HISTORY: each set carries the sets, reps, RIR and rest of its own version, a version with other settings included", async () => {
+    const v1 = await createPlan(planInput({ title: "P", exercises: [ex("A", { sets: 1, reps: 10, rir: 2, restSecs: 90 })] }));
+    await trackSession(v1, { at: day(1), sets: [[50]] });
+    const v2 = await modifyPlan(v1, planInput({ title: "P", exercises: [ex("A", { sets: 2, reps: 8, rir: 1, restSecs: 120 })] }));
+    await trackSession(v2, { at: day(2), sets: [[55, 57.5]] });
+    const history = await getExerciseHistory(v2, exerciseId("A"));
+    expect(history.map((point) => [point.planVersionId, point.settings])).toEqual([
+      [v1, { sets: 1, reps: 10, rir: 2, restSecs: 90 }],
+      [v2, { sets: 2, reps: 8, rir: 1, restSecs: 120 }],
+      [v2, { sets: 2, reps: 8, rir: 1, restSecs: 120 }],
+    ]);
+  });
+
+  test("SH-24 R-SES-HISTORY: an exercise held twice by a plan tags each set with its own row's settings", async () => {
+    const plan = await createPlan(
+      planInput({ title: "P", exercises: [ex("A", { sets: 1, reps: 5 }), ex("B", { sets: 1 }), ex("A", { sets: 1, reps: 12 })] }),
+    );
+    await trackSession(plan, { at: day(1), sets: [[100], [20], [60]] });
+    const history = await getExerciseHistory(plan, exerciseId("A"));
+    expect(history.map((point) => [point.weight, point.settings.reps])).toEqual([
+      [100, 5],
+      [60, 12],
+    ]);
   });
 
   test("SH-18 R-SES-HISTORY R-SES-DELETE: a deleted session disappears from history and seeds", async () => {
