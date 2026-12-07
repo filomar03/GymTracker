@@ -12,6 +12,7 @@ import { ThemedText } from "@/components/themed-text";
 import { TopTabBar } from "@/components/top-tab-bar";
 import { IconButton } from "@/components/icon-button";
 import { Accent, Spacing } from "@/constants/theme";
+import { useAfterTransition } from "@/hooks/use-after-transition";
 import { useReplayEdit } from "@/hooks/use-replay-edit";
 import { useTheme } from "@/hooks/use-theme";
 import { applyReplayChanges, deleteSession, getSessionReplay } from "@/services/tracking";
@@ -39,12 +40,17 @@ const TABS: { key: TabKey; label: string }[] = [
  * card's Edit (`from=resume`, R-PROG-2b); any other way it is "not found".
  * Then the header says "In progress", only its start is editable, there is
  * no Delete, and Graphs waits for completion.
+ *
+ * Graphs is built once the screen has slid in, or at once when its tab is
+ * chosen first, and then stays built: its reads and charts stay out of the push.
  */
 export default function SessionScreen() {
   const { sessionId, from } = useLocalSearchParams<{ sessionId: string; from?: string }>();
   const id = Number(sessionId);
   // undefined until the first load; null when the session does not exist.
   const [replay, setReplay] = useState<SessionReplay | null | undefined>(undefined);
+  // Here, not in the detail: this screen mounts with the push.
+  const arrived = useAfterTransition();
 
   const load = useCallback(() => {
     attempt("Could not load session", () => setReplay(getSessionReplay(id)));
@@ -71,20 +77,26 @@ export default function SessionScreen() {
     return <CenteredMessage text="Session not found" />;
   }
 
-  return <SessionDetail id={id} replay={replay} onSave={save} />;
+  return <SessionDetail id={id} replay={replay} arrived={arrived} onSave={save} />;
 }
 
 function SessionDetail({
   id,
   replay,
+  arrived,
   onSave,
 }: {
   id: number;
   replay: SessionReplay;
+  /** Whether the screen has finished sliding in. */
+  arrived: boolean;
   onSave: (changes: ReplayChanges) => void;
 }) {
   const theme = useTheme();
   const [tab, setTab] = useState<TabKey>("replay");
+  // One-way: once built, Graphs stays mounted like every pager page.
+  const [graphsBuilt, setGraphsBuilt] = useState(false);
+  if (!graphsBuilt && (arrived || tab === "graphs")) setGraphsBuilt(true);
   const edit = useReplayEdit(replay, onSave);
 
   // Stable so the pager's swipe gesture is not rebuilt on every render.
@@ -149,8 +161,10 @@ function SessionDetail({
         <ReplayView replay={replay} edit={edit} />
         {inProgress ? (
           <CenteredMessage text="Graphs are available once the session is complete" />
-        ) : (
+        ) : graphsBuilt ? (
           <GraphsView replay={replay} startedAt={replay.startedAt} />
+        ) : (
+          <View style={styles.screen} />
         )}
       </SwipePager>
     </View>

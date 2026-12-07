@@ -2,6 +2,7 @@ import { act, fireEvent, screen, within } from "@testing-library/react-native";
 
 import { KEYBOARD_GAP } from "@/components/keyboard-scroll-view";
 import { Accent } from "@/constants/theme";
+import { AFTER_TRANSITION_FALLBACK_MS } from "@/hooks/use-after-transition";
 import { formatTimeOfDay } from "@/utils/date";
 import { getDaySessions, getSessionDays, getSessionReplay } from "@/services/tracking";
 import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
@@ -10,8 +11,10 @@ import { allowNaNBind, failOn, recordWrites, snapshotDb, sql } from "../../test/
 import { ex, planInput, sessionFeedback, sessionSets, trackSession } from "../../test/factories";
 import { dots, graphs, layoutGraphs, plotArea, tapPlot, tooltipValues } from "../../test/graph";
 import {
+  advance,
   currentAlert,
   expectDialog,
+  findHosts,
   goBack,
   keyboardScrollViewOf,
   pressButton,
@@ -132,6 +135,55 @@ describe("the tabs", () => {
     await pressTab("Replay");
     expect(screen.getByLabelText("Reps for set 1 of Bench").props.value).toBe("99");
     expect(sessionSets(session)[0][2]).toBe(8);
+  });
+});
+
+describe("building Graphs late", () => {
+  /** Opens the session from its calendar day, leaving the push unfinished: no time passes. */
+  async function openFromCalendar() {
+    const { session } = await sessionWithHistory();
+    await renderApp("/progress");
+    await fireEvent.press(screen.getByLabelText("Wednesday 21 October"));
+    expect(screen).toHavePathname(route(session));
+    expect(screen.getByRole("tab", { name: "Replay" })).toBeSelected();
+  }
+
+  /** Whether the Graphs view is built (it is mounted off screen even while Replay shows). */
+  const graphsBuilt = () => screen.queryByText("Period") !== null;
+
+  /** Tells the session screen its push has ended, as the native stack does. */
+  async function endTransition() {
+    const stackScreens = findHosts((_props, node) => node.type === "RNSScreen" && node.parent?.type === "RNSScreenStack");
+    await act(async () => {
+      stackScreens[stackScreens.length - 1].props.onAppear({ nativeEvent: {} });
+    });
+  }
+
+  test("UI-SD29 R-SESS-3: Graphs is not built while the session slides in, and is built when the push ends", async () => {
+    await openFromCalendar();
+    expect(screen.getByText("Set 1 · 8 reps · 60 kg")).toBeOnTheScreen();
+    expect(graphsBuilt()).toBe(false);
+    await endTransition();
+    expect(graphsBuilt()).toBe(true);
+    await pressTab("Graphs");
+    await layoutGraphs();
+    expect(graphs()).toHaveLength(2);
+  });
+
+  test("UI-SD29 R-SESS-3: with no end reported, Graphs is built after the fallback, and not before", async () => {
+    await openFromCalendar();
+    await advance(AFTER_TRANSITION_FALLBACK_MS - 1);
+    expect(graphsBuilt()).toBe(false);
+    await advance(1);
+    expect(graphsBuilt()).toBe(true);
+  });
+
+  test("UI-SD30 R-SESS-3: the Graphs tab chosen while the session slides in builds it at once, and it stays built", async () => {
+    await openFromCalendar();
+    await pressTab("Graphs");
+    expect(graphsBuilt()).toBe(true);
+    await pressTab("Replay");
+    expect(graphsBuilt()).toBe(true);
   });
 });
 

@@ -641,6 +641,11 @@ header says `"In progress"`.
   - Changing the budget, the minimum cut or the exercise match closes every graph's
     tooltips, and none of them changes another's value. Tapping the list
     outside every card closes every graph's tooltips.
+  - Built late: opening a session does not build Graphs while the screen is
+    still sliding in, unless the Graphs tab is chosen first (then at once).
+    It is built as soon as the screen has arrived (or shortly after, when a
+    link opens it with no slide) and then stays built, so choosing or
+    swiping to the tab afterwards never shows an empty page.
 - R-SESS-4 (editing): Edit, Save and Cancel are icon actions in the app bar
   (labelled `"Edit"`, `"Save"`, `"Cancel"`; Save and Cancel replace Edit and
   Delete while editing). In Edit mode, Save validates reps (integer ≥ 0) and
