@@ -159,7 +159,7 @@ Kept in one file: `guidelines/fixme` plans to simplify reactivation, so these te
 - **SR-03** A tail already archived by a delete stays hidden. *Why:* a second hide must not toggle it.
 - **SR-04** Reactivate the root of a 3-version chain, then reactivate again from the new chain. *Why:* repeated clones keep R-INV-1/2.
 - **SR-05** An active, missing or `NaN` id is rejected unchanged. *Why:* only archived plans can be reactivated.
-- **SR-06** On a corrupt cycle (with `allowInconsistentDb`), the call is rejected and changes nothing; its message should be "chain is corrupt", but `undefined` reaches SQL first [KB-15]. *Why:* `chain[chain.length - 1]` is `undefined` there.
+- **SR-06** On a corrupt cycle (with `allowInconsistentDb`), the call is rejected with "its chain is corrupt" and changes nothing, binding nothing undefined (was KB-15). *Why:* `getChainIds` is empty there, so `chain[chain.length - 1]` would be `undefined`.
 - **SR-07** The reactivated clone shows the *current* shared tips, not those at P's time. *Why:* tips are not versioned.
 - **SR-08** The clone's first session seeds from the whole chain, P's sessions and T's included. *Why:* history stays chain-wide after reactivation.
 
@@ -890,7 +890,7 @@ Run by hand on Android and iOS after the suite lands; record results in `guideli
 | KB-12 | `ended_at` can precede `started_at` when the clock moves back | R-SES-COMPLETE, R-DB-TIME | `tracking.ts` `completeSession` | SS-11, ST-14 |
 | KB-13 | *Retired:* a timer expiring during the exit transition after Complete did not reproduce under Jest; moved to DV-07 | — | — | — |
 | KB-14 | The December 9999 month query is empty | R-SES-PROGRESS-READS | `date.ts` `localMonthRange` | ST-13 |
-| KB-15 | Reactivating on a corrupt chain binds `undefined` before its "chain is corrupt" check | R-PLAN-REACTIVATE, R-LAYER-2 | `workout.ts` `reactivatePlan` | SR-06 |
+| KB-15 | *Retired:* reactivating on a corrupt chain bound `undefined`; the empty chain is now checked before reading its tail | — | — | — |
 | KB-16 | *Retired:* a second quick press on a dialog button acted on the next dialog; presses are now bound to their own dialog | — | — | — |
 | KB-18 | *Retired:* a double tap on a plan card opened tracking twice; card taps now wait until home is focused again | — | — | — |
 

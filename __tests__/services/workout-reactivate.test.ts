@@ -90,7 +90,7 @@ describe("reactivatePlan", () => {
     await expectRejectedUnchanged(() => reactivatePlan(1));
   });
 
-  test.failing("SR-06 KB-15 R-PLAN-REACTIVATE: on a corrupt cycle the call fails with 'chain is corrupt', binding nothing undefined", async () => {
+  test("SR-06 R-PLAN-REACTIVATE: on a corrupt cycle the call fails with 'chain is corrupt', binding nothing undefined", async () => {
     corruptCycle();
     await expectRejectedUnchanged(() => reactivatePlan(1), /its chain is corrupt/);
   });

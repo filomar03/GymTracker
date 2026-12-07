@@ -75,12 +75,8 @@ Repro: complete a session in December 9999, then read that month.
 Where: src/utils/date.ts, localMonthRange
 Tests: ST-13 (__tests__/services/time-locality.test.ts)
 
-## KB-15: Reactivating on a corrupt chain binds undefined
-Rules: R-PLAN-REACTIVATE, R-LAYER-2
-Symptom: on a chain with a parent cycle, getChainIds returns [] and getRow is called with `chain[chain.length - 1]`, which is undefined; the value reaches SQL before the "its chain is corrupt" check. The strict-bind adapter stops it there; on a device expo-sqlite binds it as NULL (`value ?? null`), so the check below still runs and only the binding is wrong.
-Repro: make plans 1 and 2 each other's parent, both hidden, then reactivatePlan(1).
-Where: src/services/workout.ts, reactivatePlan
-Tests: SR-06 (__tests__/services/workout-reactivate.test.ts)
+## KB-15: Retired
+On a chain with a parent cycle, getChainIds returned [] and getRow was called with undefined before the "its chain is corrupt" check. Fixed: reactivatePlan checks for an empty chain before reading its tail, so it fails with "its chain is corrupt" and binds nothing undefined. SR-06 is a normal test.
 
 ## KB-16: Retired
 With another dialog queued, a second quick press on a dialog button ran its action again and closed the queued dialog unseen: closeCurrent closed whatever was at the head. Fixed: buttons, the backdrop and Android back are bound to their dialog's id and do nothing once it is no longer the current one. C-D10 is a normal test, with a backdrop case.

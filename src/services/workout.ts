@@ -296,8 +296,10 @@ export function reactivatePlan(planId: number): number {
       return planId;
     }
 
+    // A chain with a parent cycle has no root, so `getChainIds` is empty:
+    // check that before reading its tail, so nothing undefined reaches SQL.
     const chain = getChainIds(planId);
-    const tail = getRow("WorkoutPlan", chain[chain.length - 1]);
+    const tail = chain.length > 0 ? getRow("WorkoutPlan", chain[chain.length - 1]) : null;
     if (!tail) throw new Error(`Plan ${planId} cannot be reactivated: its chain is corrupt`);
 
     const cloneId = insertRow("WorkoutPlan", { title: archived.title, parent_id: tail.id, hidden: 0 });
