@@ -333,8 +333,9 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-HOME-7: In-progress choice: Resume (open its tracking screen), Complete
   (R-SES-COMPLETE with no weights: every unstored set is stored with 0 reps
   and its seed), Discard (asks `"Discard this session?"`, then
-  R-SES-DELETE). It is shown on plan-card tap while a session is in progress
-  and on Resume-card hold. On Resume-card hold only, it also offers Edit,
+  R-SES-DELETE). It is shown on a tap on another plan's card while a session
+  is in progress (a tap on the tracked plan's card resumes, R-HOME-5) and on
+  Resume-card hold. On Resume-card hold only, it also offers Edit,
   right after Resume (order: Resume, Edit, Complete, Discard, Cancel): Edit
   opens the session detail (§4.8) of the session in progress, which stays in
   progress. It MUST NOT be shown automatically (launch, focus).
@@ -389,7 +390,11 @@ SessionSet       id, sess_ex_id, set_idx (1-based), reps, weight
 - R-HOME-4: No active plans → centred empty state `"No plans yet."` with a
   create button (and no new-plan card).
 - R-HOME-5: Tap a card → start a session for that plan and open tracking. If a
-  session is in progress, show the in-progress choice (R-HOME-7) instead.
+  session is in progress: a tap on the card of the plan being tracked (any
+  version of its chain, e.g. the clone a mid-session edit made) opens that
+  session's tracking directly, on the version it was started on, as the
+  Resume card does; a tap on any other plan's card shows the in-progress
+  choice (R-HOME-7) instead.
 - R-HOME-6: Long-press a card → menu View / Edit / Delete. Delete asks for
   confirmation, then R-PLAN-DELETE; the card disappears.
 - R-HOME-8: The shared Resume card (R-CMP-RESUME) is shown while a session is

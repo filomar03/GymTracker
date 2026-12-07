@@ -1,6 +1,7 @@
 import {
   completeSession,
   getTrackingState,
+  isTrackingPlan,
   recordSet,
   setFeedback,
   startSession,
@@ -253,6 +254,23 @@ describe("session lifecycle", () => {
       [3, 3, 3],
       [4, 4],
     ]);
+  });
+
+  test("SS-32 R-HOME-5 R-HOME-7: isTrackingPlan is true for the tracked plan and for its clone after a mid-session modify, false for another plan, a missing plan or with no session", async () => {
+    const other = await createPlan(planInput({ title: "Other" }));
+    expect(isTrackingPlan(other)).toBe(false);
+    const { plan, session } = await started();
+    expect(isTrackingPlan(plan)).toBe(true);
+    expect(isTrackingPlan(other)).toBe(false);
+    expect(isTrackingPlan(999)).toBe(false);
+    const clone = await modifyPlan(plan, planInput({ exercises: [ex("A", { sets: 3 }), ex("B", { sets: 1 })] }));
+    expect(clone).not.toBe(plan);
+    expect(isTrackingPlan(clone)).toBe(true);
+    expect(isTrackingPlan(plan)).toBe(true);
+    at("2026-10-21T11:00:00.000Z");
+    await completeSession(session);
+    expect(isTrackingPlan(plan)).toBe(false);
+    expect(isTrackingPlan(clone)).toBe(false);
   });
 
   test("SS-29 R-SES-RECORD: unrecordSet deletes an exercise's last stored set, which can then be stored again with new values; other exercises and the feedback stay", async () => {

@@ -3,7 +3,7 @@ import { fireEvent, screen, within } from "@testing-library/react-native";
 import { PlanPalette } from "@/constants/theme";
 
 import { sessionInProgress } from "@/services/tracking";
-import { createPlan, deletePlan } from "@/services/workout";
+import { createPlan, deletePlan, modifyPlan } from "@/services/workout";
 
 import { failReads, snapshotDb, sql } from "../../test/db";
 import { ex, planInput, trackSession } from "../../test/factories";
@@ -101,6 +101,29 @@ describe("tapping a card", () => {
     expect(screen).toHavePathname("/workouts");
   });
 
+  test("UI-H22 R-HOME-5 R-HOME-7: a tap on the tracked plan's card opens its tracking with no dialog and creates no session", async () => {
+    const { alpha } = await homeWithSession();
+    await fireEvent.press(screen.getByText("Alpha"));
+    await settle();
+    expectNoDialog();
+    expect(screen).toHavePathname(`/workouts/tracking/${alpha}`);
+    expect(sessions()).toHaveLength(1);
+    expect(sessions()[0].ended_at).toBeNull();
+  });
+
+  test("UI-H22 R-HOME-5 R-HOME-7 R-PLAN-MODIFY: after a mid-session modify, a tap on the clone's card opens the original version's tracking", async () => {
+    const alpha = await plan("Alpha");
+    await trackSession(alpha, { at: NOW, end: null });
+    const clone = await modifyPlan(alpha, planInput({ title: "Alpha", exercises: [ex("Bench", { sets: 2 })] }));
+    expect(clone).not.toBe(alpha);
+    await renderApp("/");
+    await fireEvent.press(screen.getByText("Alpha"));
+    await settle();
+    expectNoDialog();
+    expect(screen).toHavePathname(`/workouts/tracking/${alpha}`);
+    expect(sessions()).toHaveLength(1);
+  });
+
   test("UI-H20 R-HOME-7: the choice on a plan-card tap offers no Edit", async () => {
     await homeWithSession();
     await fireEvent.press(screen.getByText("Beta"));
@@ -158,7 +181,7 @@ describe("tapping a card", () => {
     expectNoDialog();
   });
 
-  test.failing("UI-H08 KB-9 R-HOME-5 R-HOME-7: a double tap on a card creates one session and shows no dialog over tracking", async () => {
+  test("UI-H08 R-HOME-5 R-HOME-7: a double tap on a card creates one session and shows no dialog over tracking", async () => {
     await plan("Alpha");
     await renderApp("/");
     const [card] = screen.getAllByRole("button").filter((button) => within(button).queryByText("Alpha"));
@@ -168,6 +191,18 @@ describe("tapping a card", () => {
     const open = findHosts((props) => props.accessibilityRole === "alert").length;
     if (open > 0) await pressDialogButton("Cancel");
     expect(open).toBe(0);
+    expect(screen).toHavePathname("/workouts/tracking/1");
+  });
+
+  test.failing("UI-H23 KB-18 R-HOME-5: a double tap on a card opens one tracking screen, so one back returns home", async () => {
+    await plan("Alpha");
+    await renderApp("/");
+    const [card] = screen.getAllByRole("button").filter((button) => within(button).queryByText("Alpha"));
+    await doubleTap(card);
+    await settle();
+    expect(screen).toHavePathname("/workouts/tracking/1");
+    await goBack();
+    expect(screen).toHavePathname("/workouts");
   });
 });
 

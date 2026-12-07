@@ -10,7 +10,7 @@ import { SummaryCard } from "@/components/summary-card";
 import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { useInProgressSession, useInProgressSessionChange } from "@/hooks/use-in-progress-session";
-import { sessionInProgress, startSession } from "@/services/tracking";
+import { isTrackingPlan, sessionInProgress, startSession } from "@/services/tracking";
 import type { PlanCard } from "@/services/types";
 import { deletePlan, getActivePlans } from "@/services/workout";
 import { formatMinutes } from "@/utils/date";
@@ -57,7 +57,11 @@ export default function WorkoutsHome() {
   // Card tap: start tracking unless a session is already in progress.
   const handleCardTap = (plan: PlanCard) => {
     const inProgress = sessionInProgress();
-    if (inProgress) {
+    if (inProgress && isTrackingPlan(plan.id)) {
+      // The tracked plan's own card (any version of its chain) resumes, on the
+      // version the session was started on.
+      router.push(`/workouts/tracking/${inProgress.planId}`);
+    } else if (inProgress) {
       showInProgressChoice(inProgress, refresh);
     } else if (attempt("Cannot start tracking", () => startSession(plan.id))) {
       router.push(`/workouts/tracking/${plan.id}`);

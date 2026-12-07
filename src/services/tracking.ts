@@ -84,6 +84,17 @@ export function sessionInProgress(): InProgressSession | null {
   );
 }
 
+/**
+ * Whether the in-progress session tracks `planId`'s chain: true when a session
+ * is in progress and its plan is any version of that chain (so a clone made by
+ * a mid-session edit counts too). False with no session, for another plan, or
+ * for a plan that does not exist.
+ */
+export function isTrackingPlan(planId: number): boolean {
+  const inProgress = sessionInProgress();
+  return inProgress !== null && getChainIds(planId).includes(inProgress.planId);
+}
+
 // ---------------------------------------------------------------------------
 // Session lifecycle
 // ---------------------------------------------------------------------------
