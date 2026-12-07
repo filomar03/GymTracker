@@ -15,9 +15,9 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { Accent, Alert, OnAccent, Radius, Size, Spacing, Success, Type } from "@/constants/theme";
+import { HoldDetector } from "@/components/hold-detector";
 import { IconButton } from "@/components/icon-button";
 import { ThemedText } from "@/components/themed-text";
-import { useReleaseHold } from "@/hooks/use-release-hold";
 import { useTheme } from "@/hooks/use-theme";
 import { elapsedFraction, FINAL_WINDOW_MS, finalWindowStart } from "@/utils/tracking-timers";
 
@@ -333,9 +333,10 @@ interface HoldBadgeProps {
 
 /**
  * A badge as a button: held for half a second and/or tapped, with matching
- * accessibility actions. A hold pulses once recognised and acts when the
- * finger lifts (`useReleaseHold`); its accessibility action acts at once.
- * With no action it is an image.
+ * accessibility actions. A hold pulses and acts as soon as it is recognised,
+ * with the finger still down (`HoldDetector`); its accessibility action acts
+ * at once. With no action it is an image. The detector stays mounted while
+ * the hold comes and goes, so the badge inside is never remounted.
  */
 function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled = false, children }: HoldBadgeProps) {
   const actions = [
@@ -343,26 +344,25 @@ function HoldBadge({ label, hint, onHold, holdLabel, onTap, tapLabel, disabled =
     ...(onTap && tapLabel ? [{ name: "activate", label: tapLabel }] : []),
   ];
   const interactive = !disabled && (onHold !== undefined || onTap !== undefined);
-  const hold = useReleaseHold(disabled ? undefined : onHold);
   return (
-    <Pressable
-      accessibilityRole={interactive ? "button" : "image"}
-      accessibilityLabel={label}
-      accessibilityHint={hint}
-      accessibilityState={disabled ? { disabled: true } : undefined}
-      accessibilityActions={actions.length > 0 ? actions : undefined}
-      onAccessibilityAction={(event) => {
-        if (disabled) return;
-        if (event.nativeEvent.actionName === "longpress") onHold?.();
-        if (event.nativeEvent.actionName === "activate" && tapLabel) onTap?.();
-      }}
-      disabled={disabled}
-      onPress={onTap}
-      {...hold}
-      delayLongPress={RESET_HOLD_MS}
-    >
-      {children}
-    </Pressable>
+    <HoldDetector onHold={onHold} holdMs={RESET_HOLD_MS} enabled={!disabled}>
+      <Pressable
+        accessibilityRole={interactive ? "button" : "image"}
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        accessibilityState={disabled ? { disabled: true } : undefined}
+        accessibilityActions={actions.length > 0 ? actions : undefined}
+        onAccessibilityAction={(event) => {
+          if (disabled) return;
+          if (event.nativeEvent.actionName === "longpress") onHold?.();
+          if (event.nativeEvent.actionName === "activate" && tapLabel) onTap?.();
+        }}
+        disabled={disabled}
+        onPress={onTap}
+      >
+        {children}
+      </Pressable>
+    </HoldDetector>
   );
 }
 
