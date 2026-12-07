@@ -711,6 +711,10 @@ header says `"In progress"`.
   pressed slightly off the visible thumb still starts.
 - While read-only, the thumb and filled track are drawn in the secondary text
   colour (Accent while editable); the thumb keeps its size and position.
+- The track is 6 dp thick with rounded ends. Its filled part runs from the
+  track's start to the thumb's centre, following the value shown (live while
+  sliding); the rest of the track is a fainter track colour. The thumb's
+  size, its position for a weight and the drag are unchanged.
 
 ### 5.4 R-CMP-DIALOG — In-app dialog [built]
 

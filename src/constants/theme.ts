@@ -116,6 +116,8 @@ export const Size = {
   /** The weight slider's touch height and thumb. */
   sliderHeight: 64,
   sliderThumb: 32,
+  /** The weight slider's drawn track thickness. */
+  sliderTrack: 6,
   /** The icon size inside an icon button. */
   icon: 22,
   /** One of two icons side by side in a badge. */

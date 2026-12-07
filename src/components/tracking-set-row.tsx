@@ -3,12 +3,12 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, StyleSheet, View } from "react-native";
 import { GestureDetector, usePanGesture, type PanGestureConfig } from "react-native-gesture-handler";
 
-import { Accent, Size, Spacing, Type } from "@/constants/theme";
+import { Accent, Radius, Size, Spacing, Type } from "@/constants/theme";
 import { FilledInput } from "@/components/filled-input";
 import { StepButton } from "@/components/step-button";
 import { ThemedText } from "@/components/themed-text";
 import { useTheme } from "@/hooks/use-theme";
-import { sliderValueAt, type SliderRange } from "@/utils/slider";
+import { sliderValueAt, sliderXOf, type SliderRange } from "@/utils/slider";
 import { formatWeight, parseWeight } from "@/utils/weight";
 
 /** Thumb diameter (dp), above the platform default of about 20. */
@@ -25,6 +25,10 @@ export const SLIDER_HEIGHT = Size.sliderHeight;
  * thumb stops half its width in.
  */
 export const SLIDER_TRACK_INSET = Platform.OS === "android" ? 16 : SLIDER_THUMB_SIZE / 2;
+/** Thickness (dp) of the track the app draws under the native thumb. */
+export const SLIDER_TRACK_THICKNESS = Size.sliderTrack;
+/** Opacity of the unfilled part of the track: the reduced alpha Android gives its own unfilled track. */
+const SLIDER_REST_OPACITY = 0.3;
 
 /**
  * Horizontal drags activate the slider; vertical ones fail it and scroll the
@@ -208,6 +212,11 @@ interface WeightSliderProps {
  * position it can show. Disabled, its thumb and filled track take
  * `trackColor` instead of Accent (an explicit tint overrides the platform's
  * own disabled look), at the same size and position.
+ *
+ * The native track is a ~2 dp hairline on Android with no thickness prop, so
+ * its tints are transparent and the app draws a 6 dp pill track behind it:
+ * the full track between the insets, faint, and the filled part up to the
+ * thumb's centre (`sliderXOf`, the same mapping as the drag), in the tint.
  */
 const WeightSlider = memo(function WeightSlider({
   min,
@@ -229,6 +238,9 @@ const WeightSlider = memo(function WeightSlider({
     latest.current = { range: { min, max, step }, disabled, onSliding, onRelease };
   });
   const width = useRef(0);
+  // The laid-out width, for the drawn track (the ref serves the gesture).
+  const [trackWidth, setTrackWidth] = useState(0);
+  const fillEnd = trackWidth > 0 ? sliderXOf(position, trackWidth, SLIDER_TRACK_INSET, { min, max, step }) : SLIDER_TRACK_INSET;
   // The value under the finger during a drag, null outside one.
   const dragged = useRef<number | null>(null);
 
@@ -263,8 +275,22 @@ const WeightSlider = memo(function WeightSlider({
         style={styles.slider}
         onLayout={(event) => {
           width.current = event.nativeEvent.layout.width;
+          setTrackWidth(event.nativeEvent.layout.width);
         }}
       >
+        <View
+          testID="weight-slider-track"
+          pointerEvents="none"
+          style={[
+            styles.track,
+            { width: Math.max(0, trackWidth - 2 * SLIDER_TRACK_INSET), backgroundColor: trackColor, opacity: SLIDER_REST_OPACITY },
+          ]}
+        />
+        <View
+          testID="weight-slider-fill"
+          pointerEvents="none"
+          style={[styles.track, { width: Math.max(0, fillEnd - SLIDER_TRACK_INSET), backgroundColor: tint }]}
+        />
         <View pointerEvents="none">
           <Slider
             minimumValue={min}
@@ -275,8 +301,8 @@ const WeightSlider = memo(function WeightSlider({
             thumbSize={SLIDER_THUMB_SIZE}
             onValueChange={onSliding}
             onSlidingComplete={onRelease}
-            minimumTrackTintColor={tint}
-            maximumTrackTintColor={trackColor}
+            minimumTrackTintColor="transparent"
+            maximumTrackTintColor="transparent"
             thumbTintColor={tint}
           />
         </View>
@@ -319,6 +345,14 @@ const styles = StyleSheet.create({
     flex: 1,
     height: SLIDER_HEIGHT,
     justifyContent: "center",
+  },
+  // The drawn track, vertically centred under the native thumb.
+  track: {
+    position: "absolute",
+    left: SLIDER_TRACK_INSET,
+    top: (SLIDER_HEIGHT - SLIDER_TRACK_THICKNESS) / 2,
+    height: SLIDER_TRACK_THICKNESS,
+    borderRadius: Radius.pill,
   },
   weightLabel: {
     ...Type.figure,

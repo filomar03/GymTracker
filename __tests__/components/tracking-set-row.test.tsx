@@ -3,8 +3,15 @@ import { useState } from "react";
 import { StyleSheet } from "react-native";
 import type { TestInstance } from "test-renderer";
 
-import { Accent, Colors } from "@/constants/theme";
-import { SLIDER_HEIGHT, SLIDER_THUMB_SIZE, TrackingSetRow, type TrackingSetRowProps } from "@/components/tracking-set-row";
+import { Accent, Colors, Radius } from "@/constants/theme";
+import {
+  SLIDER_HEIGHT,
+  SLIDER_THUMB_SIZE,
+  SLIDER_TRACK_INSET,
+  TrackingSetRow,
+  type TrackingSetRowProps,
+} from "@/components/tracking-set-row";
+import { sliderXOf } from "@/utils/slider";
 
 import { dragWeight, fireNativeSlider, renderWithDialogs, SLIDER_WIDTH, typeAndSubmit } from "../../test/render";
 
@@ -22,6 +29,8 @@ function props(overrides: Partial<TrackingSetRowProps> = {}): TrackingSetRowProp
 
 const slider = () => screen.getByRole("adjustable");
 const label = () => screen.getByLabelText("Type weight for set 2");
+const drawnTrack = () => StyleSheet.flatten(screen.getByTestId("weight-slider-track").props.style);
+const drawnFill = () => StyleSheet.flatten(screen.getByTestId("weight-slider-fill").props.style);
 
 describe("TrackingSetRow", () => {
   test("C-S01 R-TRK-3: the row shows its reps, and +/- report one more or one less", async () => {
@@ -60,7 +69,8 @@ describe("TrackingSetRow", () => {
     })();
     const box = detector.children[0] as TestInstance;
     expect(StyleSheet.flatten(box.props.style)).toMatchObject({ height: SLIDER_HEIGHT });
-    expect((box.children[0] as TestInstance).props.pointerEvents).toBe("none");
+    // The native slider's wrapper, after the drawn track and fill, takes no touches either.
+    expect(box.children.map((child) => (child as TestInstance).props.pointerEvents)).toEqual(["none", "none", "none"]);
     expect(screen.queryAllByRole("adjustable")).toEqual([slider()]);
   });
 
@@ -186,8 +196,11 @@ describe("TrackingSetRow", () => {
     expect(screen.queryByLabelText("Weight for set 2")).not.toBeOnTheScreen();
     expect(slider().props.disabled).toBe(true);
     expect(slider().props.thumbTintColor).toBe(Colors.light.textSecondary);
-    expect(slider().props.minimumTrackTintColor).toBe(Colors.light.textSecondary);
-    expect(slider().props.maximumTrackTintColor).toBe(Colors.light.textSecondary);
+    // The native track is hidden; the drawn fill carries the colour.
+    expect(slider().props.minimumTrackTintColor).toBe("transparent");
+    expect(slider().props.maximumTrackTintColor).toBe("transparent");
+    expect(drawnFill().backgroundColor).toBe(Colors.light.textSecondary);
+    expect(drawnTrack().backgroundColor).toBe(Colors.light.textSecondary);
     const drag = await dragWeight();
     await drag.to(80);
     expect(label()).toHaveTextContent("60");
@@ -218,12 +231,37 @@ describe("TrackingSetRow", () => {
     expect(onWeightChange).toHaveBeenLastCalledWith(70);
     expect(slider().props.disabled).toBe(false);
     expect(slider().props.thumbTintColor).toBe(Accent);
-    expect(slider().props.minimumTrackTintColor).toBe(Accent);
+    expect(drawnFill().backgroundColor).toBe(Accent);
+    expect(slider().props.minimumTrackTintColor).toBe("transparent");
 
     // The same row turning read-only greys out at once.
     await act(async () => setReadOnly(true));
     expect(slider().props.thumbTintColor).toBe(Colors.light.textSecondary);
-    expect(slider().props.minimumTrackTintColor).toBe(Colors.light.textSecondary);
+    expect(drawnFill().backgroundColor).toBe(Colors.light.textSecondary);
+  });
+
+  test("C-S11 R-CMP-SLIDER: the drawn track is 6 dp tall with pill ends, faint, and its filled part ends under the thumb at the range's minimum, middle and maximum, following a drag", async () => {
+    const range = { min: 30, max: 90, step: 0.5 };
+    const fillFor = (value: number) => sliderXOf(value, SLIDER_WIDTH, SLIDER_TRACK_INSET, range) - SLIDER_TRACK_INSET;
+    await renderWithDialogs(<TrackingSetRow {...props({ weight: 30, range })} />);
+    const drag = await dragWeight();
+    expect(drawnTrack()).toMatchObject({
+      position: "absolute",
+      height: 6,
+      top: (SLIDER_HEIGHT - 6) / 2,
+      left: SLIDER_TRACK_INSET,
+      width: SLIDER_WIDTH - 2 * SLIDER_TRACK_INSET,
+      borderRadius: Radius.pill,
+      opacity: 0.3,
+    });
+    expect(drawnFill()).toMatchObject({ height: 6, left: SLIDER_TRACK_INSET, borderRadius: Radius.pill, width: 0 });
+    expect(drawnFill().opacity).toBeUndefined();
+    await drag.to(60);
+    expect(drawnFill().width).toBe(fillFor(60));
+    expect(drawnFill().width).toBe((SLIDER_WIDTH - 2 * SLIDER_TRACK_INSET) / 2);
+    await drag.to(90);
+    expect(drawnFill().width).toBe(SLIDER_WIDTH - 2 * SLIDER_TRACK_INSET);
+    await drag.end();
   });
 
   test("C-S10 R-TRK-3: the row shows the exercise's 'RIR <n>' by its reps, in the secondary colour, also when read-only; without a target, none", async () => {
