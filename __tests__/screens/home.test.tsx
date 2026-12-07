@@ -194,7 +194,7 @@ describe("tapping a card", () => {
     expect(screen).toHavePathname("/workouts/tracking/1");
   });
 
-  test.failing("UI-H23 KB-18 R-HOME-5: a double tap on a card opens one tracking screen, so one back returns home", async () => {
+  test("UI-H23 R-HOME-5: a double tap on a card opens one tracking screen, so one back returns home, where a tap opens it again", async () => {
     await plan("Alpha");
     await renderApp("/");
     const [card] = screen.getAllByRole("button").filter((button) => within(button).queryByText("Alpha"));
@@ -203,6 +203,10 @@ describe("tapping a card", () => {
     expect(screen).toHavePathname("/workouts/tracking/1");
     await goBack();
     expect(screen).toHavePathname("/workouts");
+    // Back home, the card opens tracking again.
+    await fireEvent.press(screen.getByText("Alpha"));
+    await settle();
+    expect(screen).toHavePathname("/workouts/tracking/1");
   });
 });
 

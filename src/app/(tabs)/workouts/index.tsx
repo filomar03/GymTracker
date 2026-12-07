@@ -1,5 +1,5 @@
 import { router, useFocusEffect } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 
 import { attempt, showConfirm, showDialog } from "@/components/dialog";
@@ -40,7 +40,15 @@ export default function WorkoutsHome() {
   const refreshPlans = useCallback(() => {
     attempt("Could not load workouts", () => setPlans(getActivePlans()));
   }, []);
-  useFocusEffect(refreshPlans);
+  // Set once a card tap opens tracking, until the screen is focused again: a
+  // second tap landing before the push completes must not push it twice.
+  const opening = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      opening.current = false;
+      refreshPlans();
+    }, [refreshPlans]),
+  );
 
   // After a session is completed or discarded (here or from the Resume
   // card), `refresh` reloads the shared session and the plan order shifts.
@@ -56,15 +64,20 @@ export default function WorkoutsHome() {
 
   // Card tap: start tracking unless a session is already in progress.
   const handleCardTap = (plan: PlanCard) => {
+    if (opening.current) return;
+    const openTracking = (planId: number) => {
+      opening.current = true;
+      router.push(`/workouts/tracking/${planId}`);
+    };
     const inProgress = sessionInProgress();
     if (inProgress && isTrackingPlan(plan.id)) {
       // The tracked plan's own card (any version of its chain) resumes, on the
       // version the session was started on.
-      router.push(`/workouts/tracking/${inProgress.planId}`);
+      openTracking(inProgress.planId);
     } else if (inProgress) {
       showInProgressChoice(inProgress, refresh);
     } else if (attempt("Cannot start tracking", () => startSession(plan.id))) {
-      router.push(`/workouts/tracking/${plan.id}`);
+      openTracking(plan.id);
     }
   };
 

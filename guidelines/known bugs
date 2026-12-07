@@ -93,12 +93,8 @@ Tests: C-D10 (__tests__/components/dialog.test.tsx)
 The rest timer bar lagged after the phone slept: it was a one-shot animation timed by a clock that stops during deep sleep. Fixed by the change fix-timer-bar-sleep-drift: the bar is recomputed on every frame from the timer's wall-clock end; C-T12 is a normal test.
 
 
-## KB-18: Double tap on a plan card opens tracking twice (probable)
-Rules: R-HOME-5
-Symptom: the first press starts a session and pushes tracking; the second finds the tracked plan's session and pushes tracking again, so the back button leads to a second tracking screen before home.
-Repro: double-tap a plan card with no session in progress, then press back once.
-Where: src/app/(tabs)/workouts/index.tsx, handleCardTap (no guard against a press while the push is in flight)
-Tests: UI-H23 (__tests__/screens/home.test.tsx)
+## KB-18: Retired
+A double tap on a plan card pushed tracking twice: the second tap found the session the first had started and resumed it. Fixed: once a card tap opens tracking, further card taps are ignored until home is focused again. UI-H23 is a normal test.
 
 # Spec gaps
 
