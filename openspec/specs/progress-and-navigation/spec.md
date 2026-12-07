@@ -376,7 +376,7 @@ The Replay view SHALL offer an Edit action that makes each set's reps, each set'
 - **THEN** nothing is written, a toast says the start cannot be in the future, and the view stays in edit mode
 
 ### Requirement: Graphs view
-The Graphs view SHALL show, in plan order inside a vertically scrollable list, one graph per exercise of the session, each in its own card. Each graph SHALL plot, per session of the exercise across every version of the plan chain (including sessions newer than the opened one) that started inside the graph's own window (see "Graph sliding window"), each at its chronological position on the x axis, two lines: a blue line for the average weight of the session's sets, weighted by their reps (the sum of weight × reps over the sum of reps) and a red line for the heaviest, with a legend and a weight axis labelled in kg. The weight axis SHALL start at the largest multiple of 5 kg strictly smaller than the lowest average weight plotted, or at 0 kg when that is less than 5 kg, which is the graph's baseline, and nothing SHALL be drawn below it; it SHALL top out at the smallest multiple of 5 kg strictly greater than the heaviest weight plotted, and SHALL be labelled only at its start, at that top value and halfway between them. No horizontal guide line SHALL be drawn besides the baseline. A graph's plot area is the rectangle in which points can be plotted: from the weight labels to the right end of the baseline, and from the top of the weight axis down to the baseline. Sessions SHALL NOT be drawn as dots, except: the opened session's points SHALL always be drawn as dots, bigger than other dots, in the same colour as their line, and are its only marking (no vertical line SHALL be drawn for it); and the selected session's points SHALL be drawn as dots while its tooltips are open. A session's red point SHALL be drawn 3 px above its true position only when the session's red and blue points are less than 3 px apart, so both stay visible where they coincide; when they are 3 px or more apart, the red point SHALL be drawn at its true position. The legend SHALL name only the two lines and SHALL NOT have a current-session entry. Parts of either line between points of the session's own plan version SHALL be solid and all other parts dotted. An exercise with no recorded sets in the chain SHALL show "No recorded weights yet" instead of a graph, and an exercise with a single plotted session SHALL show "Not enough data" instead (see "Graphs need two sessions"). In a graph that is not dense, tapping anywhere in its plot area SHALL select the session whose point is horizontally nearest to the tap, whatever its height and whatever line, if any, was tapped, and SHALL open both of its tooltips, each with its series and exact weight: the heaviest one right above the session's red point and the average one right below its blue point, placed as if that point itself had been tapped. When the session's two points are less than 24 px apart, or when the two tooltips placed that way would overlap each other or one of them would cover the session's other dot, they SHALL instead be stacked together, the heaviest one above the average one, right above the red point or right below the blue one. Tooltips SHALL be drawn entirely inside the plot area. Each graph SHALL have at most one session's tooltips open, and several graphs MAY have theirs open at the same time. A graph's tooltips SHALL close when its plot area is tapped again nearest to the selected session, or when its card is tapped outside the plot area (its title, legend or axis labels); tapping its plot area nearest to another session SHALL move them to that session. Tapping the list outside every card SHALL close the tooltips of every graph. A horizontal drag that starts anywhere in the plot area of a graph that is not dense SHALL select the session horizontally nearest to the finger and open its tooltips, whether or not the graph had tooltips open and wherever the drag started, then move the selection, with its dots and tooltips, to the session nearest to the finger as it moves; the selection SHALL stay where the drag ends. Vertical drags over a graph SHALL scroll the list. A horizontal swipe that starts in the plot area of a graph that is not dense SHALL NOT switch the session's tabs; one that starts anywhere else on the Graphs tab, including a graph's axis labels or the plot area of a dense graph, SHALL. Above the list, a single switch labelled "Include other versions" SHALL apply to every graph; it SHALL be on whenever the screen is opened. While it is off, each graph SHALL plot only the sessions of the opened session's own plan version, with the axis, the date labels and the cuts computed from those sessions only, and an exercise with recorded sets in the chain but none plotted SHALL show a message instead of a graph, as the graph period requirements describe. Changing the switch SHALL close the tooltips of every graph.
+The Graphs view SHALL show, in plan order inside a vertically scrollable list, one graph per exercise of the session, each in its own card. Each graph SHALL plot, per session of the exercise across every version of the plan chain (including sessions newer than the opened one) that started inside the graph's own window (see "Graph sliding window"), each at its chronological position on the x axis, two lines: a blue line for the average weight of the session's sets, weighted by their reps (the sum of weight × reps over the sum of reps) and a red line for the heaviest, with a legend and a weight axis labelled in kg. The weight axis SHALL start at the largest multiple of 5 kg strictly smaller than the lowest average weight plotted, or at 0 kg when that is less than 5 kg, which is the graph's baseline, and nothing SHALL be drawn below it; it SHALL top out at the smallest multiple of 5 kg strictly greater than the heaviest weight plotted, and SHALL be labelled only at its start, at that top value and halfway between them. No horizontal guide line SHALL be drawn besides the baseline. A graph's plot area is the rectangle in which points can be plotted: from the weight labels to the right end of the baseline, and from the top of the weight axis down to the baseline. Sessions SHALL NOT be drawn as dots, except: the opened session's points SHALL always be drawn as dots, bigger than other dots, in the same colour as their line, and are its only marking (no vertical line SHALL be drawn for it); and the selected session's points SHALL be drawn as dots while its tooltips are open. A session's red point SHALL be drawn 3 px above its true position only when the session's red and blue points are less than 3 px apart, so both stay visible where they coincide; when they are 3 px or more apart, the red point SHALL be drawn at its true position. The legend SHALL name only the two lines and SHALL NOT have a current-session entry. Parts of either line between two sessions that match the opened session's exercise settings (see "Exercise match modes") SHALL be solid and all other parts dotted, whichever plan version the sessions belong to. An exercise with no recorded sets in the chain SHALL show "No recorded weights yet" instead of a graph, and an exercise with a single plotted session SHALL show "Not enough data" instead (see "Graphs need two sessions"). In a graph that is not dense, tapping anywhere in its plot area SHALL select the session whose point is horizontally nearest to the tap, whatever its height and whatever line, if any, was tapped, and SHALL open both of its tooltips, each with its series and exact weight: the heaviest one right above the session's red point and the average one right below its blue point, placed as if that point itself had been tapped. When the session's two points are less than 24 px apart, or when the two tooltips placed that way would overlap each other or one of them would cover the session's other dot, they SHALL instead be stacked together, the heaviest one above the average one, right above the red point or right below the blue one. Tooltips SHALL be drawn entirely inside the plot area. Each graph SHALL have at most one session's tooltips open, and several graphs MAY have theirs open at the same time. A graph's tooltips SHALL close when its plot area is tapped again nearest to the selected session, or when its card is tapped outside the plot area (its title, legend or axis labels); tapping its plot area nearest to another session SHALL move them to that session. Tapping the list outside every card SHALL close the tooltips of every graph. A horizontal drag that starts anywhere in the plot area of a graph that is not dense SHALL select the session horizontally nearest to the finger and open its tooltips, whether or not the graph had tooltips open and wherever the drag started, then move the selection, with its dots and tooltips, to the session nearest to the finger as it moves; the selection SHALL stay where the drag ends. Vertical drags over a graph SHALL scroll the list. A horizontal swipe that starts in the plot area of a graph that is not dense SHALL NOT switch the session's tabs; one that starts anywhere else on the Graphs tab, including a graph's axis labels or the plot area of a dense graph, SHALL. Above the list, one "Exercise match" control SHALL apply to every graph, as "Exercise match modes" describes.
 
 #### Scenario: One graph per exercise
 - **WHEN** the Graphs tab of a session with three exercises is shown
@@ -451,8 +451,8 @@ The Graphs view SHALL show, in plan order inside a vertically scrollable list, o
 - **THEN** that exercise's graph draws both lines through all its sessions, with no dots while no tooltip is open
 
 #### Scenario: Solid and dotted lines
-- **WHEN** an exercise was also tracked on earlier versions of the plan
-- **THEN** on both lines the points from earlier versions are joined by a dotted line, and the points from the session's own version are joined by a solid line
+- **WHEN** flexible match is selected and an exercise was tracked with other settings before the opened session's
+- **THEN** on both lines the parts touching a session with other settings are dotted, and the parts between two sessions with the opened session's settings are solid, even when those two belong to different plan versions
 
 #### Scenario: No history
 - **WHEN** an exercise has no recorded sets in the chain
@@ -525,32 +525,32 @@ The Graphs view SHALL show, in plan order inside a vertically scrollable list, o
 #### Scenario: Swiping on a graph
 - **WHEN** the user drags horizontally, starting in the plot area of a graph that is not dense
 - **THEN** the Graphs tab stays selected and the pages do not slide
-- **WHEN** the user drags horizontally starting elsewhere on the Graphs tab, such as the switch row, the period controls, a card's title, a graph's axis labels, the plot area of a dense graph or the space between cards
+- **WHEN** the user drags horizontally starting elsewhere on the Graphs tab, such as the match control row, the period controls, a card's title, a graph's axis labels, the plot area of a dense graph or the space between cards
 - **THEN** the pages slide to Replay as before
 
 #### Scenario: Switch is on when the screen opens
-- **WHEN** the user opens a session's Graphs tab, even after turning the switch off on an earlier visit
-- **THEN** the "Include other versions" switch is on and every graph plots every session of the chain
+- **WHEN** the user opens a session's Graphs tab, even after selecting Flexible on an earlier visit
+- **THEN** Strict is selected and every graph plots only sessions with the opened session's settings
 
 #### Scenario: Only this version
-- **WHEN** an exercise was tracked on an earlier version of the plan at up to 100 kg and on the opened session's version at 60 to 70 kg, and the user turns the switch off
-- **THEN** its graph plots only the sessions of the opened session's version, all segments are solid, the axis tops out at 75 kg, the date labels are the first and last of those sessions, and the opened session's points are still bigger dots
-- **WHEN** the user turns the switch back on
-- **THEN** the earlier version's sessions are plotted again on dotted segments and the axis tops out at 105 kg
+- **WHEN** an exercise was tracked with other settings at up to 100 kg and with the opened session's settings at 60 to 70 kg, and Strict is selected
+- **THEN** its graph plots only the sessions with the opened session's settings, whatever their plan version, and its axis, date labels and cuts come from those sessions only
+- **WHEN** the user selects Flexible
+- **THEN** every session of the chain in the window is plotted
 
 #### Scenario: Switch applies to every graph
-- **WHEN** the session has three exercises and the user turns the switch off
-- **THEN** all three graphs plot only the sessions of the opened session's version
+- **WHEN** the session has three exercises and the user selects Flexible
+- **THEN** all three graphs plot every session of the chain
 
 #### Scenario: No sets on this version
-- **WHEN** the switch is off and an exercise has recorded sets only on other versions of the chain
-- **THEN** its entry shows "No recorded weights on this version in this period" and no graph
+- **WHEN** Strict is selected and an exercise has recorded sets in the chain but none with the opened session's settings
+- **THEN** its entry shows a message instead of a graph
 - **WHEN** an exercise has no recorded sets anywhere in the chain
-- **THEN** its entry shows "No recorded weights yet" whatever the switch's state
+- **THEN** its entry shows "No recorded weights yet" in either mode
 
 #### Scenario: Switching closes tooltips
-- **WHEN** tooltips are open on one or more graphs and the user changes the switch
-- **THEN** the tooltips of every graph close
+- **WHEN** tooltips are open on one or more graphs and the user changes the exercise match
+- **THEN** every graph's tooltips close
 
 ### Requirement: Graph time axis
 A graph's x axis SHALL be linear in time: each plotted session SHALL be placed at a horizontal position proportional to its start time, the oldest at the left end of the plot area and the newest at the right end, except where a long pause is cut. The graph SHALL be labelled with the dates of its first and last plotted session. Sessions that all started at the same instant SHALL be placed in the middle of the plot area.
@@ -574,7 +574,7 @@ A graph's x axis SHALL be linear in time: each plotted session SHALL be placed a
 - **THEN** the more recent one is selected
 
 ### Requirement: Long pauses are cut
-Gaps between consecutive plotted sessions SHALL be measured in days; the typical gap is their median. A gap longer than the larger of the chosen minimum cut (14 days by default, see "Graphs period controls") and four typical gaps SHALL be a cut: it SHALL be drawn as wide as one typical gap, with a vertical dotted gray line across the full height of the plot area in the middle of it. Cuts SHALL be computed on the sessions actually plotted, after the graph's window and the "Include other versions" switch, and a dense graph SHALL have none.
+Gaps between consecutive plotted sessions SHALL be measured in days; the typical gap is their median. A gap longer than the larger of the chosen minimum cut (14 days by default, see "Graphs period controls") and four typical gaps SHALL be a cut: it SHALL be drawn as wide as one typical gap, with a vertical dotted gray line across the full height of the plot area in the middle of it. Cuts SHALL be computed on the sessions actually plotted, after the graph's window and the exercise match, and a dense graph SHALL have none.
 
 #### Scenario: Pause after a weekly rhythm
 - **WHEN** an exercise was trained every 7 days and then not for 90 days
@@ -613,7 +613,7 @@ Gaps between consecutive plotted sessions SHALL be measured in days; the typical
 - **THEN** both lines still join the sessions on either side of it, solid or dotted by the plan-version rule, and the gray line does not replace them
 
 #### Scenario: Cuts follow the filters
-- **WHEN** the user turns the "Include other versions" switch off, or changes the budget or the minimum cut, so that a long gap is no longer between two plotted sessions or a cut, or becomes one
+- **WHEN** the user changes the exercise match, or changes the budget or the minimum cut, so that a long gap is no longer between two plotted sessions or a cut, or becomes one
 - **THEN** the cuts of every graph are recomputed from the sessions now plotted
 
 ### Requirement: Selected session's date
@@ -632,7 +632,7 @@ While a session's tooltips are open on a graph, the graph SHALL also show that s
 - **THEN** the date and its line move with it, and when the tooltips close the date, its line and any hidden edge label are back as before
 
 ### Requirement: Graphs period controls
-Above the graph list, below the "Include other versions" switch, the Graphs view SHALL show two controls: a budget control with the options 1, 2, 3, 6 and 12 months, and a minimum-cut control with the options 7, 14, 30 and 60 days. Whenever the Graphs view is opened the budget SHALL be 6 months and the minimum cut 14 days, whatever was chosen on an earlier visit. The budget SHALL set the width of every graph's window (see "Graph sliding window"), in addition to the switch, and the minimum cut SHALL set the shortest pause that can be cut (see "Long pauses are cut"). Changing either control SHALL close the tooltips of every graph. The controls and the switch SHALL NOT change one another's value.
+Above the graph list, below the "Exercise match" control, the Graphs view SHALL show two controls: a budget control with the options 1, 2, 3, 6 and 12 months, and a minimum-cut control with the options 7, 14, 30 and 60 days. Whenever the Graphs view is opened the budget SHALL be 6 months and the minimum cut 14 days, whatever was chosen on an earlier visit. The budget SHALL set the width of every graph's window (see "Graph sliding window"), in addition to the exercise match, and the minimum cut SHALL set the shortest pause that can be cut (see "Long pauses are cut"). Changing either control SHALL close the tooltips of every graph. The controls and the exercise match SHALL NOT change one another's value.
 
 #### Scenario: Defaults when the view opens
 - **WHEN** the user opens a session's Graphs tab, even after choosing 2 months and 60 days on an earlier visit
@@ -647,21 +647,21 @@ Above the graph list, below the "Include other versions" switch, the Graphs view
 - **THEN** it is plotted
 
 #### Scenario: Nothing in the window
-- **WHEN** an exercise has recorded sets in the chain but none inside its window and the switch is on
+- **WHEN** an exercise has recorded sets in the chain but none inside its window and flexible match is selected
 - **THEN** its entry shows "No recorded weights in this period" and no graph
-- **WHEN** the switch is off and the opened session's version has no recorded sets inside the window
-- **THEN** its entry shows "No recorded weights on this version in this period" and no graph
+- **WHEN** strict match is selected and no session with the opened session's settings has recorded sets inside the window
+- **THEN** its entry shows "No recorded weights with these settings in this period" and no graph
 
 #### Scenario: Controls close tooltips
 - **WHEN** tooltips are open on one or more graphs and the user changes the budget or the minimum cut
 - **THEN** the tooltips of every graph close
 
 #### Scenario: Controls are independent
-- **WHEN** the user changes the budget, then turns the "Include other versions" switch off and on again
-- **THEN** the minimum cut and the switch's value are as before the budget change, and the budget is as the user left it
+- **WHEN** the user changes the budget, then selects Flexible and Strict again
+- **THEN** the minimum cut and the exercise match are as before the budget change, and the budget is as the user left it
 
 ### Requirement: Graph sliding window
-Each graph SHALL have its own window, exactly as many calendar months wide as the budget, that always contains the opened session's day. The window SHALL start centred on the opened session, from half the budget before it to half the budget after it, and then slide back in time as a whole, keeping its width, until its last day is the local day of a session of the graph's exercise; it SHALL stop at the opened session's day when none is found before then. That is, its last day SHALL be the local day of the latest completed session of the plan's chain, in which the exercise has a recorded set, that started after the opened session and no later than half the budget after it, or the opened session's day when there is no such session, and its first day SHALL be the budget earlier than its last day. The window of a graph SHALL NOT depend on the "Include other versions" switch, on the minimum cut, on any other graph or on any earlier visit; windows of different graphs MAY differ.
+Each graph SHALL have its own window, exactly as many calendar months wide as the budget, that always contains the opened session's day. The window SHALL start centred on the opened session, from half the budget before it to half the budget after it, and then slide back in time as a whole, keeping its width, until its last day is the local day of a session of the graph's exercise; it SHALL stop at the opened session's day when none is found before then. That is, its last day SHALL be the local day of the latest completed session of the plan's chain, in which the exercise has a recorded set, that started after the opened session and no later than half the budget after it, or the opened session's day when there is no such session, and its first day SHALL be the budget earlier than its last day. The window of a graph SHALL NOT depend on the exercise match, on the minimum cut, on any other graph or on any earlier visit; windows of different graphs MAY differ.
 
 #### Scenario: Newest session opened
 - **WHEN** the opened session is the latest of its chain, on 15 October 2026, and the budget is 6 months
@@ -696,20 +696,20 @@ Each graph SHALL have its own window, exactly as many calendar months wide as th
 - **THEN** the windows are those of the default budget again
 
 #### Scenario: The switch does not move the window
-- **WHEN** the user turns the "Include other versions" switch off and on again
+- **WHEN** the user selects Flexible and then Strict again
 - **THEN** every graph's window does not change
 
 ### Requirement: Graphs need two sessions
-When exactly one session of an exercise is plotted, after the graph's window and the "Include other versions" switch, the exercise's entry SHALL show "Not enough data" and no graph. An exercise with two or more plotted sessions SHALL show its graph, and an exercise with none SHALL show the message that its own scenario describes.
+When exactly one session of an exercise is plotted, after the graph's window and the exercise match, the exercise's entry SHALL show "Not enough data" and no graph. An exercise with two or more plotted sessions SHALL show its graph, and an exercise with none SHALL show the message that its own scenario describes.
 
 #### Scenario: One session in the window
 - **WHEN** an exercise has recorded sets in a single session inside its window
 - **THEN** its entry shows "Not enough data" and no graph
 
 #### Scenario: One session on this version
-- **WHEN** an exercise has several sessions in its window but only one on the opened session's version, and the switch is off
+- **WHEN** an exercise has several sessions in its window but only one with the opened session's settings, and strict match is selected
 - **THEN** its entry shows "Not enough data" and no graph
-- **WHEN** the switch is turned on
+- **WHEN** flexible match is selected
 - **THEN** its graph is shown
 
 #### Scenario: Two sessions make a graph
@@ -721,7 +721,7 @@ When exactly one session of an exercise is plotted, after the graph's window and
 - **THEN** the entry that showed "Not enough data" now shows a graph with both sessions
 
 ### Requirement: Dense graphs
-A graph that plots more than 40 sessions SHALL be dense. A dense graph SHALL draw only the weight axis, the legend, the first and last date labels, both lines (solid and dotted by plan version as in any graph) at their chronological positions with no cuts, the opened session's dots, and a caption reading "More than 40 sessions: choose a shorter period for details". It SHALL have no tooltips, no selection and no touch handling. Whether a graph is dense SHALL be decided for each graph from the sessions actually plotted, after the graph's window and the switch.
+A graph that plots more than 40 sessions SHALL be dense. A dense graph SHALL draw only the weight axis, the legend, the first and last date labels, both lines (solid and dotted by exercise settings as in any graph) at their chronological positions with no cuts, the opened session's dots, and a caption reading "More than 40 sessions: choose a shorter period for details". It SHALL have no tooltips, no selection and no touch handling. Whether a graph is dense SHALL be decided for each graph from the sessions actually plotted, after the graph's window and the exercise match.
 
 #### Scenario: Forty sessions are not dense
 - **WHEN** a graph plots exactly 40 sessions
@@ -863,11 +863,11 @@ The Replay view SHALL offer a Delete action next to Edit while it is read-only, 
 - **THEN** the Replay view offers Edit and no Delete; discarding stays in the Resume card's hold dialog
 
 ### Requirement: Graphs wait for the session in progress
-For the session in progress, the Graphs tab SHALL stay in the tab bar and remain reachable by tap and swipe. Instead of the switch, period controls and graphs, it SHALL show only the message "Graphs are available once the session is complete". Once the session is completed and opened from Progress, its Graphs tab SHALL behave as for any completed session.
+For the session in progress, the Graphs tab SHALL stay in the tab bar and remain reachable by tap and swipe. Instead of the match control, period controls and graphs, it SHALL show only the message "Graphs are available once the session is complete". Once the session is completed and opened from Progress, its Graphs tab SHALL behave as for any completed session.
 
 #### Scenario: Graphs placeholder
 - **WHEN** the user opens the session in progress from the Resume card and selects the Graphs tab
-- **THEN** only "Graphs are available once the session is complete" is shown, with no graph, switch or period control
+- **THEN** only "Graphs are available once the session is complete" is shown, with no graph, match control or period control
 
 #### Scenario: Replay draft survives the Graphs tab
 - **WHEN** the user edits a set of the session in progress in Replay, switches to Graphs and back without saving
@@ -895,3 +895,43 @@ On the Progress calendar, a highlighted day with exactly one completed session S
 #### Scenario: Colour follows edits
 - **WHEN** a plan is modified as a clone after sessions were recorded on its earlier version
 - **THEN** single-session days of both versions show the same colour, which matches the plan's home card
+
+### Requirement: Exercise match modes
+An exercise's settings are its sets, reps, RIR target and rest in the plan version a session was tracked on. The "Exercise match" control SHALL offer "Strict" and "Flexible", and SHALL be on Strict whenever the screen is opened. Strict SHALL plot, from every version of the chain, only what was recorded with all four settings equal to the opened session's. Flexible SHALL plot every recorded session of the exercise in the chain. Changing it SHALL close the tooltips of every graph.
+
+#### Scenario: Strict is the default
+- **WHEN** the user opens a session's Graphs tab, even after choosing Flexible on an earlier visit
+- **THEN** Strict is selected
+
+#### Scenario: Unchanged exercise of an edited plan
+- **WHEN** a plan was edited by changing only its Row exercise, Bench was tracked before and after, and a later session is opened with Strict selected
+- **THEN** the Bench graph plots the sessions of both versions, joined by solid lines
+
+#### Scenario: One setting differs
+- **WHEN** older sessions of an exercise had the same sets, reps and rest but a RIR of 2, the opened session has a RIR of 1, and Strict is selected
+- **THEN** the older sessions are not plotted
+- **WHEN** the user selects Flexible
+- **THEN** they are plotted, joined by dotted lines
+
+#### Scenario: Same exercise twice in a plan
+- **WHEN** a plan holds an exercise twice with different settings and Strict is selected
+- **THEN** each of its two graphs plots only the sets recorded with its own settings
+- **WHEN** Flexible is selected
+- **THEN** each graph plots one point per session from all the exercise's sets, drawn as not matching
+
+### Requirement: Graph settings line
+Each graph's card SHALL show, under the exercise name, the settings as "<n> sets · <n> reps · RIR <n> · rest <n> s". It SHALL show the opened session's settings while no session is selected, and the selected session's while its tooltips are open, with each value that differs from the opened session's highlighted. It SHALL be shown also when the card has a message instead of a graph.
+
+#### Scenario: At rest
+- **WHEN** the Graphs tab is shown and nothing is selected
+- **THEN** each card shows the opened session's settings for its exercise, with nothing highlighted
+
+#### Scenario: Selecting a session with other settings
+- **WHEN** the user selects a session that had 8 reps while the opened session has 10, the rest being equal
+- **THEN** the line shows "8 reps" highlighted and the other values plain
+- **WHEN** the tooltips close
+- **THEN** the line shows the opened session's settings again
+
+#### Scenario: Dense graph
+- **WHEN** a graph is dense
+- **THEN** its line keeps showing the opened session's settings

@@ -214,8 +214,8 @@ The chronological placement of sessions on the progress graphs and the cutting o
 - **THEN** the cut lines of every graph follow the new limit, the plotted sessions and windows are unchanged, and open tooltips close
 
 #### Scenario: Cuts follow the plotted sessions
-- **WHEN** the "Include other versions" switch hides a session that bridged a long pause
-- **THEN** the pause is cut, and it is not cut again once the switch is back on
+- **WHEN** strict exercise match hides a session that bridged a long pause
+- **THEN** the pause is cut, and it is not cut again once flexible match is selected
 
 #### Scenario: Dense graphs have no cuts
 - **WHEN** a graph plots 41 sessions with a long pause

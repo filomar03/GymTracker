@@ -124,7 +124,7 @@ TrackingService SHALL return screen-ready shapes: tracking state (per set, the t
 - **THEN** each summary contains the workout title, the start time, and the duration when the session is completed
 
 ### Requirement: Exercise history is resolved across the chain
-For an exercise of a plan, the service layer SHALL resolve history across the plan's entire version chain by matching exercise id: every performed set (reps greater than 0) of that exercise in any completed session of any version of the chain is returned, weights of 0 included, and each point is marked with the plan version it belongs to. Only versions of the same chain are included. A session in progress SHALL NOT contribute. The request MAY give a date range, from one local calendar day to another, both included: only the sets of sessions that started inside it are returned, and a session belongs to the local day of its start. Without a range every performed set of the chain is returned. Sets stored with 0 reps (not performed, as completing a session early stores the remaining sets) SHALL NOT be returned, so they move no session's weights on the graphs; seeds still use them.
+For an exercise of a plan, the service layer SHALL resolve history across the plan's entire version chain by matching exercise id: every performed set (reps greater than 0) of that exercise in any completed session of any version of the chain is returned, weights of 0 included, and each point is marked with the plan version it belongs to and with the exercise's sets, reps, RIR target and rest in that version. Only versions of the same chain are included. A session in progress SHALL NOT contribute. The request MAY give a date range, from one local calendar day to another, both included: only the sets of sessions that started inside it are returned, and a session belongs to the local day of its start. Without a range every performed set of the chain is returned. Sets stored with 0 reps (not performed, as completing a session early stores the remaining sets) SHALL NOT be returned, so they move no session's weights on the graphs; seeds still use them.
 
 #### Scenario: History includes parent versions
 - **WHEN** history is requested for an exercise that also exists in the plan's archived parent versions
@@ -498,3 +498,10 @@ WorkoutService SHALL reject, before writing anything, any create or modify reque
 #### Scenario: Other invalid values are rejected without writes
 - **WHEN** a plan is created with a blank title, or an exercise with zero sets
 - **THEN** the service throws and no plan, exercise or plan-exercise row is written
+
+### Requirement: Session replay reports each exercise's settings
+Each exercise of a session's replay view model SHALL carry the sets, reps, RIR target and rest of the plan version the session was tracked on.
+
+#### Scenario: Replay of an older version
+- **WHEN** a session was tracked with 4 sets of 8 reps and the plan was later changed to 3 sets of 12
+- **THEN** its replay reports 4 sets and 8 reps for that exercise
