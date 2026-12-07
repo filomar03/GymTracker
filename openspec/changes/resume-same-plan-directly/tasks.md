@@ -13,4 +13,5 @@
 
 ## 3. Verify
 
-- [ ] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`; on the emulator, with a session in progress, tap its plan's card (tracking opens directly) and another plan's card (the choice shows). Verify: all pass and both behaviours are observed.
+- [x] 3.1 Run `npm run lint`, `npx tsc --noEmit` and `npm test`; on the emulator, with a session in progress, tap its plan's card (tracking opens directly) and another plan's card (the choice shows). Verify: all pass and both behaviours are observed.
+  - Done 2026-12-07: lint, typecheck and `npm test` (1503 tests, coverage thresholds met) pass. On the emulator, with a Push session in progress, a tap on the Push card opened its tracking screen with no dialog (back returned home), and a tap on Pull showed "In progress: Push" with Resume, Complete, Discard, Cancel. Decision 3: UI-H08 passes, KB-9 retired; the double tap now pushes tracking twice, recorded as KB-18 (UI-H23, `test.failing`).
